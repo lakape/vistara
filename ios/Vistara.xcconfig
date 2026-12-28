@@ -1,0 +1,29 @@
+// Settings of the whole project. Signing belongs to you: put DEVELOPMENT_TEAM, and VISTARA_BUNDLE_ID if
+// the one below is taken, into Local.xcconfig, which git ignores.
+VISTARA_BUNDLE_ID = app.vistara.scan
+DEVELOPMENT_TEAM =
+CODE_SIGN_STYLE = Automatic
+
+SDKROOT = iphoneos
+IPHONEOS_DEPLOYMENT_TARGET = 17.0
+TARGETED_DEVICE_FAMILY = 1
+SWIFT_VERSION = 5.0
+CLANG_ENABLE_MODULES = YES
+GCC_TREAT_WARNINGS_AS_ERRORS = NO
+ENABLE_USER_SCRIPT_SANDBOXING = YES
+DEBUG_INFORMATION_FORMAT = dwarf-with-dsym
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+CURRENT_PROJECT_VERSION = 1
+MARKETING_VERSION = 0.1.0
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
+
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_KEY_CFBundleDisplayName = Vistara
+INFOPLIST_KEY_NSCameraUsageDescription = Vistara films your rooms to measure them. Everything stays on this iPhone.
+INFOPLIST_KEY_UILaunchScreen_Generation = YES
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
+INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait
+// With UIFileSharingEnabled in Info.plist, the scans show up in the Files app and in the Finder.
+INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES
+
+#include? "Local.xcconfig"

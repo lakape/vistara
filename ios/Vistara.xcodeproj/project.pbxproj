@@ -1,0 +1,95 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		A00000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = { BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2600; TargetAttributes = { A00000000000000000000020 = { TestTargetID = A00000000000000000000010; }; }; };
+			buildConfigurationList = A00000000000000000000030;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, de, Base);
+			mainGroup = A00000000000000000000002;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A00000000000000000000003;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (A00000000000000000000010, A00000000000000000000020);
+		};
+		A00000000000000000000002 = {
+			isa = PBXGroup;
+			children = (A00000000000000000000004, A00000000000000000000005, A00000000000000000000006, A00000000000000000000009, A00000000000000000000003);
+			sourceTree = "<group>";
+		};
+		A00000000000000000000003 /* Products */ = { isa = PBXGroup; children = (A00000000000000000000011, A00000000000000000000021); name = Products; sourceTree = "<group>"; };
+		A00000000000000000000004 /* Vistara */ = { isa = PBXFileSystemSynchronizedRootGroup; path = Vistara; sourceTree = "<group>"; };
+		A00000000000000000000005 /* Tests */ = { isa = PBXFileSystemSynchronizedRootGroup; path = Tests; sourceTree = "<group>"; };
+		A00000000000000000000006 /* Shared */ = { isa = PBXGroup; children = (A00000000000000000000007, A00000000000000000000008, A0000000000000000000000A); name = Shared; sourceTree = "<group>"; };
+		A00000000000000000000007 /* en.json */ = { isa = PBXFileReference; lastKnownFileType = text.json; name = en.json; path = ../texts/en.json; sourceTree = SOURCE_ROOT; };
+		A00000000000000000000008 /* de.json */ = { isa = PBXFileReference; lastKnownFileType = text.json; name = de.json; path = ../texts/de.json; sourceTree = SOURCE_ROOT; };
+		A0000000000000000000000A /* flat-scan */ = { isa = PBXFileReference; lastKnownFileType = folder; name = "flat-scan"; path = "../fixtures/invented/flat-scan"; sourceTree = SOURCE_ROOT; };
+		A00000000000000000000009 /* Vistara.xcconfig */ = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Vistara.xcconfig; sourceTree = "<group>"; };
+
+		A00000000000000000000010 /* Vistara */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A00000000000000000000031;
+			buildPhases = (A00000000000000000000012, A00000000000000000000013, A00000000000000000000014, A00000000000000000000015);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (A00000000000000000000004);
+			name = Vistara;
+			productName = Vistara;
+			productReference = A00000000000000000000011;
+			productType = "com.apple.product-type.application";
+		};
+		A00000000000000000000011 /* Vistara.app */ = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Vistara.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A00000000000000000000012 /* Sources */ = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A00000000000000000000013 /* Frameworks */ = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A00000000000000000000014 /* Resources */ = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000016, A00000000000000000000017, A00000000000000000000018); runOnlyForDeploymentPostprocessing = 0; };
+		A00000000000000000000015 /* Camera text */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ("$(SRCROOT)/../texts/en.json", "$(SRCROOT)/../texts/de.json");
+			name = "Camera text";
+			outputPaths = ("$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/en.lproj/InfoPlist.strings", "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/de.lproj/InfoPlist.strings");
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# iOS asks for the camera itself and reads the reason from here.\nset -eu\nfor language in en de; do\n  folder=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/$language.lproj\"\n  mkdir -p \"$folder\"\n  text=$(plutil -extract 'scan\\.camera' raw -o - \"$SRCROOT/../texts/$language.json\")\n  printf '\"NSCameraUsageDescription\" = \"%s\";\\n' \"$text\" >\"$folder/InfoPlist.strings\"\ndone\n";
+		};
+		A00000000000000000000016 = { isa = PBXBuildFile; fileRef = A00000000000000000000007; };
+		A00000000000000000000017 = { isa = PBXBuildFile; fileRef = A00000000000000000000008; };
+		A00000000000000000000018 = { isa = PBXBuildFile; fileRef = A0000000000000000000000A; };
+
+		A00000000000000000000020 /* VistaraTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A00000000000000000000032;
+			buildPhases = (A00000000000000000000022, A00000000000000000000023);
+			buildRules = ();
+			dependencies = (A00000000000000000000024);
+			fileSystemSynchronizedGroups = (A00000000000000000000005);
+			name = VistaraTests;
+			productName = VistaraTests;
+			productReference = A00000000000000000000021;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		A00000000000000000000021 /* VistaraTests.xctest */ = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = VistaraTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A00000000000000000000022 /* Sources */ = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A00000000000000000000023 /* Frameworks */ = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A00000000000000000000024 = { isa = PBXTargetDependency; target = A00000000000000000000010; targetProxy = A00000000000000000000025; };
+		A00000000000000000000025 = { isa = PBXContainerItemProxy; containerPortal = A00000000000000000000001; proxyType = 1; remoteGlobalIDString = A00000000000000000000010; remoteInfo = Vistara; };
+
+		A00000000000000000000030 = { isa = XCConfigurationList; buildConfigurations = (A00000000000000000000040, A00000000000000000000041); defaultConfigurationName = Release; };
+		A00000000000000000000031 = { isa = XCConfigurationList; buildConfigurations = (A00000000000000000000042, A00000000000000000000043); defaultConfigurationName = Release; };
+		A00000000000000000000032 = { isa = XCConfigurationList; buildConfigurations = (A00000000000000000000044, A00000000000000000000045); defaultConfigurationName = Release; };
+		A00000000000000000000040 /* Debug */ = { isa = XCBuildConfiguration; baseConfigurationReference = A00000000000000000000009; buildSettings = { ENABLE_TESTABILITY = YES; ONLY_ACTIVE_ARCH = YES; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; name = Debug; };
+		A00000000000000000000041 /* Release */ = { isa = XCBuildConfiguration; baseConfigurationReference = A00000000000000000000009; buildSettings = { SWIFT_COMPILATION_MODE = wholemodule; VALIDATE_PRODUCT = YES; }; name = Release; };
+		A00000000000000000000042 /* Debug */ = { isa = XCBuildConfiguration; buildSettings = { INFOPLIST_FILE = Info.plist; PRODUCT_BUNDLE_IDENTIFIER = "$(VISTARA_BUNDLE_ID)"; PRODUCT_NAME = Vistara; }; name = Debug; };
+		A00000000000000000000043 /* Release */ = { isa = XCBuildConfiguration; buildSettings = { INFOPLIST_FILE = Info.plist; PRODUCT_BUNDLE_IDENTIFIER = "$(VISTARA_BUNDLE_ID)"; PRODUCT_NAME = Vistara; }; name = Release; };
+		A00000000000000000000044 /* Debug */ = { isa = XCBuildConfiguration; buildSettings = { BUNDLE_LOADER = "$(TEST_HOST)"; PRODUCT_BUNDLE_IDENTIFIER = "$(VISTARA_BUNDLE_ID).tests"; PRODUCT_NAME = VistaraTests; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Vistara.app/Vistara"; }; name = Debug; };
+		A00000000000000000000045 /* Release */ = { isa = XCBuildConfiguration; buildSettings = { BUNDLE_LOADER = "$(TEST_HOST)"; PRODUCT_BUNDLE_IDENTIFIER = "$(VISTARA_BUNDLE_ID).tests"; PRODUCT_NAME = VistaraTests; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Vistara.app/Vistara"; }; name = Release; };
+	};
+	rootObject = A00000000000000000000001 /* Project object */;
+}
