@@ -19,7 +19,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [ ] Release builds for every platform in `release.yml`, once the apps exist
 - [x] Project format: rooms, objects, lights and materials, readable by every app (#3)
 - [x] Metric and imperial lengths, shown and typed (#3)
-- [ ] Switch between both in every app. Done: iPhone, Studio
+- [ ] Switch between both in every app. Done: iPhone, Studio, VR
 
 **Try first, with throwaway code**
 
@@ -51,8 +51,9 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 
 **VR**
 
-- [ ] Walk from room to room, by real steps, teleport or stick
-- [ ] Grab and change objects, colours and light inside VR
+- [x] Walk from room to room, by real steps, teleport or stick (#20)
+- [x] Grab and change objects, colours and light inside VR (#20)
+- [ ] Type the address of the Studio in VR, for networks where it is not found
 - [ ] Live sync with the Studio in both directions, visible within 0.2 seconds
 - [ ] Two modes: on the headset alone, or rendered by the PC
 
@@ -66,7 +67,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 **Checks in the room**
 
 - [ ] Tape measure, door swing and a warning for narrow passages
-- [ ] Eye height standing, sitting and as a child in VR
+- [x] Eye height standing, sitting and as a child in VR (#20)
 - [ ] Notes in the room
 
 **Android app**

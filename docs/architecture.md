@@ -1,6 +1,6 @@
 # Architecture
 
-The core, the iPhone app and a first Studio exist. The rest is the intended structure. Items marked *unproven* depend on the trials in [plan.md](plan.md).
+The core, the iPhone app, a first Studio and a first VR app exist. The rest is the intended structure. Items marked *unproven* depend on the trials in [plan.md](plan.md).
 
 ## Parts
 
@@ -78,9 +78,9 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 ## Decisions
 
 - **Unity** drives the Studio, the VR app and the Android app from one code base. It needs a licence for CI and does not build in the Nix shell, so shared logic lives in plain C# that is tested without Unity. `unity/` uses `core/src` as a local package, so there is no copy to keep in step.
-- **The view is a function of the project.** `ProjectView` in `unity/Assets/App/` gets a project and builds again what is another object than before. The Studio and the VR app share it. A change that is still being made is an edit that is only applied to what is shown.
+- **The view is a function of the project.** `ProjectView` in `unity/Assets/App/` gets a project and builds again what is another object than before. A change that is still being made is an edit that is only applied to what is shown. `Workbench` holds what a user can do with a project and `Forms` the panel for it. The Studio and the VR app are built on these three and add their own way to look and point.
 - **The Unity project is not linked to an account.** No cloud project, no analytics. `scripts/privacy` refuses a link.
 - **The iPhone app is native.** It uses RoomPlan, ARKit and Metal directly.
 - **Rooms and furniture are meshes.** They can be split, relit and drawn on a standalone headset.
-- **Headsets are reached through OpenXR.** Vendor features sit behind a small layer.
+- **Headsets are reached through OpenXR.** The build switches on every headset and controller that the OpenXR package knows. That list is written for each build and never committed.
 - **Performance profiles** set the limits: basic (entry-level standalone headsets, 72 fps), comfort (faster standalone headsets, 90 fps) and PC. The Studio simplifies models for the connected profile and keeps the original.

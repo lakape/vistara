@@ -7,16 +7,14 @@ using Vistara.Core;
 
 namespace Vistara.Studio
 {
-    /// Mouse and keyboard, and the frame around what is selected.
+    /// Mouse and keyboard.
     public sealed class Hands : MonoBehaviour
     {
         const float DragPixels = 4;
 
         StudioApp app = null!;
         Interface ui = null!;
-        AppAssets assets = null!;
-        GameObject frame = null!;
-        MeshRenderer? marked;
+        Marker marker = null!;
 
         Vector2 pressedAt;
         bool pressed, moved;
@@ -26,16 +24,7 @@ namespace Vistara.Studio
 
         public void Begin(StudioApp app, Interface ui, AppAssets assets)
         {
-            (this.app, this.ui, this.assets) = (app, ui, assets);
-            frame = new GameObject("Selection");
-            var corners = Enumerable.Range(0, 8).Select(i => new Vector3((i & 1) - 0.5f, (i >> 1 & 1) - 0.5f, (i >> 2 & 1) - 0.5f)).ToArray();
-            var mesh = new UnityEngine.Mesh { vertices = corners };
-            mesh.SetIndices(new[] { 0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7 }, MeshTopology.Lines, 0);
-            frame.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var renderer = frame.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = assets.line;
-            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            frame.SetActive(false);
+            (this.app, this.ui, marker) = (app, ui, new Marker(app, assets));
         }
 
         void Update()
@@ -47,7 +36,7 @@ namespace Vistara.Studio
                 if (Keyboard.current is { } keys && !ui.IsTyping)
                     Press(keys);
             }
-            Mark();
+            marker.Update();
         }
 
         void Point(Mouse mouse)
@@ -157,31 +146,7 @@ namespace Vistara.Studio
         void Rotate(float degrees)
         {
             if (app.SelectedFurniture is { } furniture)
-                app.Do(app.Piece(furniture.Id, f => f with { Rotation = Turned(f.Rotation, degrees) }));
-        }
-
-        /// Clockwise seen from above.
-        public static Rotation Turned(Rotation rotation, float degrees) =>
-            (Quaternion.AngleAxis(degrees, Vector3.up) * rotation.ToUnity()).normalized.ToVistara();
-
-        void Mark()
-        {
-            var selected = app.SelectedObject;
-            var furniture = app.SelectedFurniture;
-            frame.SetActive(selected != null && !app.Selected!.IsSurface);
-            if (frame.activeSelf)
-            {
-                frame.transform.SetPositionAndRotation(selected!.transform.position, selected.transform.rotation);
-                frame.transform.localScale = furniture != null ? furniture.Size.SizeToUnity() + Vector3.one * 0.01f : Vector3.one * 0.2f;
-            }
-            var surface = selected != null && app.Selected!.IsSurface ? selected.GetComponent<MeshRenderer>() : null;
-            if (surface == marked)
-                return;
-            if (marked != null)
-                marked.sharedMaterials = new[] { marked.sharedMaterials[0] };
-            marked = surface;
-            if (marked != null)
-                marked.sharedMaterials = new[] { marked.sharedMaterial, assets.highlight };
+                app.Do(app.Piece(furniture.Id, f => f with { Rotation = Workbench.Turned(f.Rotation, degrees) }));
         }
     }
 }

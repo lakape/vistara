@@ -37,3 +37,21 @@ Planned features are in [plan.md](plan.md).
 - With several paired Studios, the first one that answers gets the scan.
 - Only complete scans can be sent, one after the other.
 - Settings lists the paired Studios by day, because devices never exchange names. Removing one there does not remove the iPhone from the Studio.
+
+## VR
+
+**Connecting.** Open a project in the Studio and choose *Connect device* there. The headset finds it and both show the same code. From then on the headset opens whatever is open in the Studio, and every change shows on both sides. Without the Studio the last project stays usable, and its changes are sent later.
+
+| Control | |
+| --- | --- |
+| Left stick | Walk. Furniture and walls stop you |
+| Right stick, sideways | Turn by 30° |
+| Right stick, forward | Aim, let go to jump there |
+| Trigger | Choose what the ray points at, press buttons |
+| Grip | Carry furniture. Near pieces follow the hand and can be lifted, far ones slide over the floor. The stick of the same hand turns the piece |
+| A or X | Show or hide the panel at this hand |
+| B or Y | Undo |
+
+**Eye height.** *Standing* is your real height. *Sitting* and *Child* move the floor so that your eyes are where they would be.
+
+**Frame rate.** The settings of the panel can show it, to check whether a home is too heavy for a headset.
