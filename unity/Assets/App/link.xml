@@ -1,0 +1,4 @@
+<linker>
+  <!-- Newtonsoft.Json finds constructors and properties by reflection, which the stripping of IL2CPP does not see. -->
+  <assembly fullname="Vistara.Core" preserve="all" />
+</linker>
