@@ -58,7 +58,7 @@ struct Mesh: Equatable {
         vertices.reserveCapacity(vertexCount)
         faces.reserveCapacity(faceCount)
         classes.reserveCapacity(faceCount)
-        data.withUnsafeBytes { bytes in
+        data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
             var at = head.utf8.count
             func word() -> UInt32 {
                 defer { at += 4 }
