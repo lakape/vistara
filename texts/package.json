@@ -1,0 +1,7 @@
+{
+  "name": "org.vistara.texts",
+  "version": "0.0.0",
+  "displayName": "Vistara Texts",
+  "description": "The texts of all apps, for the Unity project.",
+  "unity": "6000.7"
+}
