@@ -236,7 +236,8 @@ namespace Vistara.Core
                     (sum, squares, products, count) = (sum + times * position, squares + square, products + product, count + times);
                 }
                 var extent = high - low;
-                if (!group[0].Flat && IsFlat(sum / count, squares / count, products / count))
+                var hangs = surfaces.Sides.Any(c => c.IsCeiling && c.Origin.Y > low.Y && c.Origin.Y - low.Y < 1);
+                if (!hangs && !IsRound(sum / count, squares / count, products / count))
                     continue;
                 if (count >= 6 && extent.Length() < 1.5f)
                     lamps.Add(new Lamp { Flat = group[0].Flat, Position = (low + high + sum / count) / 3, Radius = Math.Max(0.05f, Math.Min(0.4f, (extent.X + extent.Y + extent.Z) / 6 + 0.02f)) });
@@ -247,20 +248,21 @@ namespace Vistara.Core
                 glows[p] = surfaces.Side[p] < 0 && lamps.Any(l => (surfaces.Position[p] - l.Position).Length() < l.Radius + 0.12f);
         }
 
-        /// A table in the sun is as bright as a lamp, but the bright points lie in a plane. From the mean of the points, of their squares
+        /// A table or its leg in the sun is as bright as a lamp, but the bright points lie in a plane or a line. Only under the ceiling
+        /// lamps have such shapes too. From the mean of the points, of their squares
         /// and of xy, yz and zx.
-        static bool IsFlat(Vector3 mean, Vector3 squares, Vector3 products)
+        static bool IsRound(Vector3 mean, Vector3 squares, Vector3 products)
         {
             Vector3 d = squares - mean * mean, o = products - mean * new Vector3(mean.Y, mean.Z, mean.X);
             // The 3 spreads along the axes of the cloud are the eigenvalues of its covariance.
             double q = (d.X + d.Y + d.Z) / 3, a = d.X - q, b = d.Y - q, c = d.Z - q;
             var p = Math.Sqrt((a * a + b * b + c * c + 2 * (o.X * o.X + o.Y * o.Y + o.Z * o.Z)) / 6);
             if (p < 1e-9)
-                return false;
+                return true;
             var det = (a * (b * c - o.Y * o.Y) - o.X * (o.X * c - o.Y * o.Z) + o.Z * (o.X * o.Y - b * o.Z)) / (2 * p * p * p);
             var turn = Math.Acos(Math.Max(-1, Math.Min(1, det))) / 3;
-            double most = q + 2 * p * Math.Cos(turn), least = q + 2 * p * Math.Cos(turn + 2 * Math.PI / 3), middle = 3 * q - most - least;
-            return Math.Sqrt(Math.Max(0, least)) < 0.4 * Math.Sqrt(middle);
+            double most = q + 2 * p * Math.Cos(turn), least = q + 2 * p * Math.Cos(turn + 2 * Math.PI / 3);
+            return Math.Sqrt(Math.Max(0, least)) > 0.35 * Math.Sqrt(most);
         }
 
         // Light
