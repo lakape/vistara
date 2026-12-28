@@ -29,15 +29,16 @@ namespace Vistara.Core
             return j * Columns + i;
         }
 
-        public Vector3 RestAt(Vector3 point)
+        /// Between the values of the patches, the first of which stands at the given place.
+        public Vector3 Between(Vector3[] values, int first, Vector3 point)
         {
-            if (Rest.Length == 0)
+            if (values.Length == 0)
                 return Vector3.Zero;
             var d = point - Origin;
             var x = Math.Max(0, Math.Min(Columns - 1, Vector3.Dot(d, U) / Width * Columns - 0.5f));
             var y = Math.Max(0, Math.Min(Rows - 1, Vector3.Dot(d, V) / Height * Rows - 0.5f));
             int i = (int)x, j = (int)y, k = Math.Min(i + 1, Columns - 1), l = Math.Min(j + 1, Rows - 1);
-            return Vector3.Lerp(Vector3.Lerp(Rest[j * Columns + i], Rest[j * Columns + k], x - i), Vector3.Lerp(Rest[l * Columns + i], Rest[l * Columns + k], x - i), y - j);
+            return Vector3.Lerp(Vector3.Lerp(values[first + j * Columns + i], values[first + j * Columns + k], x - i), Vector3.Lerp(values[first + l * Columns + i], values[first + l * Columns + k], x - i), y - j);
         }
     }
 
@@ -82,13 +83,21 @@ namespace Vistara.Core
 
             void Quad(ColorSurface s, float u0, float v0, float u1, float v1, int of)
             {
-                var first = points.Count;
-                points.AddRange(new[] { s.At(u0, v0), s.At(u1, v0), s.At(u1, v1), s.At(u0, v1) });
+                // Triangles as large as a wall among those of the mesh would slow down every ray.
+                const float most = 0.3f;
+                int columns = Math.Max(1, (int)MathF.Ceiling((u1 - u0) / most)), rows = Math.Max(1, (int)MathF.Ceiling((v1 - v0) / most)), first = points.Count;
+                for (var y = 0; y <= rows; y++)
+                    for (var x = 0; x <= columns; x++)
+                        points.Add(s.At(u0 + (u1 - u0) * x / columns, v0 + (v1 - v0) * y / rows));
                 var flip = Vector3.Dot(Vector3.Cross(s.U, s.V), s.Normal) < 0;
-                foreach (var k in flip ? new[] { 0, 2, 1, 0, 3, 2 } : new[] { 0, 1, 2, 0, 2, 3 })
-                    triangles.Add(first + k);
-                owners.Add(of);
-                owners.Add(of);
+                for (var y = 0; y < rows; y++)
+                    for (var x = 0; x < columns; x++)
+                    {
+                        int a = first + y * (columns + 1) + x, b = a + 1, c = a + columns + 1, d = c + 1;
+                        triangles.AddRange(flip ? new[] { a, c, b, b, c, d } : new[] { a, b, c, b, d, c });
+                        owners.Add(of);
+                        owners.Add(of);
+                    }
             }
 
             void AddMesh(Mesh m)

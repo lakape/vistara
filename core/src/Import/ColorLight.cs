@@ -20,6 +20,7 @@ namespace Vistara.Core
         {
             public Vector3 Position;
             public float Radius;
+            public bool Flat;
             public Vector3 Power;
         }
 
@@ -32,6 +33,8 @@ namespace Vistara.Core
         /// How bright each patch is, in cd/m².
         readonly Vector3[] radiance;
         readonly float[] seen;
+        /// Light other surfaces throw on each patch, divided by pi.
+        Vector3[] reflected = Array.Empty<Vector3>();
         readonly bool[] glows;
         readonly Vector3[] directions = Hemisphere(Rays);
 
@@ -81,36 +84,62 @@ namespace Vistara.Core
 
             var gain = views.Select(v => ColorSpace.Log(v.Gain)).ToArray();
             var prior = views.Select(v => ColorSpace.Log(v.Prior)).ToArray();
-            var known = views.Select(v => v.Frame.Exposure > 0 && v.Frame.Iso > 0 ? 0.03f : 0.002f).ToArray();
+            var known = views.Select(v => v.Frame.Exposure > 0 && v.Frame.Iso > 0 ? 0.03 : 0.0005).ToArray();
             var mean = new Vector3[n];
-            for (var round = 0; round < 60; round++)
+            for (var round = 0; round < 8; round++)
             {
+                // The brightness of the patches is left out of the equations: it is the average of what the photos say.
+                var a = new double[views.Count, views.Count + 3];
+                Span<int> photo = stackalloc int[PerPatch];
+                Span<double> weights = stackalloc double[PerPatch];
+                for (var p = 0; p < n; p++)
+                {
+                    double all = 0, x = 0, y = 0, z = 0;
+                    var used = 0;
+                    for (var k = p * PerPatch; k < (p + 1) * PerPatch; k++)
+                    {
+                        if (score[k] <= 0)
+                            continue;
+                        // Something shiny or in shadow differs a lot and loses its weight.
+                        var w = score[k] / (round == 0 ? 1 : 1 + (log[k] + gain[from[k]] - mean[p]).LengthSquared() / 0.02);
+                        (photo[used], weights[used], all) = (k, w, all + w);
+                        (x, y, z, used) = (x + w * log[k].X, y + w * log[k].Y, z + w * log[k].Z, used + 1);
+                    }
+                    for (var i = 0; i < used; i++)
+                    {
+                        var (v, w, value) = (from[photo[i]], weights[i], log[photo[i]]);
+                        a[v, v] += w;
+                        for (var j = 0; j < used; j++)
+                            a[v, from[photo[j]]] -= w * weights[j] / all;
+                        a[v, views.Count] += w * (x / all - value.X);
+                        a[v, views.Count + 1] += w * (y / all - value.Y);
+                        a[v, views.Count + 2] += w * (z / all - value.Z);
+                    }
+                }
+                for (var v = 0; v < views.Count; v++)
+                {
+                    var trust = known[v] * a[v, v] + 0.001;
+                    a[v, v] += trust;
+                    a[v, views.Count] += trust * prior[v].X;
+                    a[v, views.Count + 1] += trust * prior[v].Y;
+                    a[v, views.Count + 2] += trust * prior[v].Z;
+                }
+                Eliminate(a);
+                for (var v = 0; v < views.Count; v++)
+                    gain[v] = new Vector3((float)a[v, views.Count], (float)a[v, views.Count + 1], (float)a[v, views.Count + 2]);
                 Parallel.For(0, n, parallel, p =>
                 {
-                    var around = mean[p];
                     var (sum, weight) = (Vector3.Zero, 0f);
                     for (var k = p * PerPatch; k < (p + 1) * PerPatch; k++)
                         if (score[k] > 0)
                         {
                             var value = log[k] + gain[from[k]];
-                            var w = score[k] / (round == 0 ? 1 : 1 + (value - around).LengthSquared() / 0.02f);
+                            var w = score[k] / (round == 0 ? 1 : 1 + (value - mean[p]).LengthSquared() / 0.02f);
                             (sum, weight) = (sum + w * value, weight + w);
                         }
                     if (weight > 0)
                         mean[p] = sum / weight;
                 });
-                var sums = new Vector3[views.Count];
-                var weights = new float[views.Count];
-                for (var k = 0; k < from.Length; k++)
-                    if (score[k] > 0)
-                    {
-                        var off = mean[k / PerPatch] - log[k];
-                        var w = score[k] / (1 + (off - gain[from[k]]).LengthSquared() / 0.02f);
-                        sums[from[k]] += w * off;
-                        weights[from[k]] += w;
-                    }
-                for (var v = 0; v < views.Count; v++)
-                    gain[v] = (sums[v] + (known[v] * weights[v] + 0.01f) * prior[v]) / (weights[v] + known[v] * weights[v] + 0.01f);
             }
             for (var v = 0; v < views.Count; v++)
                 views[v].Gain = ColorSpace.Exp(gain[v]);
@@ -124,13 +153,31 @@ namespace Vistara.Core
             }
         }
 
+        /// Solves a symmetric system. The right sides stand behind the matrix and become the solutions.
+        static void Eliminate(double[,] a)
+        {
+            int rows = a.GetLength(0), columns = a.GetLength(1);
+            for (var k = 0; k < rows; k++)
+                for (var r = k + 1; r < rows; r++)
+                    if (a[r, k] / a[k, k] is var part && part != 0)
+                        for (var c = k; c < columns; c++)
+                            a[r, c] -= part * a[k, c];
+            for (var k = rows - 1; k >= 0; k--)
+                for (var c = rows; c < columns; c++)
+                {
+                    for (var r = k + 1; r < rows; r++)
+                        a[k, c] -= a[k, r] * a[r, c];
+                    a[k, c] /= a[k, k];
+                }
+        }
+
         // Lamps
 
         /// A lamp is a small thing that is too bright in every photo that shows it.
         void FindLamps()
         {
             const float size = 0.1f;
-            var cells = new Dictionary<(int, int, int), (Vector3 Sum, int Count, HashSet<int> Views)>();
+            var cells = new Dictionary<(int, int, int), (Vector3 Sum, Vector3 Squares, Vector3 Products, int Count, HashSet<int> Views)>();
             for (var v = 0; v < views.Count; v++)
                 for (var i = 0; i < views[v].SmallCount; i++)
                 {
@@ -141,12 +188,12 @@ namespace Vistara.Core
                         continue;
                     var key = ((int)MathF.Floor(point.X / size), (int)MathF.Floor(point.Y / size), (int)MathF.Floor(point.Z / size));
                     if (!cells.TryGetValue(key, out var cell))
-                        cell = (Vector3.Zero, 0, new HashSet<int>());
+                        cell = (Vector3.Zero, Vector3.Zero, Vector3.Zero, 0, new HashSet<int>());
                     cell.Views.Add(v);
-                    cells[key] = (cell.Sum + point, cell.Count + 1, cell.Views);
+                    cells[key] = (cell.Sum + point, cell.Squares + point * point, cell.Products + point * new Vector3(point.Y, point.Z, point.X), cell.Count + 1, cell.Views);
                 }
 
-            var found = new List<(Vector3 Position, int Count, bool Flat)>();
+            var found = new List<(Vector3 Position, Vector3 Squares, Vector3 Products, int Count, bool Flat)>();
             foreach (var cell in cells.Values)
             {
                 if (cell.Views.Count < 2)
@@ -166,11 +213,11 @@ namespace Vistara.Core
                 var side = surfaces.Sides.FirstOrDefault(s => Math.Abs(Vector3.Dot(point - s.Origin, s.Normal)) < 0.06f && Vector3.Dot(point - s.Origin, s.U) is var u && u > 0 && u < s.Width && Vector3.Dot(point - s.Origin, s.V) is var w && w > 0 && w < s.Height);
                 // Bright spots on walls and floor are lit, not lamps.
                 if (side == null || side.IsCeiling)
-                    found.Add((point, cell.Count, side != null));
+                    found.Add((point, cell.Squares, cell.Products, cell.Count, side != null));
             }
             while (found.Count > 0)
             {
-                var group = new List<(Vector3 Position, int Count, bool Flat)> { found[0] };
+                var group = new List<(Vector3 Position, Vector3 Squares, Vector3 Products, int Count, bool Flat)> { found[0] };
                 found.RemoveAt(0);
                 for (var i = 0; i < group.Count; i++)
                     for (var j = found.Count - 1; j >= 0; j--)
@@ -181,19 +228,39 @@ namespace Vistara.Core
                         }
                 if (group.Any(g => !g.Flat))
                     group.RemoveAll(g => g.Flat);
-                Vector3 low = group[0].Position, high = low, sum = Vector3.Zero;
+                Vector3 low = group[0].Position, high = low, sum = Vector3.Zero, squares = Vector3.Zero, products = Vector3.Zero;
                 var count = 0;
-                foreach (var (position, times, _) in group)
+                foreach (var (position, square, product, times, _) in group)
                 {
                     (low, high) = (Vector3.Min(low, position), Vector3.Max(high, position));
-                    (sum, count) = (sum + times * position, count + times);
+                    (sum, squares, products, count) = (sum + times * position, squares + square, products + product, count + times);
                 }
                 var extent = high - low;
+                if (!group[0].Flat && IsFlat(sum / count, squares / count, products / count))
+                    continue;
                 if (count >= 6 && extent.Length() < 1.5f)
-                    lamps.Add(new Lamp { Position = (low + high + sum / count) / 3, Radius = Math.Max(0.05f, Math.Min(0.4f, (extent.X + extent.Y + extent.Z) / 6 + 0.02f)) });
+                    lamps.Add(new Lamp { Flat = group[0].Flat, Position = (low + high + sum / count) / 3, Radius = Math.Max(0.05f, Math.Min(0.4f, (extent.X + extent.Y + extent.Z) / 6 + 0.02f)) });
             }
+            // A bright spot on the ceiling belongs to the lamp below it.
+            lamps.RemoveAll(l => l.Flat && lamps.Any(o => !o.Flat && (o.Position - l.Position).Length() < 1.2f));
             for (var p = 0; p < glows.Length; p++)
                 glows[p] = surfaces.Side[p] < 0 && lamps.Any(l => (surfaces.Position[p] - l.Position).Length() < l.Radius + 0.12f);
+        }
+
+        /// A table in the sun is as bright as a lamp, but the bright points lie in a plane. From the mean of the points, of their squares
+        /// and of xy, yz and zx.
+        static bool IsFlat(Vector3 mean, Vector3 squares, Vector3 products)
+        {
+            Vector3 d = squares - mean * mean, o = products - mean * new Vector3(mean.Y, mean.Z, mean.X);
+            // The 3 spreads along the axes of the cloud are the eigenvalues of its covariance.
+            double q = (d.X + d.Y + d.Z) / 3, a = d.X - q, b = d.Y - q, c = d.Z - q;
+            var p = Math.Sqrt((a * a + b * b + c * c + 2 * (o.X * o.X + o.Y * o.Y + o.Z * o.Z)) / 6);
+            if (p < 1e-9)
+                return false;
+            var det = (a * (b * c - o.Y * o.Y) - o.X * (o.X * c - o.Y * o.Z) + o.Z * (o.X * o.Y - b * o.Z)) / (2 * p * p * p);
+            var turn = Math.Acos(Math.Max(-1, Math.Min(1, det))) / 3;
+            double most = q + 2 * p * Math.Cos(turn), least = q + 2 * p * Math.Cos(turn + 2 * Math.PI / 3), middle = 3 * q - most - least;
+            return Math.Sqrt(Math.Max(0, least)) < 0.4 * Math.Sqrt(middle);
         }
 
         // Light
@@ -245,8 +312,9 @@ namespace Vistara.Core
         Vector3 Power(int source) => source >= 2 * sky.Length ? lamps[source - 2 * sky.Length].Power : source % 2 == 0 ? sky[source / 2] : ground[source / 2];
 
         /// What a source of strength 1 adds at a point, divided by pi.
-        void Direct(Vector3 point, Vector3 normal, Span<float> parts, int grid = 7)
+        void Direct(Vector3 point, Vector3 normal, Span<float> parts)
         {
+            const int grid = 5;
             parts.Clear();
             point = Lift(point, normal);
             for (var i = 0; i < surfaces.Windows.Count; i++)
@@ -301,13 +369,20 @@ namespace Vistara.Core
         {
             Span<int> hits = stackalloc int[Rays];
             Span<float> parts = stackalloc float[Sources];
-            Look(point, normal, hits);
             Direct(point, normal, parts);
-            var sum = Reflected(hits);
+            // What other surfaces give back changes slowly, so on the sides of a room the patches know it well enough.
+            var side = surfaces.SideAt(point, normal);
+            Vector3 sum;
+            if (side != null)
+                sum = side.Between(reflected, side.First, point);
+            else
+            {
+                Look(point, normal, hits);
+                sum = Reflected(hits);
+            }
             for (var i = 0; i < parts.Length; i++)
                 sum += parts[i] * Power(i);
-            var side = surfaces.SideAt(point, normal);
-            return side == null ? sum : sum * ColorSpace.Exp(side.RestAt(point));
+            return side == null ? sum : sum * ColorSpace.Exp(side.Between(side.Rest, 0, point));
         }
 
         void Fit()
@@ -318,7 +393,7 @@ namespace Vistara.Core
             Parallel.For(0, n, parallel, p =>
             {
                 Look(surfaces.Position[p], surfaces.Normal[p], hits.AsSpan(p * Rays, Rays));
-                Direct(surfaces.Position[p], surfaces.Normal[p], parts.AsSpan(p * Sources, Sources), 5);
+                Direct(surfaces.Position[p], surfaces.Normal[p], parts.AsSpan(p * Sources, Sources));
             });
             var usual = Median(Enumerable.Range(0, n).Where(p => seen[p] > 0).Select(p => radiance[p]));
             for (var p = 0; p < n; p++)
@@ -326,11 +401,11 @@ namespace Vistara.Core
                     radiance[p] = usual / 2;
 
             var arrives = new Vector3[n];
+            reflected = new Vector3[n];
             for (var round = 0; round < 3; round++)
             {
-                var reflected = new Vector3[n];
                 Parallel.For(0, n, parallel, p => reflected[p] = Reflected(hits.AsSpan(p * Rays, Rays)));
-                Solve(reflected, parts);
+                Solve(parts);
                 Parallel.For(0, n, parallel, p =>
                 {
                     arrives[p] = reflected[p];
@@ -352,7 +427,7 @@ namespace Vistara.Core
 
         /// Least squares for 1 / albedo of each side and the strength of each source, in 3 channels:
         /// brightness / albedo - sources = reflected light. Patches of another colour, such as pictures, lose their weight.
-        void Solve(Vector3[] reflected, float[] parts)
+        void Solve(float[] parts)
         {
             int sides = surfaces.Sides.Count, unknowns = sides + Sources, size = 3 * unknowns;
             var fitting = Enumerable.Range(0, radiance.Length).Where(Fits).ToArray();

@@ -130,6 +130,8 @@ static class ColorProof
     /// The texture with its light gets the one white balance and brightness that suits it best, the other one gets nothing.
     public static (double Mean, double High) Errors(IReadOnlyList<Sample> samples, bool lit)
     {
+        if (samples.Count == 0)
+            return (0, 0);
         float Middle(Func<Sample, float> of) => samples.Select(of).Order().ElementAt(samples.Count / 2);
         var best = lit ? new Vector3(Middle(s => s.Truth.X / Math.Max(1e-3f, s.Lit.X)), Middle(s => s.Truth.Y / Math.Max(1e-3f, s.Lit.Y)), Middle(s => s.Truth.Z / Math.Max(1e-3f, s.Lit.Z))) : default;
         return Spread(samples.Select(s => World.DeltaE(s.Truth, lit ? s.Lit * best : s.Found)));
@@ -161,9 +163,16 @@ static class ColorProof
         }
         var scan = ProjectFolder.ReadScan(folder);
 
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var (watch, process, painting) = (System.Diagnostics.Stopwatch.StartNew(), System.Diagnostics.Process.GetCurrentProcess(), 0.0);
+        // Other work on the machine changes the time, but hardly the time of the processor.
+        double Busy()
+        {
+            process.Refresh();
+            return process.TotalProcessorTime.TotalSeconds;
+        }
+        var start = Busy();
         var coloring = new Coloring(scan, folder, world.MeasureAll());
-        log.WriteLine($"light found after {watch.Elapsed.TotalSeconds:0} s");
+        log.WriteLine($"light: {watch.Elapsed.TotalSeconds:0} s, processor {Busy() - start:0} s");
         foreach (var l in coloring.Lights)
             log.WriteLine($"lamp {l.Position.X:0.00} {l.Position.Y:0.00} {l.Position.Z:0.00}: {l.Lumen} lm, {l.Kelvin} K");
         foreach (var w in coloring.Windows)
@@ -175,7 +184,10 @@ static class ColorProof
             foreach (var (name, faces) in Pieces(world, room))
             {
                 var mesh = world.Measure(faces, name.Contains("wall") || name is "floor" or "ceiling" ? 0 : 0.01f);
-                ColoredMesh lit = coloring.Color(mesh, true, texel), found = coloring.Color(mesh, false, texel);
+                start = Busy();
+                var found = coloring.Color(mesh, false, texel);
+                painting += Busy() - start;
+                var lit = coloring.Color(mesh, true, texel);
                 File.WriteAllBytes(Path.Combine(folder, $"{room}-{name}-before.png"), lit.Png);
                 File.WriteAllBytes(Path.Combine(folder, $"{room}-{name}-after.png"), found.Png);
                 var samples = Compare(world, scan, room, $"{room} {name}", lit, found, 3000);
@@ -189,7 +201,9 @@ static class ColorProof
                     withLight[key] = paint;
             }
         Report("all", all);
+        start = Busy();
         var materials = coloring.Materials(scan.Rooms);
+        log.WriteLine($"textures: processor {painting:0} s, materials: processor {Busy() - start:0} s, memory at most {process.PeakWorkingSet64 >> 20} MB");
         foreach (var m in materials.Materials)
         {
             log.WriteLine($"material {m.Color} {m.TextureSize?.X} {m.TextureSize?.Y}: " + string.Join(", ", materials.Rooms.SelectMany(r => r.Walls.Select((w, i) => (w.Material, $"{r.Id} wall {i}")).Append((r.FloorMaterial, r.Id + " floor")).Append((r.CeilingMaterial, r.Id + " ceiling"))).Where(x => x.Item1 == m.Id).Select(x => x.Item2)));

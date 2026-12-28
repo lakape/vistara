@@ -66,11 +66,8 @@ namespace Vistara.Core
             Vector4[] coarse = new Vector4[pixels], fine = new Vector4[pixels];
             for (var k = 0; k < chosen.Length; k++)
             {
-                // The reduced photo is fine enough for a coarse texture.
-                var rough = atlas.Texel >= 0.008f;
-                if (!rough)
-                    photos.Prepare(chosen.Skip(k).Take(AtOnce), parallel);
-                var (view, picture, index) = (views[chosen[k]], rough ? null : photos.Get(chosen[k]), k);
+                photos.Prepare(chosen.Skip(k).Take(AtOnce), parallel);
+                var (view, picture, index) = (views[chosen[k]], photos.Get(chosen[k]), k);
                 float Part(int n) => part[n * chosen.Length + index];
                 var used = new List<int>();
                 for (var f = 0; f < atlas.Faces.Count; f++)
@@ -100,9 +97,7 @@ namespace Vistara.Core
                                 return;
                             var weight = sees * (a * wa + b * wb + c * wc) + 1e-7f;
                             var clear = view.Small(px, py, out var low);
-                            var (high, full) = (low, false);
-                            if (picture != null)
-                                high = Sample(picture, px, py, atlas.Texel * (float)view.Frame.Focal.X / distance, out full);
+                            var high = Sample(picture, px, py, atlas.Texel * (float)view.Frame.Focal.X / distance, out var full);
                             if (!clear)
                                 (weight, low) = (weight * 0.001f, high);
                             coarse[at] += new Vector4(low * view.Gain, 1) * weight;
