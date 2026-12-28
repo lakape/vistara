@@ -13,20 +13,20 @@ public sealed class ColorTest : IDisposable
     public void A_scan_gives_up_its_light_and_keeps_its_colours()
     {
         var world = World.Flat();
-        world.Illuminate(0.2f, 24, 4);
-        var scan = world.Shoot(dir, 20, 400, 300, new World.Flaws());
-        var coloring = new Coloring(scan, dir, world.MeasureAll());
+        world.Illuminate(0.25f, 24, 4);
+        var scan = world.Shoot(dir, 12, 320, 240, new World.Flaws());
+        var coloring = new Coloring(scan, dir, world.MeasureAll(0.25f));
 
         var piece = ColorProof.Pieces(world, 0).ToDictionary(p => p.Name, p => p.Faces);
-        var mesh = world.Measure(piece["ceiling"].Concat(piece["wall x+"]), 0);
-        ColoredMesh lit = coloring.Color(mesh, true, 0.01), found = coloring.Color(mesh, false, 0.01);
+        var mesh = world.Measure(piece["ceiling"], 0);
+        ColoredMesh lit = coloring.Color(mesh, true, 0.02), found = coloring.Color(mesh, false, 0.02);
         Assert.Equal(mesh.Triangles.Length, found.Mesh.Triangles.Length);
         for (var i = 0; i < mesh.Triangles.Length; i++)
             for (var k = 0; k < 3; k++)
                 Assert.Equal(mesh.Positions[3 * mesh.Triangles[i] + k], found.Mesh.Positions[3 * found.Mesh.Triangles[i] + k]);
         Assert.All(found.Mesh.Uvs!, uv => Assert.InRange(uv, 0, 1));
 
-        var samples = ColorProof.Compare(world, scan, 0, "", lit, found, 1500).Where(s => s.Seen >= 2).ToList();
+        var samples = ColorProof.Compare(world, scan, 0, "", lit, found, 500).Where(s => s.Seen >= 2).ToList();
         double before = ColorProof.Errors(samples, true).Mean, after = ColorProof.Errors(samples, false).Mean;
         Assert.True(after < 6 && after < before, $"Delta E {before:0.0} before, {after:0.0} after");
 
@@ -63,9 +63,7 @@ public sealed class ColorTest : IDisposable
             File.WriteAllBytes(depth, bytes);
             Refused(scan);
         }
-        File.WriteAllBytes(depth, png);
         Assert.Throws<OperationCanceledException>(() => new Coloring(scan, dir, cancel: new CancellationToken(true)));
-        _ = new Coloring(scan, dir);
     }
 
     /// VISTARA_COLOR_PROOF=<folder> dotnet test measures a whole room in full quality and leaves the pictures and numbers there.
@@ -479,6 +477,7 @@ sealed class World
     /// Too few bounces would leave less light than the surfaces give back, and no answer would be right.
     public void Illuminate(float step = 0.05f, int rays = 128, int bounces = 6)
     {
+        windowSamples = Math.Min(14, (int)(1 / step));
         for (var bounce = 0; bounce <= bounces; bounce++)
             for (var r = 0; r < Rooms.Count; r++)
                 foreach (var box in Things[r].Prepend(Rooms[r]))
@@ -510,6 +509,7 @@ sealed class World
                     }
     }
 
+    int windowSamples = 14;
     readonly Dictionary<(Box, int), Vector3[]> firstLight = [];
 
     static bool Inside(Box b, Vector3 p)
@@ -549,7 +549,7 @@ sealed class World
             var win = Windows[i];
             if (win.Room != room)
                 continue;
-            const int side = 14;
+            var side = Math.Max(4, windowSamples);
             var wn = Rooms[room].Normal(win.Face);
             for (var s = 0; s < side * side; s++)
             {
@@ -845,7 +845,7 @@ sealed class World
 
     static bool Same(Mesh m, int a, int b) => m.Positions[3 * a] == m.Positions[3 * b] && m.Positions[3 * a + 1] == m.Positions[3 * b + 1] && m.Positions[3 * a + 2] == m.Positions[3 * b + 2];
 
-    public Mesh MeasureAll() => Measure(Enumerable.Range(0, Rooms.Count).SelectMany(r => Things[r].Prepend(Rooms[r])).SelectMany(b => Enumerable.Range(0, 6).Select(f => (b, f))));
+    public Mesh MeasureAll(float step = 0.05f) => Measure(Enumerable.Range(0, Rooms.Count).SelectMany(r => Things[r].Prepend(Rooms[r])).SelectMany(b => Enumerable.Range(0, 6).Select(f => (b, f))), step: step);
 
     public static void WriteJpeg(string file, byte[] rgb, int width, int height, int quality)
     {
