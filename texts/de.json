@@ -1,4 +1,8 @@
 {
+  "check.door": "Tür stößt an {furniture} und öffnet nur bis {angle}°",
+  "check.overlap": "{first} und {second} überschneiden sich um {depth}",
+  "check.passage": "Durchgang nur {width} breit",
+  "check.wall": "{furniture} steht {depth} in der Wand",
   "settings.language": "Sprache",
   "settings.units": "Einheiten",
   "settings.units.metric": "Metrisch (m, cm)",
