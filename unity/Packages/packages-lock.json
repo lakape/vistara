@@ -163,6 +163,12 @@
         "com.unity.nuget.newtonsoft-json": "3.2.2"
       }
     },
+    "org.vistara.texts": {
+      "version": "file:../../texts",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {}
+    },
     "com.unity.modules.accessibility": {
       "version": "1.0.0",
       "depth": 1,

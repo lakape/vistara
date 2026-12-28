@@ -19,7 +19,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [ ] Release builds for every platform in `release.yml`, once the apps exist
 - [x] Project format: rooms, objects, lights and materials, readable by every app (#3)
 - [x] Metric and imperial lengths, shown and typed (#3)
-- [ ] Switch between both in every app. Done: iPhone
+- [ ] Switch between both in every app. Done: iPhone, Studio
 
 **Try first, with throwaway code**
 
@@ -37,13 +37,15 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 
 **Studio on Windows, macOS and Linux**
 
-- [ ] Open a scan with every piece of furniture as its own object, and wall and floor continued behind it
-- [ ] Move, rotate, resize, duplicate and delete objects, with undo and redo
-- [ ] Repaint walls, change floors and materials
-- [ ] Take the light of the scan out of the surfaces, then set lamps, daylight and time of day
+- [x] Open a scan with every piece of furniture as its own object, and wall and floor continued behind it (#18)
+- [x] Move, rotate, resize, duplicate and delete objects, with undo and redo (#18)
+- [x] Repaint walls, floors and ceilings (#18)
+- [ ] Textured materials: wood, tiles, wallpaper
+- [ ] Take the light of the scan out of the surfaces
+- [x] Set lamps, daylight and time of day (#18)
 - [ ] Add furniture from a 3D file by drag and drop, lit like the rest of the room
-- [ ] Original size: a hint when an object differs from it, one click back to it, one click to make the current size the original
-- [ ] Walk through the rooms in first person
+- [x] Original size: a hint when an object differs from it, one click back to it, one click to make the current size the original (#18)
+- [x] Walk through the rooms in first person, with the eye height standing, sitting and as a child (#18)
 
 **VR**
 
@@ -62,7 +64,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 **Checks in the room**
 
 - [ ] Tape measure, door swing and a warning for narrow passages
-- [ ] Eye height standing, sitting and as a child
+- [ ] Eye height standing, sitting and as a child in VR
 - [ ] Notes in the room
 
 **Android app**

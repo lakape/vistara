@@ -1,0 +1,60 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using Newtonsoft.Json;
+using UnityEngine;
+using Vistara.Core;
+
+namespace Vistara.App
+{
+    public enum Language { English, German }
+
+    /// The texts of texts/ and how the user wants to read them.
+    public static class Texts
+    {
+        static Dictionary<string, string> words = new Dictionary<string, string>();
+        static AppAssets? assets;
+
+        public static event Action? Changed;
+
+        public static Language Language { get; private set; }
+        public static Units Units { get; private set; }
+        public static CultureInfo Culture { get; private set; } = CultureInfo.InvariantCulture;
+
+        public static void Load(AppAssets from)
+        {
+            // The editor keeps statics from one play to the next.
+            (assets, Changed) = (from, null);
+            Set((Language)PlayerPrefs.GetInt("language", (int)Language.English), (Units)PlayerPrefs.GetInt("units", (int)Units.Metric));
+        }
+
+        public static void Set(Language language, Units units)
+        {
+            (Language, Units) = (language, units);
+            PlayerPrefs.SetInt("language", (int)language);
+            PlayerPrefs.SetInt("units", (int)units);
+            Culture = CultureInfo.GetCultureInfo(language == Language.German ? "de-DE" : "en-US");
+            words = JsonConvert.DeserializeObject<Dictionary<string, string>>((language == Language.German ? assets!.german : assets!.english).text)!;
+            Changed?.Invoke();
+        }
+
+        public static string Get(string key, params (string Name, string Value)[] values)
+        {
+            if (!words.TryGetValue(key, out var text))
+                return key;
+            foreach (var (name, value) in values)
+                text = text.Replace("{" + name + "}", value);
+            return text;
+        }
+
+        public static string Show(double metres) => Length.Show(metres, Units, Culture);
+
+        /// The name the user gave, or the word for what it is.
+        public static string NameOf(Core.Furniture furniture)
+        {
+            if (furniture.Name != "")
+                return furniture.Name;
+            return words.TryGetValue("furniture." + furniture.Category, out var word) ? word : Get("furniture.unknown");
+        }
+    }
+}

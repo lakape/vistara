@@ -2,12 +2,32 @@ using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.UIElements;
+using Vistara.App;
+using Vistara.Studio;
 
 namespace Vistara.Editor
 {
+    public static class Builds
+    {
+        /// unity run unity -- -executeMethod Vistara.Editor.Builds.Windows -quit
+        public static void Windows() => Studio(BuildTarget.StandaloneWindows64, "Windows/Vistara.exe");
+        public static void MacOS() => Studio(BuildTarget.StandaloneOSX, "macOS/Vistara.app");
+        public static void Linux() => Studio(BuildTarget.StandaloneLinux64, "Linux/Vistara.x86_64");
+
+        static void Studio(BuildTarget target, string path)
+        {
+            var report = BuildPipeline.BuildPlayer(new[] { "Assets/Studio/Studio.unity" }, "Build/" + path, target, BuildOptions.None);
+            Debug.Log($"Build: {report.summary.result}, {report.summary.totalSize >> 20} MB, {report.summary.totalTime.TotalSeconds:0} s");
+            if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
+                throw new BuildFailedException("The Studio was not built.");
+        }
+    }
+
     /// Writes the settings of the project, so that they are readable here and can be made again:
     /// unity run unity -- -executeMethod Vistara.Editor.Setup.Run -quit
     public static class Setup
@@ -38,6 +58,8 @@ namespace Vistara.Editor
             var pc = Profile("PC", shadows: 4096, distance: 25, cascades: 4, lights: 8, hdr: true, lampShadows: true);
             GraphicsSettings.defaultRenderPipeline = pc;
             Levels(("Basic", basic), ("Comfort", comfort), ("PC", pc));
+            Contact(pc);
+            StudioScene();
             AssetDatabase.SaveAssets();
             Debug.Log("Setup: done");
         }
@@ -66,6 +88,82 @@ namespace Vistara.Editor
             hidden.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(asset);
             return asset;
+        }
+
+        /// Darkens where surfaces meet. Without it furniture seems to float. Only the PC has the time for it.
+        static void Contact(UniversalRenderPipelineAsset asset)
+        {
+            var renderer = (UniversalRendererData)asset.rendererDataList[0];
+            if (renderer.rendererFeatures.Any(f => f != null && f.name == "Contact"))
+                return;
+            var feature = (ScriptableRendererFeature)ScriptableObject.CreateInstance("ScreenSpaceAmbientOcclusion");
+            feature.name = "Contact";
+            var settings = new SerializedObject(feature);
+            settings.FindProperty("m_Settings.Radius").floatValue = 0.25f;
+            settings.FindProperty("m_Settings.Intensity").floatValue = 1.2f;
+            settings.FindProperty("m_Settings.DirectLightingStrength").floatValue = 0.35f;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            AssetDatabase.AddObjectToAsset(feature, renderer);
+            renderer.rendererFeatures.Add(feature);
+            EditorUtility.SetDirty(renderer);
+        }
+
+        static void StudioScene()
+        {
+            var assets = Keep<AppAssets>($"{Folder}/App.asset");
+            assets.surface = Material("Surface", "Universal Render Pipeline/Lit", Color.white, false);
+            assets.glass = Material("Glass", "Universal Render Pipeline/Lit", new Color(0.75f, 0.87f, 0.95f, 0.18f), true);
+            assets.highlight = Material("Highlight", "Universal Render Pipeline/Unlit", new Color(0.29f, 0.56f, 0.85f, 0.22f), true);
+            assets.line = Material("Line", "Universal Render Pipeline/Unlit", new Color(0.35f, 0.65f, 1), false);
+            assets.bulb = Material("Bulb", "Universal Render Pipeline/Unlit", new Color(1, 0.93f, 0.8f), false);
+            assets.english = AssetDatabase.LoadAssetAtPath<TextAsset>("Packages/org.vistara.texts/en.json");
+            assets.german = AssetDatabase.LoadAssetAtPath<TextAsset>("Packages/org.vistara.texts/de.json");
+            EditorUtility.SetDirty(assets);
+
+            var panel = Keep<PanelSettings>($"{Folder}/StudioPanel.asset");
+            panel.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>("Assets/Studio/Theme.tss");
+            panel.scaleMode = PanelScaleMode.ConstantPhysicalSize;
+            (panel.referenceDpi, panel.fallbackDpi) = (96, 96);
+            EditorUtility.SetDirty(panel);
+
+            const string path = "Assets/Studio/Studio.unity";
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            new GameObject("Studio").AddComponent<StudioApp>().Use(assets, panel, AssetDatabase.LoadAssetAtPath<StyleSheet>("Assets/Studio/Studio.uss"));
+            EditorSceneManager.SaveScene(scene, path);
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(path, true) };
+            PlayerSettings.runInBackground = true;
+            PlayerSettings.resizableWindow = true;
+            PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+            (PlayerSettings.defaultScreenWidth, PlayerSettings.defaultScreenHeight) = (1440, 900);
+        }
+
+        static T Keep<T>(string path) where T : ScriptableObject
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<T>(path);
+            if (asset == null)
+                AssetDatabase.CreateAsset(asset = ScriptableObject.CreateInstance<T>(), path);
+            return asset;
+        }
+
+        static UnityEngine.Material Material(string name, string shader, Color color, bool transparent)
+        {
+            var path = $"{Folder}/{name}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<UnityEngine.Material>(path);
+            if (material == null)
+                AssetDatabase.CreateAsset(material = new UnityEngine.Material(Shader.Find(shader)), path);
+            material.SetColor("_BaseColor", color);
+            if (transparent)
+            {
+                material.SetFloat("_Surface", 1);
+                material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+                material.SetFloat("_ZWrite", 0);
+                material.SetOverrideTag("RenderType", "Transparent");
+                material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                material.renderQueue = (int)RenderQueue.Transparent;
+            }
+            EditorUtility.SetDirty(material);
+            return material;
         }
 
         static void Levels(params (string Name, RenderPipelineAsset Asset)[] levels)

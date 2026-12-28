@@ -2,4 +2,28 @@
 
 What each major feature does, how to use it, and what is not obvious.
 
-Nothing is usable yet. Planned features are in [plan.md](plan.md).
+Planned features are in [plan.md](plan.md).
+
+## Studio
+
+**Projects.** *Import a scan* takes the folder of a scan, copies it into a new project in `Documents/Vistara` and splits it into rooms and furniture. The folder of the scan stays as it is. *Open a project* takes a project folder. Everything is saved at once, there is no save button.
+
+**Overview.** Click something to change it, drag furniture to move it. Dragging beside it turns the view, scrolling zooms, the middle button pans. Walls are only drawn from the inside, so no wall is ever in the way.
+
+**Walk.** `W` `A` `S` `D` or the arrow keys, `Shift` to go faster. Furniture and walls stop you, so a passage that is too narrow shows. The eye height can be standing, sitting or that of a child.
+
+| Key | |
+| --- | --- |
+| `F` | Overview or walk |
+| `Q` `E` | Rotate the selected furniture by 15° |
+| `Ctrl Z`, `Ctrl Y` | Undo, redo |
+| `Ctrl D`, `Del` | Duplicate, delete |
+| `Esc` | Let go, or select nothing |
+
+**Furniture.** Sizes can be typed in any unit, for example `1.2 m`, `120` or `4 ft 1 in`. A number alone is centimetres, or inches with imperial units. With *Keep proportions* the other 2 sizes follow. A lamp that belongs to a piece moves with it.
+
+**Colours.** A colour goes on the wall that was clicked, on all walls of the room, on the floor or on the ceiling. Other rooms with the same paint keep it.
+
+**Light.** With nothing selected, the panel has time, day, latitude and the direction of north. The sun stands where it really would and shines in through the windows only. The picture adapts to the brightness like an eye, but a night stays darker than a day.
+
+**Devices.** *Connect device* pairs a headset or phone with a code. A scan that arrives is imported at once. [sync.md](sync.md) has the details.
