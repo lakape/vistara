@@ -64,7 +64,8 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 - Every object keeps its original size next to its current one.
 - An edit holds the changed parts before and after. Undo and sync use the same edits, and undo leaves what someone else changed since.
 - The Studio holds the valid state. When two devices change the same object, the last change wins, and an object someone is holding is locked for the others.
-- A headset keeps a copy, works without the Studio and syncs later.
+- A headset keeps a copy, works without the Studio and syncs later. [sync.md](sync.md) has the protocol.
+- `sync.json` in a project folder has the id of the project. On a device that is not the Studio it also has the last state and the edits that are still to be sent, in place of `project.json`.
 
 ## Privacy
 

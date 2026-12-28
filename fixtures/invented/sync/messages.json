@@ -1,0 +1,110 @@
+[
+  {
+    "kind": 1,
+    "name": "Open",
+    "from": "studio",
+    "content": "{\n  \"project\": \"invented\",\n  \"log\": \"log-1\"\n}\n"
+  },
+  {
+    "kind": 2,
+    "name": "Join",
+    "from": "device",
+    "content": "{\n  \"log\": \"log-1\",\n  \"seq\": 7\n}\n"
+  },
+  {
+    "kind": 3,
+    "name": "Welcome",
+    "from": "studio",
+    "content": "{\n  \"you\": 1,\n  \"seq\": 7,\n  \"saved\": 6,\n  \"last\": \"edit-0\"\n}\n"
+  },
+  {
+    "kind": 4,
+    "name": "Edit",
+    "from": "device",
+    "content": "{\n  \"id\": \"edit-1\",\n  \"changes\": [\n    {\n      \"kind\": \"furniture\",\n      \"before\": {\n        \"name\": \"Sofa\",\n        \"category\": \"sofa\",\n        \"source\": \"scanned\",\n        \"position\": [2.5, 0.4, 3.45],\n        \"rotation\": [0, 1, 0, 0],\n        \"size\": [2.2, 0.8, 0.95],\n        \"originalSize\": [2.2, 0.8, 0.95],\n        \"id\": \"sofa\"\n      },\n      \"after\": {\n        \"name\": \"Sofa\",\n        \"category\": \"sofa\",\n        \"source\": \"scanned\",\n        \"position\": [1, 0.4, 1],\n        \"rotation\": [0, 1, 0, 0],\n        \"size\": [2.2, 0.8, 0.95],\n        \"originalSize\": [2.2, 0.8, 0.95],\n        \"id\": \"sofa\"\n      }\n    }\n  ]\n}\n"
+  },
+  {
+    "kind": 5,
+    "name": "Edited",
+    "from": "studio",
+    "content": "{\n  \"seq\": 8,\n  \"by\": 1,\n  \"over\": false,\n  \"edit\": {\n    \"id\": \"edit-1\",\n    \"changes\": [\n      {\n        \"kind\": \"furniture\",\n        \"before\": {\n          \"name\": \"Sofa\",\n          \"category\": \"sofa\",\n          \"source\": \"scanned\",\n          \"position\": [2.5, 0.4, 3.45],\n          \"rotation\": [0, 1, 0, 0],\n          \"size\": [2.2, 0.8, 0.95],\n          \"originalSize\": [2.2, 0.8, 0.95],\n          \"id\": \"sofa\"\n        },\n        \"after\": {\n          \"name\": \"Sofa\",\n          \"category\": \"sofa\",\n          \"source\": \"scanned\",\n          \"position\": [1, 0.4, 1],\n          \"rotation\": [0, 1, 0, 0],\n          \"size\": [2.2, 0.8, 0.95],\n          \"originalSize\": [2.2, 0.8, 0.95],\n          \"id\": \"sofa\"\n        }\n      }\n    ]\n  }\n}\n"
+  },
+  {
+    "kind": 6,
+    "name": "Refused",
+    "from": "studio",
+    "content": "{\n  \"id\": \"edit-1\",\n  \"reason\": \"held\"\n}\n"
+  },
+  {
+    "kind": 7,
+    "name": "Saved",
+    "from": "studio",
+    "content": "{\n  \"seq\": 8\n}\n"
+  },
+  {
+    "kind": 8,
+    "name": "Hold",
+    "from": "device",
+    "content": "{\n  \"part\": \"sofa\"\n}\n"
+  },
+  {
+    "kind": 9,
+    "name": "Release",
+    "from": "device",
+    "content": "{\n  \"part\": \"sofa\"\n}\n"
+  },
+  {
+    "kind": 10,
+    "name": "Held",
+    "from": "studio",
+    "content": "{\n  \"parts\": {\n    \"sofa\": 1\n  }\n}\n"
+  },
+  {
+    "kind": 11,
+    "name": "Drag",
+    "from": "both",
+    "content": "{\n  \"part\": \"sofa\",\n  \"by\": 1,\n  \"position\": [1, 0.4, 1],\n  \"rotation\": [0, 0, 0, 1],\n  \"size\": [2.2, 0.8, 0.95]\n}\n"
+  },
+  {
+    "kind": 12,
+    "name": "Ping",
+    "from": "both",
+    "content": "{}\n"
+  },
+  {
+    "kind": 13,
+    "name": "ScanOffer",
+    "from": "device",
+    "content": "{\n  \"id\": \"flat\",\n  \"files\": [\n    {\n      \"name\": \"scan.json\",\n      \"size\": 5,\n      \"hash\": \"a0d5b1d283deb3666314daff4bcc72968cbb13cf3f23434b633f936f78977879\"\n    }\n  ]\n}\n"
+  },
+  {
+    "kind": 14,
+    "name": "ScanResult",
+    "from": "studio",
+    "content": "{\n  \"id\": \"flat\",\n  \"ok\": true\n}\n"
+  },
+  {
+    "kind": 15,
+    "name": "Get",
+    "from": "both",
+    "content": "{\n  \"scan\": \"flat\",\n  \"name\": \"scan.json\",\n  \"from\": 0,\n  \"count\": 61440\n}\n"
+  },
+  {
+    "kind": 16,
+    "name": "Data",
+    "from": "both",
+    "content": "000000000000000000000000000000057363616e0a"
+  },
+  {
+    "kind": 17,
+    "name": "Missing",
+    "from": "both",
+    "content": "{}\n"
+  },
+  {
+    "kind": 18,
+    "name": "Unpaired",
+    "from": "studio",
+    "content": "{}\n"
+  }
+]

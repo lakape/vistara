@@ -79,8 +79,8 @@ namespace Vistara.Core
     /// Undo and redo of the edits made on this device.
     public sealed class History
     {
-        readonly Stack<Edit> undo = new Stack<Edit>();
-        readonly Stack<Edit> redo = new Stack<Edit>();
+        Stack<Edit> undo = new Stack<Edit>();
+        Stack<Edit> redo = new Stack<Edit>();
 
         public bool CanUndo => undo.Count > 0;
         public bool CanRedo => redo.Count > 0;
@@ -95,6 +95,19 @@ namespace Vistara.Core
         public Edit? Undo(Project project) => Turn(undo, redo, project);
 
         public Edit? Redo(Project project) => Turn(redo, undo, project);
+
+        internal Edit? NextUndo => CanUndo ? undo.Peek() : null;
+        internal Edit? NextRedo => CanRedo ? redo.Peek() : null;
+
+        /// The Studio took the edit in a different form, or refused it.
+        internal void Correct(string id, Edit? taken)
+        {
+            undo = Correct(undo);
+            redo = Correct(redo);
+
+            Stack<Edit> Correct(Stack<Edit> edits) =>
+                new Stack<Edit>(edits.Reverse().Select(e => e.Id == id ? taken : e).OfType<Edit>());
+        }
 
         // What someone else changed in the meantime stays: undo never takes back the work of another person.
         static Edit? Turn(Stack<Edit> from, Stack<Edit> to, Project project)

@@ -111,7 +111,7 @@ namespace Vistara.Core
             }
         }
 
-        static void Replace(string file, string text, string? backup)
+        internal static void Replace(string file, string text, string? backup)
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
             var temporary = file + ".tmp";
