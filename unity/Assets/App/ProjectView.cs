@@ -1,0 +1,391 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using GLTFast;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Vistara.Core;
+using Light = Vistara.Core.Light;
+using Material = Vistara.Core.Material;
+using Object = UnityEngine.Object;
+
+namespace Vistara.App
+{
+    /// What an object in the view stands for.
+    public sealed class PartRef : MonoBehaviour
+    {
+        public string Id = "";
+        /// Set for a surface of a room.
+        public bool IsSurface;
+        public PaintArea Area;
+        public int Wall;
+    }
+
+    /// Draws a project. Parts never change in place, so only what is another object than last time is built again.
+    public sealed class ProjectView : MonoBehaviour
+    {
+        static readonly int BaseColor = Shader.PropertyToID("_BaseColor"), BaseMap = Shader.PropertyToID("_BaseMap");
+        static readonly int Smoothness = Shader.PropertyToID("_Smoothness"), Metallic = Shader.PropertyToID("_Metallic");
+
+        sealed class Shown
+        {
+            public Part Part = null!;
+            public GameObject Object = null!;
+        }
+
+        AppAssets assets = null!;
+        ProjectFolder? folder;
+        Project? project;
+        readonly Dictionary<string, Shown> shown = new Dictionary<string, Shown>();
+        readonly Dictionary<string, (Material Part, UnityEngine.Material Material)> materials = new Dictionary<string, (Material, UnityEngine.Material)>();
+        readonly Dictionary<string, Task<GltfImport?>> models = new Dictionary<string, Task<GltfImport?>>();
+        readonly Dictionary<string, Texture2D?> textures = new Dictionary<string, Texture2D?>();
+        UnityEngine.Material plain = null!, wood = null!;
+        UnityEngine.Light sun = null!;
+
+        /// Models that are still being read.
+        public int Loading { get; private set; }
+
+        public static ProjectView Create(AppAssets assets)
+        {
+            var view = new GameObject("Project").AddComponent<ProjectView>();
+            view.assets = assets;
+            view.plain = view.Lit("#c9c5be");
+            view.wood = view.Lit("#8d7257");
+            view.sun = new GameObject("Sun").AddComponent<UnityEngine.Light>();
+            view.sun.transform.SetParent(view.transform);
+            view.sun.type = LightType.Directional;
+            view.sun.shadows = LightShadows.Soft;
+            view.sun.shadowBias = 0.02f;
+            view.sun.shadowNormalBias = 0.1f;
+            return view;
+        }
+
+        public void Clear()
+        {
+            foreach (var part in shown.Values)
+                Discard(part.Object);
+            shown.Clear();
+            foreach (var (_, material) in materials.Values)
+                Destroy(material);
+            materials.Clear();
+            foreach (var model in models.Values.Where(m => m.Status == TaskStatus.RanToCompletion))
+                model.Result?.Dispose();
+            models.Clear();
+            foreach (var texture in textures.Values.Where(t => t != null))
+                Destroy(texture);
+            textures.Clear();
+            (project, folder) = (null, null);
+        }
+
+        public void Show(Project next, ProjectFolder from)
+        {
+            if (folder != null && folder.Path != from.Path)
+                Clear();
+            folder = from;
+            if (ReferenceEquals(project, next))
+                return;
+            var materialsChanged = project == null || !ReferenceEquals(project.Materials, next.Materials);
+            if (materialsChanged)
+                ShowMaterials(next.Materials);
+
+            var parts = next.Rooms.Cast<Part>().Concat(next.Furniture).Concat(next.Lights).ToArray();
+            var ids = new HashSet<string>(parts.Select(p => p.Id));
+            foreach (var id in shown.Keys.Where(id => !ids.Contains(id)).ToArray())
+            {
+                Discard(shown[id].Object);
+                shown.Remove(id);
+            }
+            var levels = new LightLevels(next);
+            var lamps = new HashSet<string?>(next.Lights.Select(l => l.Furniture));
+            foreach (var part in parts)
+            {
+                shown.TryGetValue(part.Id, out var old);
+                if (old != null && ReferenceEquals(old.Part, part) && !(part is Light))
+                    continue;
+                var now = part switch
+                {
+                    Room room => Build(room, old),
+                    Furniture furniture => Build(furniture, old, lamps.Contains(furniture.Id)),
+                    Light light => Build(light, old, levels),
+                    _ => throw new InvalidOperationException(),
+                };
+                shown[part.Id] = new Shown { Part = part, Object = now };
+            }
+            Illuminate(levels, next.Daylight);
+            project = next;
+        }
+
+        public GameObject? Find(string id) => shown.TryGetValue(id, out var part) ? part.Object : null;
+
+        /// The surface of a room, to highlight it.
+        public GameObject? Find(string room, PaintArea area, int wall) =>
+            Find(room)?.GetComponentsInChildren<PartRef>().FirstOrDefault(p => p.IsSurface && p.Area == area && (area != PaintArea.Wall || p.Wall == wall))?.gameObject;
+
+        // Rooms
+
+        GameObject Build(Room room, Shown? old)
+        {
+            if (old != null)
+                Discard(old.Object);
+            var root = new GameObject("Room");
+            root.transform.SetParent(transform);
+            Surface(root, room, PaintArea.Floor, 0, RoomMesh.Floor(room), room.FloorMaterial);
+            Surface(root, room, PaintArea.Ceiling, 0, RoomMesh.Ceiling(room), room.CeilingMaterial);
+            for (var i = 0; i < room.Walls.Count; i++)
+            {
+                var wall = Surface(root, room, PaintArea.Wall, i, RoomMesh.Wall(room, room.Walls[i]), room.Walls[i].Material);
+                Extra(wall, "Windows", RoomMesh.Glass(room, room.Walls[i]), assets.glass);
+                Extra(wall, "Doors", RoomMesh.Doors(room, room.Walls[i]), wood);
+                Extra(wall, "Shade", RoomMesh.Shade(room, room.Walls[i]), plain);
+            }
+            return root;
+        }
+
+        GameObject Surface(GameObject root, Room room, PaintArea area, int wall, UnityEngine.Mesh mesh, string? material)
+        {
+            var surface = Drawn(root, area.ToString(), mesh, MaterialOf(material));
+            // The back is not drawn, but it keeps the sun out.
+            surface.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.TwoSided;
+            surface.AddComponent<MeshCollider>().sharedMesh = mesh;
+            var part = surface.AddComponent<PartRef>();
+            (part.Id, part.IsSurface, part.Area, part.Wall) = (room.Id, true, area, wall);
+            return surface;
+        }
+
+        static void Extra(GameObject wall, string name, UnityEngine.Mesh? mesh, UnityEngine.Material material)
+        {
+            if (mesh != null)
+                Drawn(wall, name, mesh, material).GetComponent<MeshRenderer>().shadowCastingMode = name switch { "Windows" => ShadowCastingMode.Off, "Shade" => ShadowCastingMode.ShadowsOnly, _ => ShadowCastingMode.On };
+        }
+
+        static GameObject Drawn(GameObject parent, string name, UnityEngine.Mesh mesh, UnityEngine.Material material)
+        {
+            var drawn = new GameObject(name);
+            drawn.transform.SetParent(parent.transform, false);
+            drawn.AddComponent<MeshFilter>().sharedMesh = mesh;
+            drawn.AddComponent<MeshRenderer>().sharedMaterial = material;
+            return drawn;
+        }
+
+        // Furniture
+
+        GameObject Build(Furniture furniture, Shown? old, bool isLamp)
+        {
+            var before = old?.Part as Furniture;
+            var root = old?.Object;
+            if (root == null || before!.Model != furniture.Model)
+            {
+                if (root != null)
+                    Discard(root);
+                root = new GameObject("Furniture");
+                root.transform.SetParent(transform);
+                root.AddComponent<PartRef>().Id = furniture.Id;
+                root.AddComponent<BoxCollider>();
+                // A box until the model is there, and for good if there is none.
+                var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Destroy(box.GetComponent<Collider>());
+                box.name = "Model";
+                box.transform.SetParent(root.transform, false);
+                box.GetComponent<MeshRenderer>().sharedMaterial = plain;
+                if (furniture.Model != null)
+                    _ = Load(root, furniture.Model);
+            }
+            root.transform.SetPositionAndRotation(furniture.Position.ToUnity(), furniture.Rotation.ToUnity());
+            root.GetComponent<BoxCollider>().size = furniture.Size.SizeToUnity();
+            Fit(root, furniture.Size.SizeToUnity());
+            foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>())
+                // The light of a lamp is inside of it.
+                renderer.shadowCastingMode = isLamp ? ShadowCastingMode.Off : ShadowCastingMode.On;
+            return root;
+        }
+
+        async Task Load(GameObject root, string model)
+        {
+            Loading++;
+            try
+            {
+                if (!models.TryGetValue(model, out var task))
+                    models[model] = task = Read(folder!.Asset(model));
+                var gltf = await task;
+                if (gltf == null || root == null)
+                    return;
+                var holder = new GameObject("Model");
+                holder.transform.SetParent(root.transform, false);
+                await gltf.InstantiateMainSceneAsync(holder.transform);
+                if (root == null)
+                    return;
+                var box = root.transform.Find("Model").gameObject;
+                box.transform.SetParent(null);
+                Discard(box);
+                var shadows = box.GetComponent<MeshRenderer>().shadowCastingMode;
+                foreach (var renderer in holder.GetComponentsInChildren<MeshRenderer>())
+                    renderer.shadowCastingMode = shadows;
+                Fit(root, root.GetComponent<BoxCollider>().size);
+            }
+            finally
+            {
+                Loading--;
+            }
+        }
+
+        async Task<GltfImport?> Read(string file)
+        {
+            // An asset another device is still sending. The box stays until the project changes.
+            if (!File.Exists(file))
+                return null;
+            var bytes = await Task.Run(() => File.ReadAllBytes(file));
+            var gltf = new GltfImport(materialGenerator: new ModelMaterials(assets));
+            if (await gltf.Load(bytes))
+                return gltf;
+            gltf.Dispose();
+            return null;
+        }
+
+        /// Scales the model so that its bounding box has the size of the piece.
+        static void Fit(GameObject root, Vector3 size)
+        {
+            var model = root.transform.Find("Model");
+            (model.localPosition, model.localScale) = (Vector3.zero, Vector3.one);
+            var bounds = new Bounds();
+            var any = false;
+            foreach (var filter in model.GetComponentsInChildren<MeshFilter>())
+            {
+                var place = root.transform.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+                var b = filter.sharedMesh.bounds;
+                for (var i = 0; i < 8; i++)
+                {
+                    var corner = place.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1)));
+                    if (any)
+                        bounds.Encapsulate(corner);
+                    else
+                        (bounds, any) = (new Bounds(corner, Vector3.zero), true);
+                }
+            }
+            if (!any)
+                return;
+            static float Ratio(float wanted, float real) => real > 1e-4f ? wanted / real : 1;
+            model.localScale = new Vector3(Ratio(size.x, bounds.size.x), Ratio(size.y, bounds.size.y), Ratio(size.z, bounds.size.z));
+            model.localPosition = -Vector3.Scale(bounds.center, model.localScale);
+        }
+
+        // Light
+
+        GameObject Build(Light light, Shown? old, LightLevels levels)
+        {
+            var root = old?.Object;
+            if (root == null)
+            {
+                root = new GameObject("Light");
+                root.transform.SetParent(transform);
+                root.AddComponent<UnityEngine.Light>();
+            }
+            var lamp = root.GetComponent<UnityEngine.Light>();
+            var isPoint = light.Kind == LightKind.Point;
+            lamp.type = isPoint ? LightType.Point : LightType.Spot;
+            // Only light that is calculated in advance can come from an area. A wide spot is close to it.
+            lamp.spotAngle = light.Kind == LightKind.Area ? 160 : (float)light.Angle;
+            lamp.innerSpotAngle = lamp.spotAngle * 0.6f;
+            lamp.range = 12;
+            lamp.color = LightLevels.Tint(light.Kelvin);
+            lamp.intensity = levels.Point(light.Lumen) * (isPoint ? 1 : 2 / (1 - Mathf.Cos(lamp.spotAngle * Mathf.Deg2Rad / 2)));
+            lamp.shadows = LightShadows.Soft;
+            lamp.enabled = light.On;
+            root.transform.SetPositionAndRotation(light.Position.ToUnity(), light.Rotation.ToUnity() * Quaternion.LookRotation(Vector3.back));
+
+            var sphere = root.transform.Find("Bulb");
+            if (light.Furniture == null && sphere == null)
+            {
+                sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere).transform;
+                sphere.name = "Bulb";
+                sphere.SetParent(root.transform, false);
+                sphere.localScale = Vector3.one * 0.14f;
+                sphere.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+                sphere.gameObject.AddComponent<PartRef>().Id = light.Id;
+            }
+            else if (light.Furniture != null && sphere != null)
+                Discard(sphere.gameObject);
+            if (light.Furniture == null)
+                sphere!.GetComponent<MeshRenderer>().sharedMaterial = light.On ? assets.bulb : plain;
+            return root;
+        }
+
+        void Illuminate(LightLevels levels, Daylight day)
+        {
+            var direction = levels.Sun.Direction.ToUnity();
+            sun.transform.rotation = Quaternion.LookRotation(-direction);
+            sun.intensity = levels.SunIntensity;
+            sun.enabled = sun.intensity > 0.001f;
+            sun.color = LightLevels.Tint(levels.Sun.Kelvin);
+
+            var sky = LightLevels.Tint(levels.Sun.SkyKelvin) * ((float)levels.Ambient * levels.Exposure);
+            var lamps = LightLevels.Tint(2900) * ((float)levels.Reflected * levels.Exposure);
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = sky * 1.05f + lamps;
+            RenderSettings.ambientEquatorColor = sky + lamps;
+            RenderSettings.ambientGroundColor = sky * 0.65f + lamps;
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+            RenderSettings.reflectionIntensity = 0;
+        }
+
+        // Materials
+
+        void ShowMaterials(IReadOnlyList<Material> next)
+        {
+            foreach (var part in next)
+            {
+                if (materials.TryGetValue(part.Id, out var old) && ReferenceEquals(old.Part, part))
+                    continue;
+                var material = old.Material != null ? old.Material : new UnityEngine.Material(assets.surface);
+                material.SetColor(BaseColor, Parse(part.Color));
+                material.SetFloat(Smoothness, (1 - (float)part.Roughness) * 0.7f);
+                material.SetFloat(Metallic, (float)part.Metallic);
+                material.SetTexture(BaseMap, part.Texture == null ? null : TextureOf(part.Texture));
+                var size = part.TextureSize ?? new Vec2(1, 1);
+                material.SetTextureScale(BaseMap, new Vector2(1 / (float)size.X, 1 / (float)size.Y));
+                materials[part.Id] = (part, material);
+            }
+            // Rooms that used a deleted material change in the same step, so nothing shows it any more.
+            var ids = new HashSet<string>(next.Select(m => m.Id));
+            foreach (var id in materials.Keys.Where(id => !ids.Contains(id)).ToArray())
+            {
+                Destroy(materials[id].Material);
+                materials.Remove(id);
+            }
+        }
+
+        UnityEngine.Material MaterialOf(string? id) => id != null && materials.TryGetValue(id, out var m) ? m.Material : plain;
+
+        Texture2D? TextureOf(string asset)
+        {
+            if (textures.TryGetValue(asset, out var known))
+                return known;
+            var file = folder!.Asset(asset);
+            if (!File.Exists(file))
+                return null;
+            var texture = new Texture2D(2, 2) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
+            return textures[asset] = texture.LoadImage(File.ReadAllBytes(file), true) ? texture : null;
+        }
+
+        UnityEngine.Material Lit(string color)
+        {
+            var material = new UnityEngine.Material(assets.surface);
+            material.SetColor(BaseColor, Parse(color));
+            return material;
+        }
+
+        public static Color Parse(string color) => ColorUtility.TryParseHtmlString(color, out var c) ? c : Color.magenta;
+
+        /// The meshes of rooms belong to nobody else. Models and their meshes are shared.
+        static void Discard(GameObject part)
+        {
+            foreach (var surface in part.GetComponentsInChildren<MeshCollider>())
+                foreach (var filter in surface.GetComponentsInChildren<MeshFilter>())
+                    Destroy(filter.sharedMesh);
+            part.SetActive(false);
+            Object.Destroy(part);
+        }
+    }
+}

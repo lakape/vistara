@@ -7,6 +7,7 @@
     "com.unity.render-pipelines.universal": "17.7.0",
     "com.unity.test-framework": "1.9.0",
     "org.vistara.core": "file:../../core/src",
+    "org.vistara.texts": "file:../../texts",
     "com.unity.modules.androidjni": "1.0.0",
     "com.unity.modules.animation": "1.0.0",
     "com.unity.modules.assetbundle": "1.0.0",

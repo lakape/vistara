@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f2128202bfe401845a16078db10d9650, type: 3}
+  m_Name: App
+  m_EditorClassIdentifier: Vistara.App::Vistara.App.AppAssets
+  surface: {fileID: 2100000, guid: 372c9bf3948541a41a72455afaaa87e9, type: 2}
+  glass: {fileID: 2100000, guid: c27201d49edd7484ebbe26c6cac0aafd, type: 2}
+  bulb: {fileID: 2100000, guid: 092122d77287fcb4f8d0368f55f22a6f, type: 2}
+  highlight: {fileID: 2100000, guid: a6e980b95b613aa468abba0be5e1ba44, type: 2}
+  line: {fileID: 2100000, guid: db56a4a44a3f9bc41a26e2871149abe6, type: 2}
+  english: {fileID: 4900000, guid: 5fffabbaed775b844b2871ba890ba5da, type: 3}
+  german: {fileID: 4900000, guid: e16ed807264ee6c49a812fa832a7eb2b, type: 3}

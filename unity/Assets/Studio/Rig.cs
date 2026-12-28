@@ -1,0 +1,192 @@
+using System.Linq;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+using Vistara.App;
+using Vistara.Core;
+
+namespace Vistara.Studio
+{
+    public enum EyeHeight { Standing, Sitting, Child }
+
+    /// The camera: around the home from outside, or through it on foot.
+    public sealed class Rig : MonoBehaviour
+    {
+        const float Radius = 0.2f;
+
+        Camera eye = null!;
+        CharacterController body = null!;
+        StudioApp app = null!;
+        Vector3 target;
+        float distance = 10, yaw = 35, pitch = 50;
+        Quaternion look = Quaternion.identity;
+
+        public Camera Camera => eye;
+        public bool Walks { get; private set; }
+        public EyeHeight Height { get; set; }
+
+        float EyeLevel => Height switch { EyeHeight.Sitting => 1.2f, EyeHeight.Child => 1.1f, _ => 1.65f };
+
+        public static Rig Create(StudioApp app)
+        {
+            var rig = new GameObject("Rig").AddComponent<Rig>();
+            rig.app = app;
+            rig.body = rig.gameObject.AddComponent<CharacterController>();
+            (rig.body.radius, rig.body.height, rig.body.stepOffset, rig.body.enabled) = (Radius, 1.5f, 0.1f, false);
+            rig.eye = new GameObject("Eye") { tag = "MainCamera" }.AddComponent<Camera>();
+            rig.eye.nearClipPlane = 0.05f;
+            rig.eye.farClipPlane = 200;
+            rig.eye.clearFlags = CameraClearFlags.SolidColor;
+            rig.eye.gameObject.AddComponent<AudioListener>();
+            var data = rig.eye.gameObject.AddComponent<UniversalAdditionalCameraData>();
+            (data.renderPostProcessing, data.antialiasing) = (true, AntialiasingMode.None);
+            rig.Place();
+            return rig;
+        }
+
+        /// Shows the whole home.
+        public void Frame(Project project)
+        {
+            Walks = body.enabled = false;
+            var corners = project.Rooms.SelectMany(r => r.Floor.Select(c => c.ToUnity(r.Level))).ToArray();
+            if (corners.Length == 0)
+                corners = project.Furniture.Select(f => f.Position.ToUnity()).DefaultIfEmpty(Vector3.zero).ToArray();
+            var bounds = new Bounds(corners[0], Vector3.zero);
+            foreach (var corner in corners)
+                bounds.Encapsulate(corner);
+            target = bounds.center + Vector3.up * 0.8f;
+            // The ball around the home fits into the narrower side of the picture.
+            var angle = 20 * Mathf.Deg2Rad;
+            var narrow = Mathf.Atan(Mathf.Tan(angle) * Mathf.Min(1, eye.aspect));
+            distance = Mathf.Max(4, (bounds.size.magnitude / 2 + 0.6f) / Mathf.Sin(narrow));
+            (yaw, pitch) = (35, 50);
+            Place();
+        }
+
+        public Room? RoomInView(Project project)
+        {
+            var at = Walks ? transform.position : target;
+            return project.Rooms.OrderBy(r => RoomSpot(r, at)).FirstOrDefault();
+        }
+
+        static float RoomSpot(Room room, Vector3 at)
+        {
+            var middle = new Vec3(room.Floor.Average(c => c.X), room.Level, room.Floor.Average(c => c.Y)).ToUnity();
+            return (RoomMesh.Inside(room, at) ? 0 : 1000) + Vector3.Distance(middle, at);
+        }
+
+        /// Starts at a free place in the room the camera looks at.
+        public void Walk(bool on)
+        {
+            if (on == Walks)
+                return;
+            if (!on)
+            {
+                (target, yaw) = (transform.position + Vector3.up * 0.8f, look.eulerAngles.y);
+                Walks = body.enabled = false;
+                Place();
+                return;
+            }
+            if (!(RoomInView(app.Project) is { } room))
+                return;
+            transform.position = FreeSpot(room);
+            look = Quaternion.Euler(0, yaw, 0);
+            Walks = body.enabled = true;
+            Place();
+        }
+
+        Vector3 FreeSpot(Room room)
+        {
+            var corners = room.Floor.Select(c => c.ToUnity(room.Level)).ToArray();
+            var (low, high) = (corners.Aggregate(Vector3.Min), corners.Aggregate(Vector3.Max));
+            var middle = (low + high) / 2;
+            var free = middle;
+            var best = float.MaxValue;
+            for (var x = low.x + 0.3f; x < high.x; x += 0.25f)
+                for (var z = low.z + 0.3f; z < high.z; z += 0.25f)
+                {
+                    var spot = new Vector3(x, (float)room.Level, z);
+                    if (RoomMesh.Inside(room, spot) && Vector3.Distance(spot, middle) < best && !Physics.CheckCapsule(spot + Vector3.up * 0.3f, spot + Vector3.up * 1.6f, 0.25f))
+                        (best, free) = (Vector3.Distance(spot, middle), spot);
+                }
+            return free;
+        }
+
+        public void Turn(Vector2 pixels)
+        {
+            var speed = Walks ? 0.15f : 0.3f;
+            yaw += pixels.x * speed * (Walks ? -1 : 1);
+            pitch -= pixels.y * speed * (Walks ? -1 : 1);
+            if (!Walks)
+                pitch = Mathf.Clamp(pitch, 5, 89);
+            else
+            {
+                var angles = look.eulerAngles;
+                var up = Mathf.Clamp(Mathf.DeltaAngle(0, angles.x) + pixels.y * speed, -80, 80);
+                look = Quaternion.Euler(up, angles.y - pixels.x * speed, 0);
+            }
+            Place();
+        }
+
+        public void Pan(Vector2 pixels)
+        {
+            if (Walks)
+                return;
+            var forward = Quaternion.Euler(0, yaw, 0);
+            target -= forward * new Vector3(pixels.x, 0, pixels.y) * (distance * 0.0012f);
+            Place();
+        }
+
+        public void Zoom(float steps)
+        {
+            if (Walks)
+                return;
+            distance = Mathf.Clamp(distance * Mathf.Pow(0.88f, steps), 1, 80);
+            Place();
+        }
+
+        /// X to the right, Y forwards, at most 1.
+        public void Step(Vector2 direction, bool fast, float seconds)
+        {
+            if (!Walks)
+            {
+                Pan(-direction * (900 * seconds));
+                return;
+            }
+            // 1.3 m/s is a normal walk.
+            var move = Quaternion.Euler(0, look.eulerAngles.y, 0) * new Vector3(direction.x, 0, direction.y) * ((fast ? 3f : 1.3f) * seconds);
+            body.Move(move);
+            var room = app.Project.Rooms.FirstOrDefault(r => RoomMesh.Inside(r, transform.position));
+            if (room != null)
+            {
+                body.enabled = false;
+                transform.position = new Vector3(transform.position.x, (float)room.Level, transform.position.z);
+                body.enabled = true;
+            }
+            Place();
+        }
+
+        public void Place()
+        {
+            if (Walks)
+            {
+                (body.height, body.center) = (EyeLevel, Vector3.up * (EyeLevel / 2 + 0.05f));
+                eye.transform.SetPositionAndRotation(transform.position + Vector3.up * EyeLevel, look);
+                eye.fieldOfView = 70;
+                return;
+            }
+            var turn = Quaternion.Euler(pitch, yaw, 0);
+            eye.transform.SetPositionAndRotation(target - turn * Vector3.forward * distance, turn);
+            eye.fieldOfView = 40;
+        }
+
+        void LateUpdate()
+        {
+            // Outside of a home there is nothing to see, so it is calm. Through a window it is the sky.
+            var levels = new LightLevels(app.Project);
+            var day = Mathf.Clamp01((float)levels.Sun.SkyLux / 8000);
+            eye.backgroundColor = Walks
+                ? Color.Lerp(new Color(0.02f, 0.03f, 0.07f), new Color(0.62f, 0.78f, 0.95f), Mathf.Sqrt(day))
+                : new Color(0.16f, 0.175f, 0.2f);
+        }
+    }
+}
