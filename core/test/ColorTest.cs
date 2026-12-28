@@ -152,9 +152,16 @@ static class ColorProof
         using var log = new StreamWriter(Path.Combine(folder, "numbers.txt")) { AutoFlush = true };
         var world = World.Flat(Setting("ROOMS", 1));
         var texel = Setting("TEXEL", 2) / 1000.0;
-        world.Illuminate(0.06f, 80, 6);
-        var scan = world.Shoot(folder, Setting("PHOTOS", 60), Setting("WIDTH", 1920), Setting("WIDTH", 1920) * 3 / 4, new World.Flaws());
-        World.WriteJpeg(Path.Combine(folder, "scan.jpg"), Picture(1 / 260f, 5000), 960, 720, 92);
+        if (Setting("SUN", 0) is > 0 and var lux)
+            (world.Sun, world.SunLux) = (Vector3.Normalize(new Vector3(0.35f, 0.7f, -0.75f)), lux);
+        // Photos of an earlier run are used again.
+        if (!File.Exists(Path.Combine(folder, "scan.json")))
+        {
+            world.Illuminate(0.06f, 80, 6);
+            World.WriteJpeg(Path.Combine(folder, "scan.jpg"), Picture(1 / 260f, 5000), 960, 720, 92);
+            world.Shoot(folder, Setting("PHOTOS", 60), Setting("WIDTH", 1920), Setting("WIDTH", 1920) * 3 / 4, new World.Flaws(Metadata: Setting("BARE", 0) == 0));
+        }
+        var scan = ProjectFolder.ReadScan(folder);
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var coloring = new Coloring(scan, folder, world.MeasureAll());
@@ -196,7 +203,7 @@ static class ColorProof
         foreach (var (_, lamp) in world.Lamps)
             lamp.On = false;
         world.Lamps.Add((0, new World.Lamp { Position = new(0.7f, 1.3f, 2.6f), Lumen = 1500, Kelvin = 3200 }));
-        (world.SkyLight, world.GroundLight, world.SkyColor) = (60, 15, 9000);
+        (world.SkyLight, world.GroundLight, world.SkyColor, world.SunLux) = (60, 15, 9000, 0);
         foreach (var (name, paints) in new[] { ("truth", null), ("found", colors), ("kept-light", withLight) })
         {
             world.Recolor = paints == null ? null : (box, face, a, b) => paints.TryGetValue((box, face), out var paint) ? paint(a, b) : new Vector3(0.5f);

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -45,18 +46,19 @@ namespace Vistara.Core
                     progress?.Report(0.6 * Interlocked.Increment(ref done) / views.Length);
                 });
             }
-            catch (AggregateException e) when (e.Flatten().InnerExceptions.OfType<FormatException>().FirstOrDefault() is { } broken)
+            catch (AggregateException e)
             {
-                throw new FormatException(broken.Message, e);
+                // The caller cares about the broken photo, not about how many were read at once.
+                ExceptionDispatchInfo.Capture(e.Flatten().InnerExceptions[0]).Throw();
             }
-            var sharp = views.Select(v => v.Sharpness).OrderBy(s => s).ToArray();
+            var sharp = views.Select(v => v.Sharpness).OrderBy(s => s).ElementAtOrDefault(views.Length / 2);
             foreach (var view in views)
-                view.Sharpness /= sharp[sharp.Length / 2];
+                view.Sharpness /= sharp;
             var surfaces = new ColorSurfaces(scan.Rooms, surroundings);
             Parallel.ForEach(views, parallel, v => v.Complete(surfaces.World));
             progress?.Report(0.65);
             light = new ColorLight(surfaces, views, parallel, p => progress?.Report(0.65 + 0.35 * p));
-            painter = new ColorPainter(views, light, parallel);
+            painter = new ColorPainter(surfaces.World, views, light, parallel);
             Lights = light.Lights(scan);
             Windows = light.WindowLights(scan.Rooms);
         }

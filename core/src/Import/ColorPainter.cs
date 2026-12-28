@@ -9,35 +9,41 @@ namespace Vistara.Core
     /// Paints an atlas from the photos.
     ///
     /// Each spot takes its fine detail from the photo that shows it best, so that nothing gets blurred or doubled. Everything
-    /// coarser than about 8 pixels is an average of several photos, so that no edge shows between them.
+    /// coarser than about 8 pixels also gets a share of the others and fades over a few centimetres, so that no edge shows.
     sealed class ColorPainter
     {
         const int Averaged = 4, AtOnce = 3;
+        /// Weight of the other photos in the average. The positions of the photos differ by a centimetre, so equal weights would blur.
+        const float Others = 0.12f;
 
+        readonly ColorWorld world;
         readonly IReadOnlyList<ColorView> views;
         readonly ColorLight light;
         readonly ParallelOptions parallel;
         readonly Cache photos;
         readonly Vector3 average;
 
-        public ColorPainter(IReadOnlyList<ColorView> views, ColorLight light, ParallelOptions parallel)
+        public ColorPainter(ColorWorld world, IReadOnlyList<ColorView> views, ColorLight light, ParallelOptions parallel)
         {
-            (this.views, this.light, this.parallel) = (views, light, parallel);
-            photos = new Cache(views, 200_000_000);
+            (this.world, this.views, this.light, this.parallel) = (world, views, light, parallel);
+            photos = new Cache(views, 100_000_000);
             average = light.Average();
         }
 
         /// The colours of the surface itself, or with keepLight as the photos show them. W is above 0 where a photo shows the pixel.
-        public Vector4[] Paint(ColorAtlas atlas, bool keepLight)
+        /// With single it is all from one photo, or empty if none shows everything.
+        public Vector4[] Paint(ColorAtlas atlas, bool keepLight, bool single = false)
         {
             var nodes = atlas.Position.Count;
-            var chosen = Choose(atlas);
+            var chosen = single ? One(atlas) : Choose(atlas);
+            if (single && chosen.Length == 0)
+                return Array.Empty<Vector4>();
             var score = new float[nodes * chosen.Length];
             var part = new float[nodes * chosen.Length];
             Parallel.For(0, nodes, parallel, n =>
             {
                 for (var k = 0; k < chosen.Length; k++)
-                    score[n * chosen.Length + k] = views[chosen[k]].Score(atlas.Position[n], atlas.Normal[n], out _, out _);
+                    score[n * chosen.Length + k] = Score(chosen[k], atlas.Position[n], atlas.Normal[n]);
             });
             var best = Label(atlas, score, chosen.Length);
             // The average needs only a few photos.
@@ -50,7 +56,7 @@ namespace Vistara.Core
                         if (part[n * chosen.Length + k] == 0 && score[n * chosen.Length + k] > (top < 0 ? 0 : score[n * chosen.Length + top]))
                             top = k;
                     if (top >= 0)
-                        part[n * chosen.Length + top] = score[n * chosen.Length + top];
+                        part[n * chosen.Length + top] = Others * score[n * chosen.Length + top];
                 }
                 if (best[n] >= 0)
                     part[n * chosen.Length + best[n]] = score[n * chosen.Length + best[n]];
@@ -110,8 +116,44 @@ namespace Vistara.Core
                 Array.Fill(arrives, average);
             else
                 Parallel.For(0, nodes, parallel, n => arrives[n] = light.At(atlas.Position[n], atlas.Normal[n]) + little);
+            Soften(atlas, arrives);
             Finish(atlas, coarse, fine, arrives);
             return coarse;
+        }
+
+        /// Next to the foot of a sofa the depth is right for both the sofa and the floor. The mesh tells them apart.
+        float Score(int view, Vector3 point, Vector3 normal)
+        {
+            var score = views[view].Score(point, normal, out _, out _);
+            if (score <= 0)
+                return 0;
+            var way = point - views[view].Position;
+            var length = way.Length();
+            way /= length;
+            var near = 0.02f + 0.02f / Math.Max(0.12f, -Vector3.Dot(way, normal));
+            return world.Trace(views[view].Position, way, length - near, out _, 0) < 0 ? score : 0.02f * score;
+        }
+
+        int[] One(ColorAtlas atlas)
+        {
+            var (best, most) = (-1, 0f);
+            for (var v = 0; v < views.Count; v++)
+            {
+                var sum = 0f;
+                for (var n = 0; n < atlas.Position.Count; n++)
+                {
+                    var score = views[v].Score(atlas.Position[n], atlas.Normal[n], out _, out _);
+                    if (score < 0.01f)
+                    {
+                        sum = 0;
+                        break;
+                    }
+                    sum += score;
+                }
+                if (sum > most)
+                    (best, most) = (v, sum);
+            }
+            return best < 0 ? Array.Empty<int>() : new[] { best };
         }
 
         /// Few photos that together show everything well.
@@ -194,6 +236,24 @@ namespace Vistara.Core
                             votes[label[other]] = 0;
                 }
             return label;
+        }
+
+        /// The border of a shadow is never known exactly. A soft one that is a little wrong shows less than a sharp one.
+        static void Soften(ColorAtlas atlas, Vector3[] arrives)
+        {
+            for (var round = 0; round < 4; round++)
+            {
+                var (sums, counts) = (new Vector3[arrives.Length], new int[arrives.Length]);
+                foreach (var f in atlas.Faces)
+                {
+                    var sum = arrives[f.A] + arrives[f.B] + arrives[f.C];
+                    (sums[f.A], sums[f.B], sums[f.C]) = (sums[f.A] + sum, sums[f.B] + sum, sums[f.C] + sum);
+                    (counts[f.A], counts[f.B], counts[f.C]) = (counts[f.A] + 3, counts[f.B] + 3, counts[f.C] + 3);
+                }
+                for (var n = 0; n < arrives.Length; n++)
+                    if (counts[n] > 0)
+                        arrives[n] = sums[n] / counts[n];
+            }
         }
 
         static List<int>[] Beside(ColorAtlas atlas)

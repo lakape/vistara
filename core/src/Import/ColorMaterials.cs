@@ -52,13 +52,18 @@ namespace Vistara.Core
                 return null;
 
             var main = Main(known.Select(c => c.Color).ToArray());
-            var same = cells.Select(c => c != null && (c.Value.Color - main).Length() < Alike).ToArray();
+            // Boards differ from each other, so an uneven surface may vary more than paint.
+            var apart = known.Select(c => (c.Color - main).Length()).Where(d => d < 2 * Alike).OrderBy(d => d).ToArray();
+            var limit = Math.Max(Alike, Math.Min(1.6f * Alike, 2.5f * apart[apart.Length / 2]));
+            var same = cells.Select(c => c != null && (c.Value.Color - main).Length() < limit).ToArray();
             // Next to something else a cell may show a piece of it.
             bool Calm(int i) => same[i] && Around(i, cw, ch).All(j => cells[j] == null || same[j]);
             var calm = Enumerable.Range(0, cells.Length).Where(Calm).ToArray();
             if (calm.Length < 3)
                 calm = Enumerable.Range(0, cells.Length).Where(i => same[i]).ToArray();
             var good = new bool[valid.Length];
+            for (var i = 0; i < good.Length; i++)
+                good[i] = valid[i] && i % w / Cell < cw && i / w / Cell < ch && same[i / w / Cell * cw + i % w / Cell];
             var colors = new List<Vector3>();
             foreach (var c in calm)
                 for (var k = 0; k < Cell * Cell; k++)
@@ -66,7 +71,6 @@ namespace Vistara.Core
                     var i = (c / cw * Cell + k / Cell) * w + c % cw * Cell + k % Cell;
                     if (!valid[i])
                         continue;
-                    good[i] = true;
                     colors.Add(new Vector3(map[i].X, map[i].Y, map[i].Z));
                 }
             var found = new Found { Color = Median(colors), Area = colors.Count * Rough * Rough };
@@ -87,13 +91,15 @@ namespace Vistara.Core
         }
 
         /// Part of a side as a picture. Walls start at the upper left corner, floors and ceilings at the lowest x and z.
-        (Vector4[] Map, int W, int H) Look(ColorSurface side, float u0, float v0, float width, float height, float texel)
+        (Vector4[] Map, int W, int H) Look(ColorSurface side, float u0, float v0, float width, float height, float texel, bool single = false)
         {
             var points = new[] { side.At(u0, v0), side.At(u0 + width, v0), side.At(u0 + width, v0 + height), side.At(u0, v0 + height) };
             var flip = Vector3.Dot(Vector3.Cross(side.U, side.V), side.Normal) < 0;
             var mesh = new Mesh(points.SelectMany(p => new[] { p.X, p.Y, p.Z }).ToArray(), flip ? new[] { 0, 2, 1, 0, 3, 2 } : new[] { 0, 1, 2, 0, 2, 3 });
             var atlas = new ColorAtlas(mesh, texel, 2048, true);
-            var painted = painter.Paint(atlas, false);
+            var painted = painter.Paint(atlas, false, single);
+            if (painted.Length == 0)
+                return (painted, 0, 0);
 
             // Read it back along the axes of the side, whichever way the atlas lies.
             int w = Math.Max(1, (int)(width / atlas.Texel + 0.5f)), h = Math.Max(1, (int)(height / atlas.Texel + 0.5f));
@@ -177,7 +183,9 @@ namespace Vistara.Core
                 for (var x = 0; x < w; x++)
                     count[(y + 1) * (w + 1) + x + 1] = count[y * (w + 1) + x + 1] + count[(y + 1) * (w + 1) + x] - count[y * (w + 1) + x] + (good[y * w + x] ? 1 : 0);
             var over = (int)(Overlap / Rough);
-            foreach (var size in new[] { 160, 140, 120, 100, 80, 65, 50, 40, 30 })
+            // Rather a small one without a flaw than a large one with a gap.
+            // One photo has no borders within.
+            foreach (var (size, whole, single) in new[] { (0.998f, true), (0.97f, true), (0.97f, false) }.SelectMany(c => new[] { 160, 140, 120, 100, 80, 65, 50, 40, 30 }.Select(s => (s, c.Item1, c.Item2))))
             {
                 float sx = Fit(size, px), sy = Fit(size, py);
                 int rx = (int)MathF.Ceiling(sx) + over, ry = (int)MathF.Ceiling(sy) + over;
@@ -186,12 +194,14 @@ namespace Vistara.Core
                     for (var x = 0; x + rx <= w; x += 2)
                         if (count[(y + ry) * (w + 1) + x + rx] - count[y * (w + 1) + x + rx] - count[(y + ry) * (w + 1) + x] + count[y * (w + 1) + x] is var n && n > best)
                             (best, at) = (n, y * w + x);
-                if (best < 0.985f * rx * ry)
+                if (best < whole * rx * ry)
                     continue;
                 float scaleU = side.Width / w, scaleV = side.Height / h;
                 float u = at % w * scaleU, v = at / w * scaleV, width = rx * scaleU, height = ry * scaleV;
                 var upright = !side.IsFloor && !side.IsCeiling;
-                var (fine, fw, fh) = Look(side, u, upright ? side.Height - v - height : v, width, height, Texel);
+                var (fine, fw, fh) = Look(side, u, upright ? side.Height - v - height : v, width, height, Texel, single);
+                if (fw == 0)
+                    continue;
                 int tw = (int)(sx / rx * fw + 0.5f), th = (int)(sy / ry * fh + 0.5f);
                 var pixels = new Vector3[fw * fh];
                 for (var i = 0; i < pixels.Length; i++)

@@ -34,11 +34,13 @@ A raw scan is one connected surface. The import splits it without asking the use
 2. **Split:** each found piece spreads over the mesh from the inside of its box, up to 12 cm beyond it. Folds in the surface hold it back, so a table and the chairs under it stay apart.
 3. **Missed pieces:** a leftover of 30 cm or more becomes a piece of its own, without a category. Smaller things stay with the piece they stand on. A box without a mesh, for example a glass table, stays a box.
 4. **Close:** a piece ends exactly at the wall and the floor. Where the scan saw nothing behind or below it, it goes on to them. Every hole left is capped.
-5. **Colour and light:** the shell gets material grown from its visible part, the light of the day of the scan is taken out of the textures, and windows and lamps that were found become light sources.
+5. **Colour:** each spot of a piece takes its detail from the photo that shows it best and its overall tone from several. Depth and mesh leave out what is hidden or belongs to something else. What no photo shows continues from its surroundings.
+6. **Light:** the photos show how bright every surface is, and each surface lights the others. Only lamps and windows are too bright for a photo. Their strength is chosen so that every wall, floor and ceiling has one colour once the light is taken out. The lamps that were on become light sources.
+7. **Materials:** what covers most of the visible part of a wall, floor or ceiling becomes paint or a repeating texture. Pictures and rugs are left out.
 
-Steps 1 to 4 are `core/src/Import/`. They work on invented scans and are *unproven* on real ones, step 5 is *unproven*. `VISTARA_IMPORT_REPORT=<folder> dotnet test core/test -c Release --filter Report` measures the split and draws it.
+All of it is `core/src/Import/`, steps 5 to 7 start at `Coloring.cs`. It works on invented scans and is *unproven* on real ones. `VISTARA_IMPORT_REPORT=<folder> dotnet test core/test -c Release --filter Report` measures the split and draws it, `VISTARA_COLOR_PROOF=<folder>` with `--filter Proof` does the same for colour and light.
 
-Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of a lamp, counts as floor or wall. Hidden sides are always a guess, and glass and mirrors will show errors first. A wrong split can be corrected by hand, but the normal case needs no correction.
+Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of a lamp, counts as floor or wall. Hidden sides are always a guess, and glass and mirrors will show errors first. Colour assumes dull surfaces: a reflection stays in the texture. So do the edges of direct sun, because the sun is not told apart from the light of the sky. A wrong split can be corrected by hand, but the normal case needs no correction.
 
 ## Reconstruction
 

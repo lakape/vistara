@@ -42,6 +42,9 @@ namespace Vistara.Core
             (radiance, seen, glows) = (new Vector3[n], new float[n], new bool[n]);
             (sky, ground) = (new Vector3[surfaces.Windows.Count], new Vector3[surfaces.Windows.Count]);
             Balance();
+            progress(0.2);
+            ColorAlignment.Run(surfaces, views, parallel);
+            Balance();
             progress(0.4);
             FindLamps();
             progress(0.5);
@@ -77,7 +80,7 @@ namespace Vistara.Core
             }
 
             var gain = views.Select(v => ColorSpace.Log(v.Gain)).ToArray();
-            var prior = (Vector3[])gain.Clone();
+            var prior = views.Select(v => ColorSpace.Log(v.Prior)).ToArray();
             var known = views.Select(v => v.Frame.Exposure > 0 && v.Frame.Iso > 0 ? 0.03f : 0.002f).ToArray();
             var mean = new Vector3[n];
             for (var round = 0; round < 60; round++)
@@ -113,6 +116,7 @@ namespace Vistara.Core
                 views[v].Gain = ColorSpace.Exp(gain[v]);
             for (var p = 0; p < n; p++)
             {
+                seen[p] = 0;
                 for (var k = p * PerPatch; k < (p + 1) * PerPatch; k++)
                     seen[p] += score[k];
                 if (seen[p] > 0)
@@ -251,7 +255,7 @@ namespace Vistara.Core
                 var middle = w.At(w.Width / 2, w.Height / 2) - point;
                 if (Vector3.Dot(middle, w.Normal) > 0 || w.Width * w.Height / middle.LengthSquared() < 0.004f)
                     continue;
-                const int side = 5;
+                const int side = 7;
                 for (var k = 0; k < side * side; k++)
                 {
                     // Every other point first: a window hidden from all of them is not looked at further.

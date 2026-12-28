@@ -13,7 +13,9 @@ namespace Vistara.Core
         const float EdgeShare = 0.008f;
 
         readonly string photo;
-        readonly Vector3 right, up, back;
+        Vector3 right, up, back;
+        /// Turn and shift since the scan, in the axes of the camera.
+        Vector3 turned, shifted;
         readonly float fx, fy, cx, cy;
         ushort[] small = Array.Empty<ushort>();
         ushort[] depth = Array.Empty<ushort>(), near = Array.Empty<ushort>(), far = Array.Empty<ushort>();
@@ -31,7 +33,7 @@ namespace Vistara.Core
         }
 
         public Frame Frame { get; }
-        public Vector3 Position { get; }
+        public Vector3 Position { get; private set; }
         /// Turns a pixel into light in the room, in cd/m².
         public Vector3 Gain { get; set; }
         public Vector3 Prior { get; }
@@ -178,6 +180,83 @@ namespace Vistara.Core
             var d = depth[DepthAt(x, y)] / 1000f;
             known = d > 0;
             return Position + d * ((x - cx) / fx * right - (y - cy) / fy * up - back);
+        }
+
+        /// Turns the camera around its own axes and shifts it along them.
+        public void Move(Vector3 turn, Vector3 shift)
+        {
+            (turned, shifted) = (turned + turn, shifted + shift);
+            Position += shift.X * right + shift.Y * up + shift.Z * back;
+            var axis = turn.X * right + turn.Y * up + turn.Z * back;
+            var angle = axis.Length();
+            if (angle < 1e-9f)
+                return;
+            var q = Quaternion.CreateFromAxisAngle(axis / angle, angle);
+            (right, up, back) = (Vector3.Transform(right, q), Vector3.Transform(up, q), Vector3.Transform(back, q));
+        }
+
+        public float Moved(int axis) => axis switch { 0 => turned.X, 1 => turned.Y, 2 => turned.Z, 3 => shifted.X, 4 => shifted.Y, _ => shifted.Z };
+
+        /// How the value at a point changes with each turn and shift, from its slope in the picture.
+        public void Slopes(Vector3 point, float dx, float dy, float[] result)
+        {
+            var d = point - Position;
+            float x = Vector3.Dot(d, right), y = Vector3.Dot(d, up), z = Vector3.Dot(d, back);
+            // The point as the camera sees it moves against the camera: by p x turn and by -shift.
+            Set(0, 0, z, -y);
+            Set(1, -z, 0, x);
+            Set(2, y, -x, 0);
+            Set(3, -1, 0, 0);
+            Set(4, 0, -1, 0);
+            Set(5, 0, 0, -1);
+
+            void Set(int i, float mx, float my, float mz)
+            {
+                var px = fx * (mx / -z + x * mz / (z * z));
+                var py = -fy * (my / -z + y * mz / (z * z));
+                result[i] = dx * px + dy * py;
+            }
+        }
+
+        /// Logarithm of the brightness in the room for each pixel of the reduced photo, averaged over its surroundings.
+        public float[] Brightness(int blur)
+        {
+            var result = new float[SmallCount];
+            for (var i = 0; i < result.Length; i++)
+                result[i] = MathF.Log(Math.Max(0.002f, ColorSpace.Luminance(new Vector3(small[3 * i], small[3 * i + 1], small[3 * i + 2]) / 65534f * Gain) / ColorSpace.Luminance(Gain))) + MathF.Log(ColorSpace.Luminance(Gain));
+            if (blur > 0)
+                for (var pass = 0; pass < 2; pass++)
+                {
+                    Average(1, 0);
+                    Average(0, 1);
+                }
+            return result;
+
+            void Average(int dx, int dy)
+            {
+                var from = (float[])result.Clone();
+                for (var y = 0; y < smallHeight; y++)
+                    for (var x = 0; x < smallWidth; x++)
+                    {
+                        var (sum, n) = (0f, 0);
+                        for (var k = -blur; k <= blur; k++)
+                            if (x + k * dx is var u && y + k * dy is var v && u >= 0 && v >= 0 && u < smallWidth && v < smallHeight)
+                                (sum, n) = (sum + from[v * smallWidth + u], n + 1);
+                        result[y * smallWidth + x] = sum / n;
+                    }
+            }
+        }
+
+        /// A value of such a picture and its slope for each pixel of the full photo.
+        public float Read(float[] picture, float x, float y, out float dx, out float dy)
+        {
+            float u = Math.Max(1, Math.Min(smallWidth - 2.001f, x / step - 0.5f)), v = Math.Max(1, Math.Min(smallHeight - 2.001f, y / step - 0.5f));
+            int i = (int)u, j = (int)v;
+            (u, v) = (u - i, v - j);
+            float At(int a, int b) => picture[Math.Max(0, Math.Min(smallHeight - 1, j + b)) * smallWidth + Math.Max(0, Math.Min(smallWidth - 1, i + a))];
+            float Mix(int a, int b) => (At(a, b) * (1 - u) + At(a + 1, b) * u) * (1 - v) + (At(a, b + 1) * (1 - u) + At(a + 1, b + 1) * u) * v;
+            (dx, dy) = ((Mix(1, 0) - Mix(-1, 0)) / (2 * step), (Mix(0, 1) - Mix(0, -1)) / (2 * step));
+            return Mix(0, 0);
         }
 
         public bool IsClipped(int index) => small[index * 3] == Clipped;
