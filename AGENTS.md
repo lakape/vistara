@@ -10,6 +10,8 @@ Scan a home, change it, walk through it in VR. `docs/architecture.md` has the pa
 - `nix develop`, then `./check`. CI runs the same.
 - Without Nix, turn on the commit hooks once: `git config core.hooksPath .githooks`
 
+- After a change of the format: `VISTARA_WRITE_FIXTURES=1 dotnet test core/test` rewrites the samples in `fixtures/invented/`, and `format` goes up once there are files to keep.
+
 ## This repository is public
 
 - Nothing in it may point to a contributor: no names, addresses, paths, networks or own devices, also not in issues, commits, test names and measurements. Name a performance profile, not a device.

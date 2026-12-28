@@ -27,4 +27,8 @@ jq -en --slurpfile en texts/en.json --slurpfile de texts/de.json '
   exit 1
 }
 
+dotnet format core/src --verify-no-changes
+dotnet format core/test --verify-no-changes
+dotnet test core/test --nologo --verbosity quiet
+
 echo "check: ok ($mode)"

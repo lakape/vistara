@@ -20,6 +20,7 @@
               default = pkgs.mkShellNoCC {
                 packages = [
                   pkgs.actionlint
+                  pkgs.dotnet-sdk_10
                   pkgs.exiftool
                   pkgs.git
                   pkgs.jq
@@ -27,6 +28,8 @@
                   pkgs.shellcheck
                   pkgs.shfmt
                 ];
+                DOTNET_CLI_TELEMETRY_OPTOUT = 1;
+                DOTNET_NOLOGO = 1;
                 shellHook = "git config core.hooksPath .githooks";
               };
             }
