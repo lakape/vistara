@@ -15,11 +15,13 @@ namespace Vistara.Core
         {
             var scan = folder.LoadScan(scanId);
             if (!scan.HasMesh)
-                return Build(scan.Rooms, scan.Furniture.Select(Box));
+                return Build(scan.Rooms, scan.Furniture.Select(Box).ToArray());
 
             var mesh = Ply.Read(Path.Combine(folder.ScanFolder(scanId), Scan.Mesh));
             progress?.Report(0.1);
-            var split = Splitter.Split(scan, mesh, new Within(progress, 0.1, 0.7), cancel);
+            var split = Splitter.Split(scan, mesh, new Within(progress, 0.1, 0.4), cancel);
+            var coloring = scan.Frames.Count == 0 ? null
+                : new Coloring(scan with { Rooms = split.Rooms }, folder.ScanFolder(scanId), mesh, new Within(progress, 0.4, 0.6), cancel);
             var furniture = new List<Furniture>();
             for (var i = 0; i < split.Pieces.Count; i++)
             {
@@ -27,9 +29,9 @@ namespace Vistara.Core
                 var found = i < scan.Furniture.Count ? scan.Furniture[i] : null;
                 if (split.Pieces[i] is { } piece)
                 {
-                    var (coloured, texture) = Colour(piece.Mesh);
+                    var coloured = coloring?.Color(piece.Mesh, cancel: cancel);
                     using var model = new MemoryStream();
-                    Glb.Write(model, Upright(coloured, piece), texture);
+                    Glb.Write(model, Upright(coloured?.Mesh ?? piece.Mesh, piece), coloured?.Png);
                     model.Position = 0;
                     furniture.Add(new Furniture
                     {
@@ -46,13 +48,15 @@ namespace Vistara.Core
                 else if (found != null)
                     // The laser goes through glass, but the camera recognised it.
                     furniture.Add(Box(found));
-                progress?.Report(0.7 + 0.3 * (i + 1) / split.Pieces.Count);
+                progress?.Report(0.6 + 0.2 * (i + 1) / split.Pieces.Count);
             }
-            return Build(split.Rooms, furniture);
+            if (coloring == null)
+                return Build(split.Rooms, furniture);
+            var surfaces = coloring.Materials(split.Rooms, new Within(progress, 0.8, 1), cancel);
+            foreach (var png in surfaces.Textures.Values)
+                folder.AddAsset(new MemoryStream(png), "png");
+            return Build(surfaces.Rooms, furniture, surfaces.Materials, coloring.Lights);
         }
-
-        /// The place where a piece gets its colours. The mesh is still in the coordinates of the scan and its photos.
-        static (Mesh mesh, byte[]? texture) Colour(Mesh piece) => (piece, null);
 
         static Furniture Box(FoundFurniture found) => new Furniture
         {
@@ -66,23 +70,36 @@ namespace Vistara.Core
         };
 
         /// Names stay empty: the app shows its own word for a wall or a category in the language of the user.
-        static Edit Build(IReadOnlyList<Room> rooms, IEnumerable<Furniture> furniture)
+        static Edit Build(IReadOnlyList<Room> rooms, IReadOnlyList<Furniture> furniture, IReadOnlyList<Material>? materials = null, IReadOnlyList<Light>? lights = null)
         {
             var wall = new Material { Id = Part.NewId(), Color = "#f2f0ec" };
             var floor = new Material { Id = Part.NewId(), Color = "#b8a48c", Roughness = 0.6 };
             var ceiling = new Material { Id = Part.NewId(), Color = "#ffffff" };
             var parts = new List<Part>();
-            if (rooms.Count > 0)
-                parts.AddRange(new[] { wall, floor, ceiling });
-            parts.AddRange(rooms.Select(r => r with
+            // A surface no photo shows gets a usual colour.
+            var painted = rooms.Select(r => r with
             {
                 Id = Part.NewId(),
-                FloorMaterial = floor.Id,
-                CeilingMaterial = ceiling.Id,
-                Walls = r.Walls.Select(w => w with { Material = wall.Id }).ToArray(),
-            }));
+                FloorMaterial = r.FloorMaterial ?? floor.Id,
+                CeilingMaterial = r.CeilingMaterial ?? ceiling.Id,
+                Walls = r.Walls.Select(w => w with { Material = w.Material ?? wall.Id }).ToArray(),
+            }).ToArray();
+            var used = new HashSet<string?>(painted.SelectMany(r => r.Walls.Select(w => w.Material).Append(r.FloorMaterial).Append(r.CeilingMaterial)));
+            parts.AddRange(new[] { wall, floor, ceiling }.Concat(materials ?? Array.Empty<Material>()).Where(m => used.Contains(m.Id)));
+            parts.AddRange(painted);
             parts.AddRange(furniture);
+            foreach (var light in lights ?? Array.Empty<Light>())
+                parts.Add(light with { Furniture = furniture.Where(f => Holds(f, light.Position)).OrderBy(f => f.Size.X * f.Size.Y * f.Size.Z).FirstOrDefault()?.Id });
             return Edit.Of(parts.Select(Change.Add).ToArray());
+        }
+
+        /// A light inside a piece moves with it.
+        static bool Holds(Furniture f, Vec3 p)
+        {
+            const double around = 0.05;
+            double x = p.X - f.Position.X, z = p.Z - f.Position.Z;
+            double sin = 2 * f.Rotation.Y * f.Rotation.W, cos = 1 - 2 * f.Rotation.Y * f.Rotation.Y;
+            return Math.Abs(cos * x - sin * z) < f.Size.X / 2 + around && Math.Abs(p.Y - f.Position.Y) < f.Size.Y / 2 + around && Math.Abs(sin * x + cos * z) < f.Size.Z / 2 + around;
         }
 
         /// From the coordinates of the scan into those of the piece, where its box is upright and straight.
