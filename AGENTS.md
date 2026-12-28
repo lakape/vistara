@@ -11,6 +11,7 @@ Scan a home, change it, walk through it in VR. `docs/architecture.md` has the pa
 - Without Nix, turn on the commit hooks once: `git config core.hooksPath .githooks`
 
 - After a change of the format: `VISTARA_WRITE_FIXTURES=1 dotnet test core/test` rewrites the samples in `fixtures/invented/`, and `format` goes up once there are files to keep.
+- iPhone app: `ios/test` on a Mac with Xcode, also in CI. Your signing team goes into `ios/Local.xcconfig` (`DEVELOPMENT_TEAM = ...`), never into the project.
 
 ## This repository is public
 

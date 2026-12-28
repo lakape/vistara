@@ -1,0 +1,237 @@
+import SceneKit
+import SwiftUI
+
+@main
+struct VistaraApp: App {
+    @StateObject private var settings = Settings()
+
+    init() { ScanFolder.recover() }
+
+    var body: some Scene {
+        WindowGroup {
+            HomeView()
+                .environmentObject(settings)
+                .environment(\.locale, settings.locale)
+                .tint(Color(red: 2 / 255, green: 132 / 255, blue: 199 / 255))
+        }
+    }
+}
+
+/// The list of scans.
+struct HomeView: View {
+    @EnvironmentObject private var settings: Settings
+    @State private var scans: [ScanFolder] = []
+    @State private var path: [ScanFolder] = []
+    @State private var isScanning = false
+    @State private var showSettings = false
+    @State private var toDelete: ScanFolder?
+
+    static let sample = ScanFolder(url: Bundle.main.url(forResource: "flat-scan", withExtension: nil)!)
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            List {
+                Section {
+                    ForEach(scans) { folder in
+                        NavigationLink(value: folder) { ScanRow(folder: folder) }
+                            .swipeActions {
+                                Button(settings.text("scan.delete")) { toDelete = folder }.tint(.red)
+                            }
+                    }
+                    if !Recorder.isSupported || scans.isEmpty {
+                        Text(settings.text(Recorder.isSupported ? "scans.empty" : "scans.no_lidar")).foregroundStyle(.secondary)
+                    }
+                }
+                Section { NavigationLink(value: Self.sample) { ScanRow(folder: Self.sample) } }
+            }
+            .navigationTitle(settings.text("scans.title"))
+            .navigationDestination(for: ScanFolder.self) { folder in
+                ScanDetail(folder: folder, onDelete: { delete(folder) })
+            }
+            .toolbar {
+                Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                    .accessibilityLabel(settings.text("settings.title"))
+            }
+            .safeAreaInset(edge: .bottom) {
+                if Recorder.isSupported {
+                    BigButton(settings.text("scan.new")) { isScanning = true }.padding()
+                }
+            }
+        }
+        .onAppear { scans = ScanFolder.all() }
+        .sheet(isPresented: $showSettings) { SettingsView() }
+        .fullScreenCover(isPresented: $isScanning) {
+            ScanView { folder in
+                isScanning = false
+                scans = ScanFolder.all()
+                if let folder { path = [folder] }
+            }
+        }
+        .deleteDialog($toDelete, delete)
+    }
+
+    private func delete(_ folder: ScanFolder) {
+        try? folder.delete()
+        path = []
+        scans = ScanFolder.all()
+    }
+}
+
+extension View {
+    func deleteDialog(_ folder: Binding<ScanFolder?>, _ delete: @escaping (ScanFolder) -> Void) -> some View {
+        modifier(DeleteDialog(folder: folder, delete: delete))
+    }
+}
+
+private struct DeleteDialog: ViewModifier {
+    @EnvironmentObject private var settings: Settings
+    @Binding var folder: ScanFolder?
+    let delete: (ScanFolder) -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(settings.text("scan.delete.ask"), isPresented: .init { folder != nil } set: { if !$0 { folder = nil } },
+                      presenting: folder) { folder in
+            Button(settings.text("scan.delete"), role: .destructive) { delete(folder) }
+            Button(settings.text("scan.keep"), role: .cancel) {}
+        }
+    }
+}
+
+private struct ScanRow: View {
+    let folder: ScanFolder
+    @EnvironmentObject private var settings: Settings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(folder.title(settings)).font(.headline)
+            Text(summary).font(.subheadline).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var summary: String {
+        guard let scan = try? folder.read() else { return settings.text("scan.unreadable") }
+        return settings.text("scan.rooms", ["count": "\(scan.rooms.count)"]) + " · "
+            + settings.text("scan.photos", ["count": "\(scan.frames.count)"])
+    }
+}
+
+extension ScanFolder {
+    func title(_ settings: Settings) -> String {
+        date?.formatted(.dateTime.day().month().year().hour().minute().locale(settings.locale)) ?? settings.text("scans.sample")
+    }
+}
+
+/// The scan in 3D, with the size of every room.
+struct ScanDetail: View {
+    let folder: ScanFolder
+    let onDelete: () -> Void
+
+    enum Look: Hashable { case surface, rooms }
+
+    @EnvironmentObject private var settings: Settings
+    @State private var scan: Scan?
+    @State private var scenes: [Look: SCNScene] = [:]
+    @State private var look = Look.rooms
+    @State private var isLoading = true
+    @State private var toDelete: ScanFolder?
+
+    private var isSample: Bool { folder == HomeView.sample }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Group {
+                if let scene = scenes[look] {
+                    RoomScene(scene: scene)
+                        .accessibilityElement()
+                        .accessibilityLabel(settings.text("scan.view"))
+                } else if isLoading {
+                    ProgressView()
+                } else {
+                    Text(settings.text(scan == nil ? "scan.unreadable" : "scan.nothing")).padding()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(.secondarySystemBackground))
+
+            List {
+                if scenes.count > 1 {
+                    Picker(settings.text("scan.view"), selection: $look) {
+                        Text(settings.text("scan.view.surface")).tag(Look.surface)
+                        Text(settings.text("scan.view.rooms")).tag(Look.rooms)
+                    }.pickerStyle(.segmented)
+                }
+                if let scan {
+                    ForEach(scan.rooms, id: \.id) { room in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(room.name).font(.headline)
+                            Text(size(of: room)).foregroundStyle(.secondary)
+                        }.accessibilityElement(children: .combine)
+                    }
+                    Text(settings.text("scan.furniture", ["count": "\(scan.furniture.count)"]) + " · "
+                        + settings.text("scan.photos", ["count": "\(scan.frames.count)"])).foregroundStyle(.secondary)
+                }
+            }
+            .listStyle(.plain)
+            .frame(maxHeight: 260)
+        }
+        .navigationTitle(folder.title(settings))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !isSample {
+                ShareLink(item: folder, preview: SharePreview(folder.title(settings))) { Image(systemName: "square.and.arrow.up") }
+                    .accessibilityLabel(settings.text("scan.share"))
+                Button(role: .destructive) { toDelete = folder } label: { Image(systemName: "trash") }
+                    .accessibilityLabel(settings.text("scan.delete"))
+            }
+        }
+        .deleteDialog($toDelete) { _ in onDelete() }
+        .task { await load() }
+    }
+
+    private func load() async {
+        let folder = folder
+        let (scan, scenes) = await Task.detached(priority: .userInitiated) { () -> (Scan?, [Look: SCNScene]) in
+            guard let scan = try? folder.read() else { return (nil, [:]) }
+            var scenes: [Look: SCNScene] = [:]
+            if !scan.rooms.isEmpty { scenes[.rooms] = RoomScene.rooms(scan) }
+            if let mesh = folder.readMesh(), !mesh.faces.isEmpty { scenes[.surface] = RoomScene.surface(mesh) }
+            return (scan, scenes)
+        }.value
+        (self.scan, self.scenes, isLoading) = (scan, scenes, false)
+        if scenes[.surface] != nil { look = .surface }
+    }
+
+    /// Along the longest wall, across it, and up.
+    private func size(of room: Scan.Room) -> String {
+        let wall = room.walls.max { $0.length < $1.length }
+        let along = wall.map { ($0.end - $0.start) / $0.length } ?? [1, 0]
+        func extent(_ axis: SIMD2<Double>) -> Double {
+            let places = room.floor.map { simd_dot($0, axis) }
+            return places.max()! - places.min()!
+        }
+        return [extent(along), extent([-along.y, along.x]), room.height].map(settings.length).joined(separator: " × ")
+    }
+}
+
+struct SettingsView: View {
+    @EnvironmentObject private var settings: Settings
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Picker(settings.text("settings.language"), selection: $settings.language) {
+                    ForEach(Language.allCases, id: \.self) { Text($0.name) }
+                }
+                Picker(settings.text("settings.units"), selection: $settings.units) {
+                    ForEach(Units.allCases, id: \.self) { Text(settings.text("settings.units.\($0.rawValue)")) }
+                }
+            }
+            .pickerStyle(.inline)
+            .navigationTitle(settings.text("settings.title"))
+            .toolbar { Button(settings.text("settings.done")) { dismiss() } }
+        }
+    }
+}

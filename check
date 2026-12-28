@@ -9,7 +9,7 @@ mode=${1:-$(grep -qx 'Rules: fast' AGENTS.md && echo fast || echo all)}
   exit 2
 }
 
-shell=(check scripts/* test/*.sh .githooks/*)
+shell=(check scripts/* test/*.sh ios/test .githooks/*)
 shellcheck "${shell[@]}"
 shfmt -d -i 2 "${shell[@]}"
 nixfmt --check flake.nix

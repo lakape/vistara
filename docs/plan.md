@@ -19,7 +19,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [ ] Release builds for every platform in `release.yml`, once the apps exist
 - [x] Project format: rooms, objects, lights and materials, readable by every app (#3)
 - [x] Metric and imperial lengths, shown and typed (#3)
-- [ ] Switch between both in every app
+- [ ] Switch between both in every app. Done: iPhone
 
 **Try first, with throwaway code**
 
@@ -30,6 +30,8 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 **iPhone scan app**
 
 - [ ] Scan several rooms with LiDAR: walls, doors, windows, furniture, photos and depth
+- [x] Write the scan format, and keep what an interrupted scan recorded (#5)
+- [x] Look at the scanned rooms in 3D, share and delete scans (#5)
 - [ ] Reconstruct on the iPhone and look at the result there
 - [ ] Send the scan to the Studio over the local network, which rebuilds it in higher quality
 

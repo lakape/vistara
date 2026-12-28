@@ -32,7 +32,7 @@ nix develop
 ./check
 ```
 
-There is no app code yet. The checks cover the repository itself, above all that no personal data gets into it.
+The iPhone app is in `ios/` and needs a Mac with Xcode: `ios/test` builds and tests it.
 
 ## Documentation
 

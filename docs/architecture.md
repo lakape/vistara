@@ -1,6 +1,6 @@
 # Architecture
 
-Nothing is built yet. This is the intended structure. Items marked *unproven* depend on the trials in [plan.md](plan.md).
+The project format and the iPhone app exist, the rest is the intended structure. Items marked *unproven* depend on the trials in [plan.md](plan.md).
 
 ## Parts
 

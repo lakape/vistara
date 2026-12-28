@@ -8,3 +8,8 @@ obj/
 /private/
 *.vistara/
 *.ulf
+
+# iOS
+/ios/Local.xcconfig
+/ios/build/
+xcuserdata/
