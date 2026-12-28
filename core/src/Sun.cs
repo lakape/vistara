@@ -56,11 +56,11 @@ namespace Vistara.Core
             };
         }
 
-        // Saemundsson's formula. It ends at the horizon, so it fades out below.
+        // Saemundsson's formula. It ends 1 degree below the horizon, so its last value holds from there.
         static double Refraction(double height)
         {
             var h = Math.Max(-1, height);
-            return Math.Max(0, 1.02 / 60 / Math.Tan(Radians(h + 10.3 / (h + 5.11)))) * Math.Max(0, Math.Min(1, (height + 6) / 5));
+            return Math.Max(0, 1.02 / 60 / Math.Tan(Radians(h + 10.3 / (h + 5.11))));
         }
 
         // Kasten and Young: 1 overhead, 38 at the horizon.

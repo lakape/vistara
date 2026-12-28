@@ -209,8 +209,8 @@ public sealed class ChecksTest
             var (bearing, up) = ((azimuth + north) * Math.PI / 180, height * Math.PI / 180);
             var expected = new Vec3(Math.Sin(bearing) * Math.Cos(up), Math.Sin(up), -Math.Cos(bearing) * Math.Cos(up));
             var error = Math.Sqrt(Math.Pow(sun.Direction.X - expected.X, 2) + Math.Pow(sun.Direction.Y - expected.Y, 2) + Math.Pow(sun.Direction.Z - expected.Z, 2)) * 180 / Math.PI;
-            Assert.InRange(error, 0, 0.5);
-            Assert.Equal(height, sun.Height, 0.5);
+            Assert.InRange(error, 0, 0.1);
+            Assert.Equal(height, sun.Height, 0.1);
         }
     }
 
