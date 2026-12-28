@@ -27,3 +27,13 @@ Planned features are in [plan.md](plan.md).
 **Light.** With nothing selected, the panel has time, day, latitude and the direction of north. The sun stands where it really would and shines in through the windows only. The picture adapts to the brightness like an eye, but a night stays darker than a day.
 
 **Devices.** *Connect device* pairs a headset or phone with a code. A scan that arrives is imported at once. [sync.md](sync.md) has the details.
+
+## iPhone app
+
+**Send a scan to the Studio.** Open a scan and tap *Send to Studio*. The first time, choose *Connect device* in the Studio, compare the 6 digits on both devices and confirm on both. If the digits differ, say no: someone else may have answered. If the app does not find the Studio, type its address as `host` or `host:port`.
+
+- After a lost connection it goes on by itself where it stopped, as long as the app is open. In the background it pauses. The iPhone does not lock itself while it sends.
+- *Is on the Studio* means that the Studio has checked every file. The scan stays on the iPhone until you delete it there.
+- With several paired Studios, the first one that answers gets the scan.
+- Only complete scans can be sent, one after the other.
+- Settings lists the paired Studios by day, because devices never exchange names. Removing one there does not remove the iPhone from the Studio.
