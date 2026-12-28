@@ -109,7 +109,6 @@ namespace Vistara.Core
                 for (var v = 0; v < views.Count; v++)
                     gain[v] = (sums[v] + (known[v] * weights[v] + 0.01f) * prior[v]) / (weights[v] + known[v] * weights[v] + 0.01f);
             }
-            { var m = Vector3.Zero; var q = 0f; for (var v = 0; v < views.Count; v++) { m += (gain[v] - prior[v]) / views.Count; q += (gain[v] - prior[v]).LengthSquared() / views.Count; } Console.Error.WriteLine($"  gain off {m:0.000} rms {Math.Sqrt(q):0.000}"); } //TMP
             for (var v = 0; v < views.Count; v++)
                 views[v].Gain = ColorSpace.Exp(gain[v]);
             for (var p = 0; p < n; p++)
@@ -340,8 +339,6 @@ namespace Vistara.Core
                     if (seen[p] <= 0)
                         radiance[p] = arrives[p] * (surfaces.Side[p] >= 0 && surfaces.Sides[surfaces.Side[p]].Albedo != Vector3.Zero ? surfaces.Sides[surfaces.Side[p]].Albedo : new Vector3(0.4f));
             }
-            foreach (var s in surfaces.Sides) Console.Error.WriteLine($"  side {s.Wall} {s.Opening} {(s.IsFloor ? "floor" : s.IsCeiling ? "ceiling" : "wall")} {s.Albedo:0.00}"); //TMP
-            for (var i = 0; i < Sources; i++) Console.Error.WriteLine($"  source {i} {Power(i):0.0}"); //TMP
             foreach (var side in surfaces.Sides)
                 FindRest(side, arrives);
         }

@@ -31,9 +31,7 @@ namespace Vistara.Core
         public Vector4[] Paint(ColorAtlas atlas, bool keepLight)
         {
             var nodes = atlas.Position.Count;
-            var TT = System.Diagnostics.Stopwatch.StartNew(); void TL(string q) { Console.Error.WriteLine($"   {q} {TT.ElapsedMilliseconds} ms"); TT.Restart(); } //TMP
             var chosen = Choose(atlas);
-            TL($"choose {chosen.Length} of {views.Count}, {nodes} nodes"); //TMP
             var score = new float[nodes * chosen.Length];
             var part = new float[nodes * chosen.Length];
             Parallel.For(0, nodes, parallel, n =>
@@ -58,7 +56,6 @@ namespace Vistara.Core
                     part[n * chosen.Length + best[n]] = score[n * chosen.Length + best[n]];
             });
 
-            TL("label"); //TMP
             var pixels = atlas.Width * atlas.Height;
             Vector4[] coarse = new Vector4[pixels], fine = new Vector4[pixels];
             for (var k = 0; k < chosen.Length; k++)
@@ -107,16 +104,13 @@ namespace Vistara.Core
                 });
             }
 
-            TL("photos"); //TMP
             var arrives = new Vector3[nodes];
             var little = 0.01f * average;
             if (keepLight)
                 Array.Fill(arrives, average);
             else
                 Parallel.For(0, nodes, parallel, n => arrives[n] = light.At(atlas.Position[n], atlas.Normal[n]) + little);
-            TL("light"); //TMP
             Finish(atlas, coarse, fine, arrives);
-            TL("finish"); //TMP
             return coarse;
         }
 

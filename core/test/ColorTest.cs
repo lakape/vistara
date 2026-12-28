@@ -3,6 +3,242 @@ using BitMiracle.LibJpeg.Classic;
 using Vistara.Core;
 using Xunit;
 
+public sealed class ColorTest : IDisposable
+{
+    readonly string dir = Directory.CreateTempSubdirectory("vistara-").FullName;
+
+    public void Dispose() => Directory.Delete(dir, true);
+
+    [Fact]
+    public void A_scan_gives_up_its_light_and_keeps_its_colours()
+    {
+        var world = World.Flat();
+        world.Illuminate(0.2f, 24, 4);
+        var scan = world.Shoot(dir, 20, 400, 300, new World.Flaws());
+        var coloring = new Coloring(scan, dir, world.MeasureAll());
+
+        var piece = ColorProof.Pieces(world, 0).ToDictionary(p => p.Name, p => p.Faces);
+        var mesh = world.Measure(piece["ceiling"].Concat(piece["wall x+"]), 0);
+        ColoredMesh lit = coloring.Color(mesh, true, 0.01), found = coloring.Color(mesh, false, 0.01);
+        Assert.Equal(mesh.Triangles.Length, found.Mesh.Triangles.Length);
+        for (var i = 0; i < mesh.Triangles.Length; i++)
+            for (var k = 0; k < 3; k++)
+                Assert.Equal(mesh.Positions[3 * mesh.Triangles[i] + k], found.Mesh.Positions[3 * found.Mesh.Triangles[i] + k]);
+        Assert.All(found.Mesh.Uvs!, uv => Assert.InRange(uv, 0, 1));
+
+        var samples = ColorProof.Compare(world, scan, 0, "", lit, found, 1500).Where(s => s.Seen >= 2).ToList();
+        double before = ColorProof.Errors(samples, true).Mean, after = ColorProof.Errors(samples, false).Mean;
+        Assert.True(after < 6 && after < before, $"Delta E {before:0.0} before, {after:0.0} after");
+
+        // The lamp under the ceiling and the window.
+        Assert.Contains(coloring.Lights, l => Math.Abs(l.Position.X - 2.2) < 0.15 && Math.Abs(l.Position.Y - 2.25) < 0.15 && Math.Abs(l.Position.Z - 1.6) < 0.15 && l.Lumen > 400 && l.Lumen < 2500);
+        Assert.InRange(Assert.Single(coloring.Windows).Lux, 2000, 8000);
+
+        var materials = coloring.Materials(scan.Rooms);
+        Rules.Check(new Project { Rooms = materials.Rooms, Materials = materials.Materials });
+        Assert.All(materials.Rooms[0].Walls, w => Assert.NotNull(w.Material));
+    }
+
+    [Fact]
+    public void Broken_pictures_are_refused()
+    {
+        var world = World.Flat();
+        world.Illuminate(0.5f, 4, 0);
+        var scan = world.Shoot(dir, 1, 160, 120, new World.Flaws());
+        string photo = Path.Combine(dir, scan.Frames[0].Photo), depth = Path.Combine(dir, scan.Frames[0].Depth!);
+        byte[] jpeg = File.ReadAllBytes(photo), png = File.ReadAllBytes(depth);
+
+        void Refused(Scan with) => Assert.Throws<FormatException>(() => new Coloring(with, dir));
+        Refused(scan with { Frames = [scan.Frames[0] with { Width = 161 }] });
+        Refused(scan with { Frames = [scan.Frames[0] with { Width = 100_000, Height = 100_000 }] });
+        foreach (var bytes in new[] { [], jpeg[..(jpeg.Length / 2)], png, new byte[1000] })
+        {
+            File.WriteAllBytes(photo, bytes);
+            Refused(scan);
+        }
+        File.WriteAllBytes(photo, jpeg);
+        // The last one says 8000 x 8000 pixels and holds a few.
+        foreach (var bytes in new[] { [], png[..(png.Length / 2)], jpeg, World.WriteDepth(8000, 8000, new ushort[16]) })
+        {
+            File.WriteAllBytes(depth, bytes);
+            Refused(scan);
+        }
+        File.WriteAllBytes(depth, png);
+        Assert.Throws<OperationCanceledException>(() => new Coloring(scan, dir, cancel: new CancellationToken(true)));
+        _ = new Coloring(scan, dir);
+    }
+
+    /// VISTARA_COLOR_PROOF=<folder> dotnet test measures a whole room in full quality and leaves the pictures and numbers there.
+    [Fact]
+    public void Proof()
+    {
+        if (Environment.GetEnvironmentVariable("VISTARA_COLOR_PROOF") is { Length: > 0 } folder)
+            ColorProof.Run(folder);
+    }
+}
+
+/// Compares textures with the true colours, and lights the room anew to look at them.
+static class ColorProof
+{
+    public sealed record Sample(string Piece, int Seen, Vector3 Truth, Vector3 Lit, Vector3 Found, Vector3 Beside, Vector3 TruthBeside);
+
+    /// Each side of the room and each piece of furniture is a mesh of its own.
+    public static IEnumerable<(string Name, List<(World.Box Box, int Face)> Faces)> Pieces(World world, int room)
+    {
+        var names = new[] { "wall x+", "wall x-", "ceiling", "floor", "wall z+", "wall z-" };
+        for (var f = 0; f < 6; f++)
+            yield return (names[f], [(world.Rooms[room], f)]);
+        foreach (var thing in world.Things[room].GroupBy(b => b.Name))
+            yield return (thing.Key, [.. thing.SelectMany(b => Enumerable.Range(0, 6).Select(f => (b, f)))]);
+    }
+
+    public static Func<Vector2, Vector3> Texture(byte[] png)
+    {
+        var (w, h, rgb) = ReadPng(png);
+        Vector3 Pixel(int x, int y) => new(World.Linear(rgb[(y * w + x) * 3] / 255f), World.Linear(rgb[(y * w + x) * 3 + 1] / 255f), World.Linear(rgb[(y * w + x) * 3 + 2] / 255f));
+        return uv =>
+        {
+            float x = Math.Clamp(uv.X * w - 0.5f, 0, w - 1.001f), y = Math.Clamp(uv.Y * h - 0.5f, 0, h - 1.001f);
+            int i = (int)x, j = (int)y;
+            return Vector3.Lerp(Vector3.Lerp(Pixel(i, j), Pixel(i + 1, j), x - i), Vector3.Lerp(Pixel(i, j + 1), Pixel(i + 1, j + 1), x - i), y - j);
+        };
+    }
+
+    public static List<Sample> Compare(World world, Scan scan, int room, string piece, ColoredMesh lit, ColoredMesh found, int count)
+    {
+        var (before, after, mesh) = (Texture(lit.Png), Texture(found.Png), found.Mesh);
+        Vector3 At(int t, float u, float v)
+        {
+            Vector3 P(int k) => new(mesh.Positions[3 * mesh.Triangles[t + k]], mesh.Positions[3 * mesh.Triangles[t + k] + 1], mesh.Positions[3 * mesh.Triangles[t + k] + 2]);
+            return (1 - u - v) * P(0) + u * P(1) + v * P(2);
+        }
+        Vector2 Uv(int t, float u, float v)
+        {
+            Vector2 P(int k) => new(mesh.Uvs![2 * mesh.Triangles[t + k]], mesh.Uvs[2 * mesh.Triangles[t + k] + 1]);
+            return (1 - u - v) * P(0) + u * P(1) + v * P(2);
+        }
+        // All triangles are about 5 cm large, so any of them will do.
+        var random = new Random(5);
+        var picks = Enumerable.Range(0, count).Select(_ => (T: 3 * random.Next(mesh.Triangles.Length / 3), U: random.NextSingle() / 2, V: random.NextSingle() / 2)).ToArray();
+        return picks.AsParallel().AsOrdered().Select(s =>
+        {
+            Vector3 p = At(s.T, s.U, s.V), n = Vector3.Normalize(Vector3.Cross(At(s.T, 1, 0) - At(s.T, 0, 0), At(s.T, 0, 1) - At(s.T, 0, 0)));
+            var (truth, beside) = (world.Truth(room, p, n), world.Truth(room, At(s.T, s.V, s.U), n));
+            Vector2 uv = Uv(s.T, s.U, s.V);
+            return truth == null || beside == null ? null : new Sample(piece, world.Seen(room, p, n, scan), truth.Value, before(uv), after(uv), after(Uv(s.T, s.V, s.U)), beside.Value);
+        }).OfType<Sample>().ToList();
+    }
+
+    /// The texture with its light gets the one white balance and brightness that suits it best, the other one gets nothing.
+    public static (double Mean, double High) Errors(IReadOnlyList<Sample> samples, bool lit)
+    {
+        float Middle(Func<Sample, float> of) => samples.Select(of).Order().ElementAt(samples.Count / 2);
+        var best = lit ? new Vector3(Middle(s => s.Truth.X / Math.Max(1e-3f, s.Lit.X)), Middle(s => s.Truth.Y / Math.Max(1e-3f, s.Lit.Y)), Middle(s => s.Truth.Z / Math.Max(1e-3f, s.Lit.Z))) : default;
+        return Spread(samples.Select(s => World.DeltaE(s.Truth, lit ? s.Lit * best : s.Found)));
+    }
+
+    static (double Mean, double High) Spread(IEnumerable<double> values)
+    {
+        var all = values.Order().ToArray();
+        return all.Length == 0 ? (0, 0) : (all.Average(), all[(int)(all.Length * 0.95)]);
+    }
+
+    /// Settings come from the environment, so that one test can measure a small and a large home.
+    static int Setting(string name, int usual) => int.TryParse(Environment.GetEnvironmentVariable("VISTARA_COLOR_" + name), out var value) ? value : usual;
+
+    public static void Run(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        using var log = new StreamWriter(Path.Combine(folder, "numbers.txt")) { AutoFlush = true };
+        var world = World.Flat(Setting("ROOMS", 1));
+        var texel = Setting("TEXEL", 2) / 1000.0;
+        world.Illuminate(0.06f, 80, 6);
+        var scan = world.Shoot(folder, Setting("PHOTOS", 60), Setting("WIDTH", 1920), Setting("WIDTH", 1920) * 3 / 4, new World.Flaws());
+        World.WriteJpeg(Path.Combine(folder, "scan.jpg"), Picture(1 / 260f, 5000), 960, 720, 92);
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var coloring = new Coloring(scan, folder, world.MeasureAll());
+        log.WriteLine($"light found after {watch.Elapsed.TotalSeconds:0} s");
+        foreach (var l in coloring.Lights)
+            log.WriteLine($"lamp {l.Position.X:0.00} {l.Position.Y:0.00} {l.Position.Z:0.00}: {l.Lumen} lm, {l.Kelvin} K");
+        foreach (var w in coloring.Windows)
+            log.WriteLine($"window of {w.Room}: {w.Lux} lx, {w.Kelvin} K");
+
+        var all = new List<Sample>();
+        Dictionary<(World.Box, int), World.Paint> colors = [], withLight = [];
+        for (var room = 0; room < world.Rooms.Count; room++)
+            foreach (var (name, faces) in Pieces(world, room))
+            {
+                var mesh = world.Measure(faces, name.Contains("wall") || name is "floor" or "ceiling" ? 0 : 0.01f);
+                ColoredMesh lit = coloring.Color(mesh, true, texel), found = coloring.Color(mesh, false, texel);
+                File.WriteAllBytes(Path.Combine(folder, $"{room}-{name}-before.png"), lit.Png);
+                File.WriteAllBytes(Path.Combine(folder, $"{room}-{name}-after.png"), found.Png);
+                var samples = Compare(world, scan, room, $"{room} {name}", lit, found, 3000);
+                Report($"{room} {name}, {found.Seen:P0} in photos", samples);
+                all.AddRange(samples);
+                if (room > 0)
+                    continue;
+                foreach (var (key, paint) in world.Read(faces, found.Mesh, Texture(found.Png)))
+                    colors[key] = paint;
+                foreach (var (key, paint) in world.Read(faces, lit.Mesh, Texture(lit.Png)))
+                    withLight[key] = paint;
+            }
+        Report("all", all);
+        var materials = coloring.Materials(scan.Rooms);
+        foreach (var m in materials.Materials)
+        {
+            log.WriteLine($"material {m.Color} {m.TextureSize?.X} {m.TextureSize?.Y}: " + string.Join(", ", materials.Rooms.SelectMany(r => r.Walls.Select((w, i) => (w.Material, $"{r.Id} wall {i}")).Append((r.FloorMaterial, r.Id + " floor")).Append((r.CeilingMaterial, r.Id + " ceiling"))).Where(x => x.Item1 == m.Id).Select(x => x.Item2)));
+            if (m.Texture != null)
+                File.WriteAllBytes(Path.Combine(folder, $"material-{m.Texture[..8]}.png"), materials.Textures[m.Texture]);
+        }
+
+        // An evening with one lamp in another corner. First the truth, then what was found, then the textures that kept their light.
+        foreach (var (_, lamp) in world.Lamps)
+            lamp.On = false;
+        world.Lamps.Add((0, new World.Lamp { Position = new(0.7f, 1.3f, 2.6f), Lumen = 1500, Kelvin = 3200 }));
+        (world.SkyLight, world.GroundLight, world.SkyColor) = (60, 15, 9000);
+        foreach (var (name, paints) in new[] { ("truth", null), ("found", colors), ("kept-light", withLight) })
+        {
+            world.Recolor = paints == null ? null : (box, face, a, b) => paints.TryGetValue((box, face), out var paint) ? paint(a, b) : new Vector3(0.5f);
+            world.Illuminate(0.06f, 80, 6);
+            World.WriteJpeg(Path.Combine(folder, $"evening-{name}.jpg"), Picture(1 / 110f, 3600), 960, 720, 92);
+        }
+
+        byte[] Picture(float exposure, float white) => world.Render(0, World.Look(new(4.3f, 1.6f, 3.3f), new(1.5f, 0.75f, 0.8f), 960, 720), exposure, World.Kelvin(white), 2);
+
+        void Report(string name, List<Sample> samples)
+        {
+            var seen = samples.Where(s => s.Seen >= 2).ToList();
+            var (before, after, hidden) = (Errors(seen, true), Errors(seen, false), Errors([.. samples.Where(s => s.Seen == 0)], false));
+            // Neighbours differ by more than the truth where a seam or a border of an old shadow is.
+            var seam = Spread(seen.Select(s => Math.Max(0, World.DeltaE(s.Found, s.Beside) - World.DeltaE(s.Truth, s.TruthBeside))));
+            log.WriteLine($"{name}: with light {before.Mean:0.0} / {before.High:0.0}, without {after.Mean:0.0} / {after.High:0.0}, hidden {hidden.Mean:0.0} / {hidden.High:0.0}, steps {seam.Mean:0.0} / {seam.High:0.0} ({seen.Count})");
+        }
+    }
+
+    static (int W, int H, byte[] Rgb) ReadPng(byte[] png)
+    {
+        int Number(int at) => png[at] << 24 | png[at + 1] << 16 | png[at + 2] << 8 | png[at + 3];
+        int w = Number(16), h = Number(20), row = 3 * w;
+        var data = new MemoryStream();
+        for (var at = 33; at < png.Length; at += Number(at) + 12)
+            if (png[at + 4] == 'I' && png[at + 5] == 'D')
+                data.Write(png, at + 8, Number(at));
+        data.Position = 0;
+        var (raw, rgb) = (new byte[(row + 1) * h], new byte[row * h]);
+        using var z = new System.IO.Compression.ZLibStream(data, System.IO.Compression.CompressionMode.Decompress);
+        z.ReadExactly(raw);
+        for (var i = 0; i < rgb.Length; i++)
+        {
+            // The library writes every row with the filter of Paeth.
+            int left = i % row >= 3 ? rgb[i - 3] : 0, up = i >= row ? rgb[i - row] : 0, corner = i % row >= 3 && i >= row ? rgb[i - row - 3] : 0;
+            int a = Math.Abs(up - corner), b = Math.Abs(left - corner), c = Math.Abs(left + up - 2 * corner);
+            rgb[i] = (byte)(raw[i + i / row + 1] + (a <= b && a <= c ? left : b <= c ? up : corner));
+        }
+        return (w, h, rgb);
+    }
+}
+
 /// Renders an invented flat whose colours, lamps and windows are known, with everything a phone gets wrong.
 /// Written apart from the library, so that both do not share a mistake.
 sealed class World
@@ -626,11 +862,11 @@ sealed class World
     public static byte[] WriteDepth(int width, int height, ushort[] depth)
     {
         var raw = new MemoryStream();
-        for (var y = 0; y < height; y++)
+        for (var i = 0; i < depth.Length; i++)
         {
-            raw.WriteByte(0);
-            for (var x = 0; x < width; x++)
-                raw.Write([(byte)(depth[y * width + x] >> 8), (byte)depth[y * width + x]]);
+            if (i % width == 0)
+                raw.WriteByte(0);
+            raw.Write([(byte)(depth[i] >> 8), (byte)depth[i]]);
         }
         var data = new MemoryStream();
         using (var z = new System.IO.Compression.ZLibStream(data, System.IO.Compression.CompressionLevel.Fastest, true))
