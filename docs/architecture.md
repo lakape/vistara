@@ -1,6 +1,6 @@
 # Architecture
 
-The project format and the iPhone app exist, the rest is the intended structure. Items marked *unproven* depend on the trials in [plan.md](plan.md).
+The core and the iPhone app exist, and a Unity project that compiles the core. The rest is the intended structure. Items marked *unproven* depend on the trials in [plan.md](plan.md).
 
 ## Parts
 
@@ -56,7 +56,7 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
   - `scans/<id>/`: `scan.json`, `mesh.ply`, `photos/`, `depth/`. `scan.json` is written last and says that the scan is complete.
   - `cache/`: can be rebuilt at any time
 - `core/src/Project.cs` and `core/src/Scan.cs` define both files, `fixtures/invented/` has a sample of each. Apps in other languages test against the samples.
-- Right-handed, Y up, as in glTF and ARKit. Unity converts at its own border.
+- Right-handed, Y up, as in glTF and ARKit. `unity/Assets/App/Border.cs` is the only place that converts for Unity. It mirrors X, as glTFast does with models.
 - `mesh.ply` is binary little endian: vertices as float x, y, z, faces as a list of int with a uchar `class` (0 none, 1 wall, 2 floor, 3 ceiling, 4 table, 5 seat, 6 window, 7 door).
 - A file with a newer `format` is refused, so an older app never drops what it does not know.
 - Files always store metres. Metric or imperial is a display setting, so a project looks the same to everyone who opens it.
@@ -77,7 +77,8 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 
 ## Decisions
 
-- **Unity** drives the Studio, the VR app and the Android app from one code base. It needs a licence for CI and does not build in the Nix shell, so shared logic lives in plain C# that is tested without Unity.
+- **Unity** drives the Studio, the VR app and the Android app from one code base. It needs a licence for CI and does not build in the Nix shell, so shared logic lives in plain C# that is tested without Unity. `unity/` uses `core/src` as a local package, so there is no copy to keep in step.
+- **The Unity project is not linked to an account.** No cloud project, no analytics. `scripts/privacy` refuses a link.
 - **The iPhone app is native.** It uses RoomPlan, ARKit and Metal directly.
 - **Rooms and furniture are meshes.** They can be split, relit and drawn on a standalone headset.
 - **Headsets are reached through OpenXR.** Vendor features sit behind a small layer.
