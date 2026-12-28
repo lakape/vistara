@@ -35,6 +35,8 @@ report "home folder of a person" "$(search -e '(/home|/Users|[A-Za-z]:[\\/]+User
 
 report "private key or Apple team" "$(search -e '-----BEGIN [A-Z ]*PRIVATE KEY' -e 'DEVELOPMENT_TEAM *= *[A-Z0-9]{10}' | places)"
 
+report "Unity project linked to an account" "$(search -e '(cloudProjectId|organizationId): *[^ ]' | places)"
+
 if [ -f "$blocklist" ]; then
   words=$(mktemp)
   trap 'rm -f "$words"' EXIT
