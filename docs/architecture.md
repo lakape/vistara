@@ -89,4 +89,5 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 - **The iPhone app is native.** It uses RoomPlan, ARKit and Metal directly.
 - **Rooms and furniture are meshes.** They can be split, relit and drawn on a standalone headset.
 - **Headsets are reached through OpenXR.** The build switches on every headset and controller that the OpenXR package knows. That list is written for each build and never committed.
+- **Photos are read with LibJpeg.NET** (BSD), which is C# only, so nothing native ships and a broken photo cannot reach memory. Every release has to mention it and the Independent JPEG Group.
 - **Performance profiles** set the limits: basic (entry-level standalone headsets, 72 fps), comfort (faster standalone headsets, 90 fps) and PC. The Studio simplifies models for the connected profile and keeps the original.
