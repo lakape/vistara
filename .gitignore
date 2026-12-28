@@ -1,6 +1,8 @@
 .direnv/
 result
 dist-release/
+bin/
+obj/
 
 # Real homes, plans and licences never belong here
 /private/
