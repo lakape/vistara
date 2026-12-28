@@ -30,13 +30,15 @@ flowchart LR
 
 A raw scan is one connected surface. The import splits it without asking the user:
 
-1. **Find:** RoomPlan supplies walls, openings and a box with a category for each piece of furniture. Masks from the photos refine the edges.
-2. **Split:** each piece becomes its own object with its own mesh and texture.
-3. **Fill:** the shell continues behind and below each object, with material grown from the visible part.
-4. **Close:** sides the camera never saw get a simple surface.
-5. **Relight:** the light of the day of the scan is estimated and taken out of the textures. Windows and lamps that were found become light sources.
+1. **Shell:** RoomPlan supplies walls and openings. Each plane is fitted to the mesh, and what lies on it is shell. The shell is drawn from the rooms, so it continues behind and below every piece. Without RoomPlan, rooms are found in the mesh: one storey, flat ceiling, walls at right angles, no doors or windows.
+2. **Split:** each found piece spreads over the mesh from the inside of its box, up to 12 cm beyond it. Folds in the surface hold it back, so a table and the chairs under it stay apart.
+3. **Missed pieces:** a leftover of 30 cm or more becomes a piece of its own, without a category. Smaller things stay with the piece they stand on. A box without a mesh, for example a glass table, stays a box.
+4. **Close:** a piece ends exactly at the wall and the floor. Where the scan saw nothing behind or below it, it goes on to them. Every hole left is capped.
+5. **Colour and light:** the shell gets material grown from its visible part, the light of the day of the scan is taken out of the textures, and windows and lamps that were found become light sources.
 
-This is *unproven* in the quality we want. Hidden sides are always a guess, and glass, mirrors and strong shadows will show errors first. A wrong split can be corrected by hand, but the normal case needs no correction.
+Steps 1 to 4 are `core/src/Import/`. They work on invented scans and are *unproven* on real ones, step 5 is *unproven*. `VISTARA_IMPORT_REPORT=<folder> dotnet test core/test -c Release --filter Report` measures the split and draws it.
+
+Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of a lamp, counts as floor or wall. Hidden sides are always a guess, and glass and mirrors will show errors first. A wrong split can be corrected by hand, but the normal case needs no correction.
 
 ## Reconstruction
 
