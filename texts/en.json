@@ -1,4 +1,8 @@
 {
+  "check.door": "Door hits {furniture} and only opens to {angle}°",
+  "check.overlap": "{first} and {second} overlap by {depth}",
+  "check.passage": "Passage only {width} wide",
+  "check.wall": "{furniture} is {depth} inside the wall",
   "settings.language": "Language",
   "settings.units": "Units",
   "settings.units.metric": "Metric (m, cm)",

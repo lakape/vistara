@@ -98,9 +98,9 @@ namespace Vistara.Core
         public double Sill { get; init; }
         public double Width { get; init; }
         public double Height { get; init; }
-        /// The side of the door leaf that is fixed, seen along the wall.
+        /// The side of the door leaf that is fixed. Start is the edge at Offset. None: the door slides, or the side is not known.
         public Hinge Hinge { get; init; }
-        /// The leaf swings into this room.
+        /// The leaf swings into this room. A door between 2 rooms is an opening in both walls and opens inward in one of them.
         public bool OpensInward { get; init; }
     }
 
@@ -179,8 +179,9 @@ namespace Vistara.Core
         public string Time { get; init; } = "2026-06-21T12:00";
         /// Whole degrees only: enough for the sun, too little to find a home.
         public int Latitude { get; init; } = 45;
+        /// Positive to the east.
         public int Longitude { get; init; }
-        /// Hours the local time is ahead of UTC.
+        /// Hours the local time is ahead of UTC, summer time included.
         public double UtcOffset { get; init; }
         /// Degrees from negative Z to north, clockwise seen from above.
         public double North { get; init; }
