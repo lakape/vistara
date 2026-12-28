@@ -19,6 +19,9 @@ namespace Vistara.Core
         public static bool IsAsset(string name) => Asset.IsMatch(name);
         public static bool IsId(string id) => Id.IsMatch(id);
 
+        /// A file of a scan, relative to its folder.
+        public static bool IsScanFile(string name) => name == "scan.json" || name == Scan.Mesh || Photo.IsMatch(name) || Depth.IsMatch(name);
+
         public static void Check(Project project)
         {
             CheckFormat(project.Format, Project.CurrentFormat);
