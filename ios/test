@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds the app without signing and runs its tests on an iPhone simulator, the running one if there is one.
+# Builds the app and runs its tests on an iPhone simulator, the running one if there is one.
+# Signed without an identity: a simulator gives an unsigned app no keychain.
 set -euo pipefail
 cd "$(dirname "$0")"
 simulator=$(xcrun simctl list devices available --json |
@@ -9,5 +10,6 @@ simulator=$(xcrun simctl list devices available --json |
   exit 1
 }
 xcodebuild test -quiet -project Vistara.xcodeproj -scheme Vistara \
-  -destination "id=$simulator" -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+  -destination "id=$simulator" -derivedDataPath build \
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
 echo "ios/test: ok"

@@ -106,7 +106,7 @@ struct ScanView: View {
             }
         }) else { return problem = "scan.failed" }
         recorder = new
-        UIApplication.shared.isIdleTimerDisabled = true
+        Awake.keep("scan", true)
         new.startRoom()
     }
 
@@ -119,7 +119,7 @@ struct ScanView: View {
     }
 
     private func close(_ folder: ScanFolder?) {
-        UIApplication.shared.isIdleTimerDisabled = false
+        Awake.keep("scan", false)
         onClose(folder)
     }
 }
