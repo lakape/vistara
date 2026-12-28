@@ -47,7 +47,8 @@ struct ScanFolder: Identifiable, Hashable {
         where file.pathExtension == "zip" {
             try? files.removeItem(at: file)
         }
-        for folder in all(in: root) { _ = try? folder.finish() }
+        // Only what the app recorded itself: finish() removes an empty folder, and the Files app can put anything here.
+        for folder in all(in: root) where folder.date != nil { _ = try? folder.finish() }
     }
 
     func read() throws -> Scan { try Scan.read(Data(contentsOf: file)) }

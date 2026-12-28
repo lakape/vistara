@@ -183,6 +183,13 @@ final class ScanTests: XCTestCase {
         XCTAssertEqual(ScanFolder.all(in: root), [])
     }
 
+    func testRecoveryLeavesForeignFilesAlone() throws {
+        let foreign = root.appending(path: "copy.zip")
+        try Data([1]).write(to: foreign)
+        ScanFolder.recover(in: root)
+        XCTAssertEqual(try Data(contentsOf: foreign), Data([1]))
+    }
+
     // MARK: Photos and lengths
 
     func testPhotosAreSpacedAndSharp() {
