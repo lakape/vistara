@@ -56,21 +56,14 @@ namespace Vistara.Core
                     (next[node], count[node]) = (from, to - from);
                     return;
                 }
-                var axis = size.X >= size.Y && size.X >= size.Z ? Vector3.UnitX : size.Y >= size.Z ? Vector3.UnitY : Vector3.UnitZ;
-                var half = Vector3.Dot((cmin + cmax) / 2, axis);
-                var split = from;
-                for (var i = from; i < to; i++)
-                    if (Vector3.Dot(centers[ids[i]], axis) < half)
-                    {
-                        (ids[i], ids[split]) = (ids[split], ids[i]);
-                        split++;
-                    }
+                var split = Split(from, to, cmin, size);
                 // Very uneven parts would make the tree, and this recursion, deep.
-                if (split - from < (to - from) / 16 || to - split < (to - from) / 16)
+                if (split - from < (to - from) / 32 || to - split < (to - from) / 32)
                 {
+                    var axis = size.X >= size.Y && size.X >= size.Z ? 0 : size.Y >= size.Z ? 1 : 2;
                     var keys = new float[to - from];
                     for (var i = 0; i < keys.Length; i++)
-                        keys[i] = Vector3.Dot(centers[ids[from + i]], axis);
+                        keys[i] = Part(centers[ids[from + i]], axis);
                     var part = new int[keys.Length];
                     Array.Copy(ids, from, part, 0, part.Length);
                     Array.Sort(keys, part);
@@ -81,7 +74,66 @@ namespace Vistara.Core
                 next[node] = nodes;
                 Build(split, to);
             }
+
+            // Where rays have the least to do: large boxes with few triangles.
+            int Split(int from, int to, Vector3 cmin, Vector3 size)
+            {
+                const int bins = 12;
+                var (bestCost, bestAxis, bestBin) = (float.MaxValue, 0, 0);
+                Span<int> number = stackalloc int[bins];
+                Span<Vector3> min = stackalloc Vector3[bins], max = stackalloc Vector3[bins];
+                Span<float> right = stackalloc float[bins];
+                for (var axis = 0; axis < 3; axis++)
+                {
+                    var wide = Part(size, axis);
+                    if (wide <= 0)
+                        continue;
+                    number.Clear();
+                    min.Fill(new Vector3(float.MaxValue));
+                    max.Fill(new Vector3(float.MinValue));
+                    for (var i = from; i < to; i++)
+                    {
+                        var bin = Bin(ids[i], axis, wide);
+                        number[bin]++;
+                        for (var k = 0; k < 3; k++)
+                        {
+                            var p = points[triangles[3 * ids[i] + k]];
+                            (min[bin], max[bin]) = (Vector3.Min(min[bin], p), Vector3.Max(max[bin], p));
+                        }
+                    }
+                    Vector3 a = new Vector3(float.MaxValue), b = -a;
+                    var n = 0;
+                    for (var bin = bins - 1; bin > 0; bin--)
+                    {
+                        (a, b, n) = (Vector3.Min(a, min[bin]), Vector3.Max(b, max[bin]), n + number[bin]);
+                        right[bin] = n == 0 ? 0 : n * Area(b - a);
+                    }
+                    (a, b, n) = (new Vector3(float.MaxValue), new Vector3(float.MinValue), 0);
+                    for (var bin = 0; bin < bins - 1; bin++)
+                    {
+                        (a, b, n) = (Vector3.Min(a, min[bin]), Vector3.Max(b, max[bin]), n + number[bin]);
+                        var cost = (n == 0 ? 0 : n * Area(b - a)) + right[bin + 1];
+                        if (n > 0 && n < to - from && cost < bestCost)
+                            (bestCost, bestAxis, bestBin) = (cost, axis, bin);
+                    }
+                }
+                if (bestCost == float.MaxValue)
+                    return from;
+                var split = from;
+                for (var i = from; i < to; i++)
+                    if (Bin(ids[i], bestAxis, Part(size, bestAxis)) <= bestBin)
+                    {
+                        (ids[i], ids[split]) = (ids[split], ids[i]);
+                        split++;
+                    }
+                return split;
+
+                int Bin(int triangle, int axis, float wide) => Math.Min(bins - 1, (int)(Part(centers[triangle] - cmin, axis) / wide * bins));
+                static float Area(Vector3 d) => d.X * d.Y + d.Y * d.Z + d.Z * d.X;
+            }
         }
+
+        static float Part(Vector3 v, int axis) => axis == 0 ? v.X : axis == 1 ? v.Y : v.Z;
 
         /// The first triangle a ray meets, or -1. Backs closer than skin do not count: the measured surface waves around the real one.
         public int Trace(Vector3 origin, Vector3 direction, float far, out float distance, float skin = 0.1f)

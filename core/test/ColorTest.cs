@@ -233,11 +233,10 @@ sealed class World
     static Vector3 Glow(Lamp lamp) => lamp.On ? Kelvin(lamp.Kelvin) * (lamp.Lumen / (4 * MathF.PI * MathF.PI * lamp.Radius * lamp.Radius)) : new Vector3(0);
 
     /// Light that arrives everywhere, divided by pi, so that colour times this is what a camera sees.
-    public void Illuminate(float step = 0.05f, int rays = 128, int bounces = 4)
+    /// Too few bounces would leave less light than the surfaces give back, and no answer would be right.
+    public void Illuminate(float step = 0.05f, int rays = 128, int bounces = 6)
     {
         for (var bounce = 0; bounce <= bounces; bounce++)
-        {
-            var next = new List<(Box, int, Vector3[], (int, int))>();
             for (var r = 0; r < Rooms.Count; r++)
                 foreach (var box in Things[r].Prepend(Rooms[r]))
                     for (var face = 0; face < 6; face++)
@@ -258,23 +257,17 @@ sealed class World
                                 if (Things[room].Any(b => Inside(b, p)))
                                     continue;
                                 known[y * w + x] = true;
-                                light[y * w + x] = first ? Direct(room, p, n, random) : Direct0(box, f, x, y) + Indirect(room, p, n, rays, random);
+                                light[y * w + x] = first ? Direct(room, p, n, random) : firstLight[(box, f)][y * w + x] + Indirect(room, p, n, rays, random);
                             }
                         });
                         Spread(light, known, w, h);
-                        next.Add((box, face, light, (w, h)));
+                        if (first)
+                            firstLight[(box, face)] = light;
+                        (box.Light[face], box.LightSize[face]) = (light, (w, h));
                     }
-            foreach (var (box, face, light, size) in next)
-            {
-                if (bounce == 0)
-                    firstLight[(box, face)] = light;
-                (box.Light[face], box.LightSize[face]) = (light, size);
-            }
-        }
     }
 
     readonly Dictionary<(Box, int), Vector3[]> firstLight = [];
-    Vector3 Direct0(Box box, int face, int x, int y) => firstLight[(box, face)][y * box.LightSize[face].W + x];
 
     static bool Inside(Box b, Vector3 p)
     {
@@ -555,19 +548,59 @@ sealed class World
                 }
             var a = box.At(face, 0, 0);
             var flip = Vector3.Dot(Vector3.Cross(box.At(face, 1, 0) - a, box.At(face, 0, 1) - a), box.Normal(face)) < 0;
-            var windows = box.Room ? Windows.Where(o => o.Face == face && Rooms[o.Room] == box).ToArray() : [];
-            for (var y = 0; y < h; y++)
-                for (var x = 0; x < w; x++)
-                {
-                    float ca = (x + 0.5f) * size.W / w, cb = (y + 0.5f) * size.H / h;
-                    if (windows.Any(o => ca > o.A && ca < o.A + o.W && cb > o.B && cb < o.B + o.H))
-                        continue;
-                    int i = first + y * (w + 1) + x, j = i + 1, k = i + w + 1, l = k + 1;
-                    triangles.AddRange(flip ? [i, k, j, j, k, l] : [i, j, k, j, l, k]);
-                }
+            foreach (var (x, y) in Cells(box, face, w, h))
+            {
+                int i = first + y * (w + 1) + x, j = i + 1, k = i + w + 1, l = k + 1;
+                triangles.AddRange(flip ? [i, k, j, j, k, l] : [i, j, k, j, l, k]);
+            }
         }
         return new Mesh([.. points], [.. triangles]);
     }
+
+    /// The squares of a face, without those in a window.
+    IEnumerable<(int X, int Y)> Cells(Box box, int face, int w, int h)
+    {
+        var size = box.Size(face);
+        var windows = box.Room ? Windows.Where(o => o.Face == face && Rooms[o.Room] == box).ToArray() : [];
+        for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+            {
+                float a = (x + 0.5f) * size.W / w, b = (y + 0.5f) * size.H / h;
+                if (!windows.Any(o => a > o.A && a < o.A + o.W && b > o.B && b < o.B + o.H))
+                    yield return (x, y);
+            }
+    }
+
+    /// Reads the colours of a measured piece back: for each face what its texture shows at a and b.
+    public Dictionary<(Box, int), Paint> Read(IEnumerable<(Box Box, int Face)> faces, Mesh mesh, Func<Vector2, Vector3> texture, float step = 0.05f)
+    {
+        var (result, next) = (new Dictionary<(Box, int), Paint>(), 0);
+        foreach (var (box, face) in faces)
+        {
+            var size = box.Size(face);
+            int w = Math.Max(1, (int)MathF.Round(size.W / step)), h = Math.Max(1, (int)MathF.Round(size.H / step));
+            var first = new int[w * h];
+            foreach (var (x, y) in Cells(box, face, w, h))
+                (first[y * w + x], next) = (next + 1, next + 6);
+            result[(box, face)] = (a, b) =>
+            {
+                float u = Math.Clamp(a / size.W * w, 0, w - 0.001f), v = Math.Clamp(b / size.H * h, 0, h - 0.001f);
+                int x = (int)u, y = (int)v, t = first[y * w + x] - 1;
+                if (t < 0)
+                    return new Vector3(0.5f);
+                (u, v) = (u - x, v - y);
+                Vector2 Uv(int k) => new(mesh.Uvs![2 * mesh.Triangles[t + k]], mesh.Uvs[2 * mesh.Triangles[t + k] + 1]);
+                // The corners of a square are 0 0, 1 0 and 0 1, then 1 0, 1 1 and 0 1. A turned face swaps the last 2 or the outer ones.
+                var turned = mesh.Triangles[t + 1] == mesh.Triangles[t + 4] || Same(mesh, mesh.Triangles[t + 1], mesh.Triangles[t + 4]);
+                if (u + v <= 1)
+                    return texture((1 - u - v) * Uv(0) + u * Uv(turned ? 2 : 1) + v * Uv(turned ? 1 : 2));
+                return texture((1 - v) * Uv(3) + (u + v - 1) * Uv(turned ? 5 : 4) + (1 - u) * Uv(turned ? 4 : 5));
+            };
+        }
+        return result;
+    }
+
+    static bool Same(Mesh m, int a, int b) => m.Positions[3 * a] == m.Positions[3 * b] && m.Positions[3 * a + 1] == m.Positions[3 * b + 1] && m.Positions[3 * a + 2] == m.Positions[3 * b + 2];
 
     public Mesh MeasureAll() => Measure(Enumerable.Range(0, Rooms.Count).SelectMany(r => Things[r].Prepend(Rooms[r])).SelectMany(b => Enumerable.Range(0, 6).Select(f => (b, f))));
 

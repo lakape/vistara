@@ -13,6 +13,10 @@ namespace Vistara.Core
     /// A mesh with its texture. Seen is the share of the surface that a photo shows, the rest is a guess.
     public sealed record ColoredMesh(Mesh Mesh, byte[] Png, double Seen);
 
+    /// The rooms with the ids of their materials. Textures holds the png of each texture by the name ProjectFolder.AddAsset gives it.
+    /// A texture starts at the upper left corner of a wall, seen from the room, and at the lowest x and z of a floor or ceiling.
+    public sealed record RoomMaterials(IReadOnlyList<Room> Rooms, IReadOnlyList<Material> Materials, IReadOnlyDictionary<string, byte[]> Textures);
+
     /// Gives the surfaces of a scan their colours, without the light of the day of the scan.
     /// Everything is in the coordinates of the scan. One call at a time.
     public sealed class Coloring
@@ -82,5 +86,56 @@ namespace Vistara.Core
             }
             return new ColoredMesh(atlas.Mesh, ColorFiles.WritePng(new Picture(atlas.Width, atlas.Height, rgb)), all == 0 ? 0 : (double)seen / all);
         }
+
+        /// Paint or a repeating texture for each wall, floor and ceiling. Paint that looks the same becomes one material.
+        /// A surface no photo shows stays without one.
+        public RoomMaterials Materials(IReadOnlyList<Room> rooms, IProgress<double>? progress = null, CancellationToken cancel = default)
+        {
+            parallel.CancellationToken = cancel;
+            var finder = new ColorMaterials(painter);
+            var sides = new ColorSurfaces(rooms, null).Sides.Where(s => s.Opening < 0).ToList();
+            var found = new ColorMaterials.Found?[sides.Count];
+            for (var i = 0; i < found.Length; i++)
+            {
+                found[i] = finder.Find(sides[i]);
+                progress?.Report((i + 1.0) / found.Length);
+            }
+
+            var materials = new List<Material>();
+            var textures = new Dictionary<string, byte[]>();
+            var ids = new string?[sides.Count];
+            foreach (var i in Enumerable.Range(0, sides.Count).Where(i => found[i] != null).OrderByDescending(i => found[i]!.Area).ThenBy(i => i))
+            {
+                if (ids[i] != null)
+                    continue;
+                var first = found[i]!;
+                var same = Enumerable.Range(0, sides.Count).Where(j => ids[j] == null && found[j] is { } other && Same(first, other)).ToArray();
+                var material = new Material { Id = Part.NewId() };
+                if (first.Pattern is { } pattern)
+                {
+                    var png = ColorFiles.WritePng(pattern);
+                    var name = ColorMaterials.NameOf(png);
+                    textures[name] = png;
+                    material = material with { Texture = name, TextureSize = first.Size };
+                }
+                else
+                    material = material with { Color = ColorSpace.Hex(same.Aggregate(Vector3.Zero, (sum, j) => sum + found[j]!.Area * found[j]!.Color) / same.Sum(j => found[j]!.Area)) };
+                materials.Add(material);
+                foreach (var j in same)
+                    ids[j] = material.Id;
+            }
+
+            string? Of(int room, Func<ColorSurface, bool> which) => Enumerable.Range(0, sides.Count).Where(i => sides[i].Room == room && which(sides[i])).Select(i => ids[i]).FirstOrDefault();
+            return new RoomMaterials(rooms.Select((room, r) => room with
+            {
+                FloorMaterial = Of(r, s => s.IsFloor),
+                CeilingMaterial = Of(r, s => s.IsCeiling),
+                Walls = room.Walls.Select((wall, w) => wall with { Material = Of(r, s => s.Wall == w) }).ToArray(),
+            }).ToArray(), materials, textures);
+        }
+
+        static bool Same(ColorMaterials.Found a, ColorMaterials.Found b) =>
+            a == b || ColorSpace.Difference(a.Color, b.Color) < 3 && a.Pattern == null == (b.Pattern == null)
+                && Math.Abs(a.PeriodX - b.PeriodX) < 2 && Math.Abs(a.PeriodY - b.PeriodY) < 2;
     }
 }

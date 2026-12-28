@@ -109,6 +109,7 @@ namespace Vistara.Core
                 for (var v = 0; v < views.Count; v++)
                     gain[v] = (sums[v] + (known[v] * weights[v] + 0.01f) * prior[v]) / (weights[v] + known[v] * weights[v] + 0.01f);
             }
+            { var m = Vector3.Zero; var q = 0f; for (var v = 0; v < views.Count; v++) { m += (gain[v] - prior[v]) / views.Count; q += (gain[v] - prior[v]).LengthSquared() / views.Count; } Console.Error.WriteLine($"  gain off {m:0.000} rms {Math.Sqrt(q):0.000}"); } //TMP
             for (var v = 0; v < views.Count; v++)
                 views[v].Gain = ColorSpace.Exp(gain[v]);
             for (var p = 0; p < n; p++)
@@ -339,6 +340,8 @@ namespace Vistara.Core
                     if (seen[p] <= 0)
                         radiance[p] = arrives[p] * (surfaces.Side[p] >= 0 && surfaces.Sides[surfaces.Side[p]].Albedo != Vector3.Zero ? surfaces.Sides[surfaces.Side[p]].Albedo : new Vector3(0.4f));
             }
+            foreach (var s in surfaces.Sides) Console.Error.WriteLine($"  side {s.Wall} {s.Opening} {(s.IsFloor ? "floor" : s.IsCeiling ? "ceiling" : "wall")} {s.Albedo:0.00}"); //TMP
+            for (var i = 0; i < Sources; i++) Console.Error.WriteLine($"  source {i} {Power(i):0.0}"); //TMP
             foreach (var side in surfaces.Sides)
                 FindRest(side, arrives);
         }
@@ -400,16 +403,16 @@ namespace Vistara.Core
                         }
                     }
                 }
-                // Ceilings are nearly white, walls rarely dark. Paint is closer to grey than light is.
+                // Where the photos leave it open: ceilings are nearly white, walls rarely dark, and paint is closer to grey than light is.
                 for (var s = 0; s < sides; s++)
                 {
                     var side = surfaces.Sides[s];
                     var usual = 1 / Usual(side);
-                    var (plain, grey) = side.IsCeiling ? (30.0, 300.0) : side.IsFloor ? (1.0, 1.0) : (4.0, 6.0);
+                    var (plain, grey) = side.IsCeiling ? (0.1, 9.0) : side.IsFloor ? (0.003, 0.03) : (0.012, 0.2);
                     for (var c = 0; c < 3; c++)
                     {
-                        a[3 * s + c, 3 * s + c] += plain / (usual * usual) * 0.1 + 1e-6;
-                        b[3 * s + c] += plain / usual * 0.1;
+                        a[3 * s + c, 3 * s + c] += plain / (usual * usual);
+                        b[3 * s + c] += plain / usual;
                         Bind(3 * s + c, 3 * s + (c + 1) % 3, grey / (usual * usual));
                     }
                 }

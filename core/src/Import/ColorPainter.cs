@@ -31,7 +31,9 @@ namespace Vistara.Core
         public Vector4[] Paint(ColorAtlas atlas, bool keepLight)
         {
             var nodes = atlas.Position.Count;
+            var TT = System.Diagnostics.Stopwatch.StartNew(); void TL(string q) { Console.Error.WriteLine($"   {q} {TT.ElapsedMilliseconds} ms"); TT.Restart(); } //TMP
             var chosen = Choose(atlas);
+            TL($"choose {chosen.Length} of {views.Count}, {nodes} nodes"); //TMP
             var score = new float[nodes * chosen.Length];
             var part = new float[nodes * chosen.Length];
             Parallel.For(0, nodes, parallel, n =>
@@ -56,6 +58,7 @@ namespace Vistara.Core
                     part[n * chosen.Length + best[n]] = score[n * chosen.Length + best[n]];
             });
 
+            TL("label"); //TMP
             var pixels = atlas.Width * atlas.Height;
             Vector4[] coarse = new Vector4[pixels], fine = new Vector4[pixels];
             for (var k = 0; k < chosen.Length; k++)
@@ -104,13 +107,16 @@ namespace Vistara.Core
                 });
             }
 
+            TL("photos"); //TMP
             var arrives = new Vector3[nodes];
-            var little = 0.02f * average;
+            var little = 0.01f * average;
             if (keepLight)
                 Array.Fill(arrives, average);
             else
                 Parallel.For(0, nodes, parallel, n => arrives[n] = light.At(atlas.Position[n], atlas.Normal[n]) + little);
+            TL("light"); //TMP
             Finish(atlas, coarse, fine, arrives);
+            TL("finish"); //TMP
             return coarse;
         }
 
@@ -254,81 +260,94 @@ namespace Vistara.Core
         /// Takes the light out and fills what no photo shows. The result replaces coarse: textures are the largest thing in memory.
         void Finish(ColorAtlas atlas, Vector4[] coarse, Vector4[] fine, Vector3[] arrives)
         {
-            Parallel.For(0, atlas.Height, parallel, y =>
-            {
-                for (var at = y * atlas.Width; at < (y + 1) * atlas.Width; at++)
-                    if (coarse[at].W > 0)
-                    {
-                        var c = new Vector3(coarse[at].X, coarse[at].Y, coarse[at].Z) / coarse[at].W;
-                        if (fine[at].W > 0)
-                            c += new Vector3(fine[at].X, fine[at].Y, fine[at].Z) / fine[at].W;
-                        coarse[at] = new Vector4(Vector3.Max(c, Vector3.Zero), Math.Min(1, coarse[at].W / 0.002f));
-                    }
-            });
-
             var nodes = atlas.Position.Count;
             var sums = new Vector4[nodes];
-            for (var pass = 0; pass < 2; pass++)
-            {
-                var filling = pass == 1;
-                void Do(int f)
+            var trusted = new float[nodes];
+            for (var f = 0; f < atlas.Faces.Count; f++)
+                Each(f, (at, a, b, c) =>
                 {
+                    if (coarse[at].W <= 0)
+                        return;
+                    var weight = coarse[at].W;
+                    var color = new Vector3(coarse[at].X, coarse[at].Y, coarse[at].Z) / weight;
+                    if (fine[at].W > 0)
+                        color += new Vector3(fine[at].X, fine[at].Y, fine[at].Z) / fine[at].W;
                     var face = atlas.Faces[f];
-                    Vector3 la = arrives[face.A], lb = arrives[face.B], lc = arrives[face.C];
-                    ColorAtlas.Raster(face.Ua, face.Ub, face.Uc, atlas.Width, atlas.Height, (x, y, a, b, c) =>
-                    {
-                        var at = y * atlas.Width + x;
-                        if (atlas.Owner[at] != f)
-                            return;
-                        var seen = coarse[at].W;
-                        var color = new Vector3(coarse[at].X, coarse[at].Y, coarse[at].Z);
-                        if (!filling)
-                        {
-                            if (seen <= 0)
-                                return;
-                            color /= (a * la + b * lb + c * lc);
-                            // Brighter than white is a highlight or a mistake in the light. Keep the tone.
-                            var top = Math.Max(color.X, Math.Max(color.Y, color.Z));
-                            color = top > 0.95f ? color * (0.95f / top) : color;
-                            coarse[at] = new Vector4(color, seen);
-                            var value = new Vector4(color, 1) * seen;
-                            sums[face.A] += a * value;
-                            sums[face.B] += b * value;
-                            sums[face.C] += c * value;
-                        }
-                        else if (seen < 1)
-                        {
-                            var fill = a * sums[face.A] + b * sums[face.B] + c * sums[face.C];
-                            coarse[at] = new Vector4(Vector3.Lerp(new Vector3(fill.X, fill.Y, fill.Z), color, seen), seen);
-                        }
-                    });
-                }
-                if (filling)
-                    Parallel.For(0, atlas.Faces.Count, parallel, Do);
-                else
+                    color = Vector3.Max(color, Vector3.Zero) / (a * arrives[face.A] + b * arrives[face.B] + c * arrives[face.C]);
+                    // Brighter than white is a highlight or a mistake in the light. Keep the tone.
+                    var top = Math.Max(color.X, Math.Max(color.Y, color.Z));
+                    color = top > 0.95f ? color * (0.95f / top) : color;
+                    coarse[at] = new Vector4(color, weight);
+                    var value = new Vector4(color, 1) * Math.Min(weight, Trusted);
+                    var trust = weight >= Trusted ? 1 : 0;
+                    (sums[face.A], sums[face.B], sums[face.C]) = (sums[face.A] + a * value, sums[face.B] + b * value, sums[face.C] + c * value);
+                    (trusted[face.A], trusted[face.B], trusted[face.C]) = (trusted[face.A] + a * trust, trusted[face.B] + b * trust, trusted[face.C] + c * trust);
+                });
+            var replace = Fill(atlas, sums, trusted);
+            Parallel.For(0, atlas.Faces.Count, parallel, f =>
+            {
+                var face = atlas.Faces[f];
+                Each(f, (at, a, b, c) =>
                 {
-                    for (var f = 0; f < atlas.Faces.Count; f++)
-                        Do(f);
-                    Fill(atlas, sums);
-                }
-            }
+                    var weight = coarse[at].W;
+                    // Close to well seen parts a doubtful pixel is filled. Elsewhere, on a thin leg, it is all there is.
+                    var doubt = a * (replace[face.A] ? 1 : 0) + b * (replace[face.B] ? 1 : 0) + c * (replace[face.C] ? 1 : 0);
+                    var share = Math.Min(1, weight / (Trusted * (0.002f + 0.998f * Math.Min(1, 2 * doubt))));
+                    if (share < 1)
+                    {
+                        var fill = a * sums[face.A] + b * sums[face.B] + c * sums[face.C];
+                        coarse[at] = fill + share * (coarse[at] - fill);
+                    }
+                    coarse[at].W = share;
+                });
+            });
             Bleed(atlas, coarse);
+
+            void Each(int f, Action<int, float, float, float> pixel)
+            {
+                var face = atlas.Faces[f];
+                ColorAtlas.Raster(face.Ua, face.Ub, face.Uc, atlas.Width, atlas.Height, (x, y, a, b, c) =>
+                {
+                    if (atlas.Owner[y * atlas.Width + x] == f)
+                        pixel(y * atlas.Width + x, a, b, c);
+                });
+            }
         }
 
-        /// Spreads the colours of the nodes to those without one.
-        void Fill(ColorAtlas atlas, Vector4[] sums)
+        /// The weight of a pixel that at least one photo shows away from any edge.
+        const float Trusted = 0.003f;
+
+        /// Spreads the colours of the well seen nodes to the others. True for nodes that lost their own colour.
+        bool[] Fill(ColorAtlas atlas, Vector4[] sums, float[] trusted)
         {
+            const int close = 3;
             var beside = Beside(atlas);
-            var known = new bool[sums.Length];
+            var steps = new int[sums.Length];
             var queue = new Queue<int>();
             for (var n = 0; n < sums.Length; n++)
-                if (sums[n].W > 0.5f)
-                {
-                    (sums[n], known[n]) = (sums[n] / sums[n].W, true);
+            {
+                steps[n] = trusted[n] > 0.5f ? 0 : int.MaxValue;
+                if (steps[n] == 0)
                     queue.Enqueue(n);
-                }
-                else
-                    sums[n] = Vector4.Zero;
+            }
+            while (queue.Count > 0)
+            {
+                var n = queue.Dequeue();
+                foreach (var other in beside[n])
+                    if (steps[n] < close && steps[other] == int.MaxValue)
+                    {
+                        steps[other] = steps[n] + 1;
+                        queue.Enqueue(other);
+                    }
+            }
+            var known = new bool[sums.Length];
+            for (var n = 0; n < sums.Length; n++)
+            {
+                known[n] = sums[n].W > 0 && (steps[n] == 0 || steps[n] == int.MaxValue);
+                sums[n] = known[n] ? sums[n] / sums[n].W : Vector4.Zero;
+                if (known[n])
+                    queue.Enqueue(n);
+            }
             var reached = (bool[])known.Clone();
             var order = new List<int>();
             while (queue.Count > 0)
@@ -336,10 +355,7 @@ namespace Vistara.Core
                 var n = queue.Dequeue();
                 if (!known[n])
                 {
-                    var sum = Vector4.Zero;
-                    foreach (var other in beside[n])
-                        sum += sums[other];
-                    sums[n] = sum / sum.W;
+                    sums[n] = Mean(n);
                     order.Add(n);
                 }
                 foreach (var other in beside[n])
@@ -351,12 +367,16 @@ namespace Vistara.Core
             }
             for (var round = 0; round < 60; round++)
                 foreach (var n in order)
-                {
-                    var sum = Vector4.Zero;
-                    foreach (var other in beside[n])
-                        sum += sums[other];
-                    sums[n] = sum / sum.W;
-                }
+                    sums[n] = Mean(n);
+
+            Vector4 Mean(int n)
+            {
+                var sum = Vector4.Zero;
+                foreach (var other in beside[n])
+                    sum += sums[other];
+                return sum / Math.Max(1e-6f, sum.W);
+            }
+
             // Parts that hang together with nothing seen take the closest colour.
             var from = Enumerable.Range(0, sums.Length).Where(n => known[n]).ToArray();
             var every = Math.Max(1, from.Length / 500);
@@ -370,6 +390,7 @@ namespace Vistara.Core
                         (closest, far) = (sums[from[i]], d);
                 sums[n] = closest;
             });
+            return known.Select(k => !k).ToArray();
         }
 
         /// Continues each chart a few pixels, or its border would show when the texture is drawn smaller.
