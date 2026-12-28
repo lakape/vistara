@@ -6,6 +6,7 @@
     "com.unity.pipeline": "1.2.0",
     "com.unity.render-pipelines.universal": "17.7.0",
     "com.unity.test-framework": "1.9.0",
+    "com.unity.xr.openxr": "1.19.1",
     "org.vistara.core": "file:../../core/src",
     "org.vistara.texts": "file:../../texts",
     "com.unity.modules.androidjni": "1.0.0",

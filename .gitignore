@@ -10,9 +10,13 @@ obj/
 /unity/Logs/
 /unity/UserSettings/
 /unity/Build/
+/unity/.utmp/
 /unity/*.csproj
 /unity/*.sln
 /unity/*.slnx
+# Written for each build, see Builds.cs
+/unity/Assets/XR/
+/unity/Assets/XR.meta
 
 # Real homes, plans and licences never belong here
 /private/

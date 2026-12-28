@@ -8,4 +8,7 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Studio/Studio.unity
     guid: 046e95859884cca4081d9d159cac4852
+  - enabled: 1
+    path: Assets/Headset/Headset.unity
+    guid: 5cab140ec620f544d8e3b1891ab0b6d5
   m_configObjects: {}

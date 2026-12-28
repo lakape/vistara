@@ -8,26 +8,11 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UIElements;
 using Vistara.App;
+using Vistara.Headset;
 using Vistara.Studio;
 
 namespace Vistara.Editor
 {
-    public static class Builds
-    {
-        /// unity run unity -- -executeMethod Vistara.Editor.Builds.Windows -quit
-        public static void Windows() => Studio(BuildTarget.StandaloneWindows64, "Windows/Vistara.exe");
-        public static void MacOS() => Studio(BuildTarget.StandaloneOSX, "macOS/Vistara.app");
-        public static void Linux() => Studio(BuildTarget.StandaloneLinux64, "Linux/Vistara.x86_64");
-
-        static void Studio(BuildTarget target, string path)
-        {
-            var report = BuildPipeline.BuildPlayer(new[] { "Assets/Studio/Studio.unity" }, "Build/" + path, target, BuildOptions.None);
-            Debug.Log($"Build: {report.summary.result}, {report.summary.totalSize >> 20} MB, {report.summary.totalTime.TotalSeconds:0} s");
-            if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
-                throw new BuildFailedException("The Studio was not built.");
-        }
-    }
-
     /// Writes the settings of the project, so that they are readable here and can be made again:
     /// unity run unity -- -executeMethod Vistara.Editor.Setup.Run -quit
     public static class Setup
@@ -44,6 +29,8 @@ namespace Vistara.Editor
                 PlayerSettings.SetApplicationIdentifier(target, "org.vistara.app");
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel29;
+            PlayerSettings.Android.forceInternetPermission = true;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
             Set("ProjectSettings/ProjectSettings.asset", "activeInputHandler", 1);
@@ -59,7 +46,7 @@ namespace Vistara.Editor
             GraphicsSettings.defaultRenderPipeline = pc;
             Levels(("Basic", basic), ("Comfort", comfort), ("PC", pc));
             Contact(pc);
-            StudioScene();
+            Scenes();
             AssetDatabase.SaveAssets();
             Debug.Log("Setup: done");
         }
@@ -108,7 +95,7 @@ namespace Vistara.Editor
             EditorUtility.SetDirty(renderer);
         }
 
-        static void StudioScene()
+        static void Scenes()
         {
             var assets = Keep<AppAssets>($"{Folder}/App.asset");
             assets.surface = Material("Surface", "Universal Render Pipeline/Lit", Color.white, false);
@@ -121,20 +108,25 @@ namespace Vistara.Editor
             EditorUtility.SetDirty(assets);
 
             var panel = Keep<PanelSettings>($"{Folder}/StudioPanel.asset");
-            panel.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>("Assets/Studio/Theme.tss");
+            panel.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>("Assets/App/Theme.tss");
             panel.scaleMode = PanelScaleMode.ConstantPhysicalSize;
             (panel.referenceDpi, panel.fallbackDpi) = (96, 96);
             EditorUtility.SetDirty(panel);
 
-            const string path = "Assets/Studio/Studio.unity";
-            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            new GameObject("Studio").AddComponent<StudioApp>().Use(assets, panel, AssetDatabase.LoadAssetAtPath<StyleSheet>("Assets/Studio/Studio.uss"));
-            EditorSceneManager.SaveScene(scene, path);
-            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(path, true) };
+            Scene<HeadsetApp>(Builds.HeadsetScene, assets, panel);
+            Scene<StudioApp>(Builds.StudioScene, assets, panel);
+            EditorBuildSettings.scenes = new[] { Builds.StudioScene, Builds.HeadsetScene }.Select(s => new EditorBuildSettingsScene(s, true)).ToArray();
             PlayerSettings.runInBackground = true;
             PlayerSettings.resizableWindow = true;
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
             (PlayerSettings.defaultScreenWidth, PlayerSettings.defaultScreenHeight) = (1440, 900);
+        }
+
+        static void Scene<T>(string path, AppAssets assets, PanelSettings panel) where T : Workbench
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            new GameObject(typeof(T).Name).AddComponent<T>().Use(assets, panel, AssetDatabase.LoadAssetAtPath<StyleSheet>("Assets/App/Look.uss"));
+            EditorSceneManager.SaveScene(scene, path);
         }
 
         static T Keep<T>(string path) where T : ScriptableObject

@@ -42,6 +42,9 @@ namespace Vistara.App
         readonly Dictionary<string, (Material Part, UnityEngine.Material Material)> materials = new Dictionary<string, (Material, UnityEngine.Material)>();
         readonly Dictionary<string, Task<GltfImport?>> models = new Dictionary<string, Task<GltfImport?>>();
         readonly Dictionary<string, Texture2D?> textures = new Dictionary<string, Texture2D?>();
+        /// Files another device is still sending, and what to do when they are there.
+        readonly List<(string File, Action Then)> awaited = new List<(string, Action)>();
+        float lookAgain;
         UnityEngine.Material plain = null!, wood = null!;
         UnityEngine.Light sun = null!;
 
@@ -77,6 +80,7 @@ namespace Vistara.App
             foreach (var texture in textures.Values.Where(t => t != null))
                 Destroy(texture);
             textures.Clear();
+            awaited.Clear();
             (project, folder) = (null, null);
         }
 
@@ -116,6 +120,18 @@ namespace Vistara.App
             }
             Illuminate(levels, next.Daylight);
             project = next;
+        }
+
+        void Update()
+        {
+            if (awaited.Count == 0 || Time.unscaledTime < lookAgain)
+                return;
+            lookAgain = Time.unscaledTime + 0.5f;
+            foreach (var there in awaited.Where(a => File.Exists(a.File)).ToArray())
+            {
+                awaited.Remove(there);
+                there.Then();
+            }
         }
 
         public GameObject? Find(string id) => shown.TryGetValue(id, out var part) ? part.Object : null;
@@ -204,6 +220,16 @@ namespace Vistara.App
 
         async Task Load(GameObject root, string model)
         {
+            // The box stays until then.
+            if (!File.Exists(folder!.Asset(model)))
+            {
+                awaited.Add((folder.Asset(model), () =>
+                {
+                    if (root != null)
+                        _ = Load(root, model);
+                }));
+                return;
+            }
             Loading++;
             try
             {
@@ -233,9 +259,6 @@ namespace Vistara.App
 
         async Task<GltfImport?> Read(string file)
         {
-            // An asset another device is still sending. The box stays until the project changes.
-            if (!File.Exists(file))
-                return null;
             var bytes = await Task.Run(() => File.ReadAllBytes(file));
             var gltf = new GltfImport(materialGenerator: new ModelMaterials(assets));
             if (await gltf.Load(bytes))
@@ -342,7 +365,7 @@ namespace Vistara.App
                 material.SetColor(BaseColor, Parse(part.Color));
                 material.SetFloat(Smoothness, (1 - (float)part.Roughness) * 0.7f);
                 material.SetFloat(Metallic, (float)part.Metallic);
-                material.SetTexture(BaseMap, part.Texture == null ? null : TextureOf(part.Texture));
+                material.SetTexture(BaseMap, part.Texture == null ? null : TextureOf(part.Texture, material));
                 var size = part.TextureSize ?? new Vec2(1, 1);
                 material.SetTextureScale(BaseMap, new Vector2(1 / (float)size.X, 1 / (float)size.Y));
                 materials[part.Id] = (part, material);
@@ -358,13 +381,20 @@ namespace Vistara.App
 
         UnityEngine.Material MaterialOf(string? id) => id != null && materials.TryGetValue(id, out var m) ? m.Material : plain;
 
-        Texture2D? TextureOf(string asset)
+        Texture2D? TextureOf(string asset, UnityEngine.Material user)
         {
             if (textures.TryGetValue(asset, out var known))
                 return known;
             var file = folder!.Asset(asset);
             if (!File.Exists(file))
+            {
+                awaited.Add((file, () =>
+                {
+                    if (user != null)
+                        user.SetTexture(BaseMap, TextureOf(asset, user));
+                }));
                 return null;
+            }
             var texture = new Texture2D(2, 2) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
             return textures[asset] = texture.LoadImage(File.ReadAllBytes(file), true) ? texture : null;
         }

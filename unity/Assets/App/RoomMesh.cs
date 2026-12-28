@@ -148,6 +148,25 @@ namespace Vistara.App
             return inside;
         }
 
+        /// Where a person can stand, as near to the middle as possible.
+        public static Vector3 FreeSpot(Room room)
+        {
+            Physics.SyncTransforms();
+            var corners = room.Floor.Select(c => c.ToUnity(room.Level)).ToArray();
+            var (low, high) = (corners.Aggregate(Vector3.Min), corners.Aggregate(Vector3.Max));
+            var middle = (low + high) / 2;
+            var free = middle;
+            var best = float.MaxValue;
+            for (var x = low.x + 0.3f; x < high.x; x += 0.25f)
+                for (var z = low.z + 0.3f; z < high.z; z += 0.25f)
+                {
+                    var spot = new Vector3(x, (float)room.Level, z);
+                    if (Inside(room, spot) && Vector3.Distance(spot, middle) < best && !Physics.CheckCapsule(spot + Vector3.up * 0.3f, spot + Vector3.up * 1.6f, 0.25f))
+                        (best, free) = (Vector3.Distance(spot, middle), spot);
+                }
+            return free;
+        }
+
         /// Cuts off one ear after the other. Floors have few corners.
         static IEnumerable<(int, int, int)> Triangles(Vector3[] corners)
         {

@@ -1,0 +1,307 @@
+using System;
+using System.Globalization;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.UIElements;
+using Vistara.Core;
+
+namespace Vistara.App
+{
+    /// The panel for what is selected, and the pieces it is made of. The Studio has a keyboard for it, a headset has buttons in place of fields.
+    public abstract class Forms
+    {
+        static readonly string[] Paints =
+        {
+            "#f4f2ee", "#e6dfd3", "#d9c7ae", "#c98f6b", "#a9b8a0", "#6f8574", "#9fb4c4", "#4f6d86", "#d9b7b0", "#a65f56", "#5b5a5e", "#2f3136",
+        };
+
+        readonly Workbench work;
+        readonly bool hasKeyboard;
+        protected readonly ScrollView panel;
+        protected bool sliding, changed;
+        bool keepsShape = true;
+
+        protected Forms(Workbench work, bool hasKeyboard)
+        {
+            (this.work, this.hasKeyboard) = (work, hasKeyboard);
+            panel = new ScrollView { name = "panel" };
+            panel.AddToClassList("panel");
+            Texts.Changed += () => changed = true;
+        }
+
+        /// A slider or field that is in use must not be replaced under the hand of the user.
+        protected bool IsUsed => sliding || work.HasPreview;
+
+        // For what is selected
+
+        /// Help is a key of the texts, shown when nothing is selected.
+        protected void DrawSelection(string help)
+        {
+            if (work.SelectedFurniture is { } piece)
+                DrawFurniture(piece);
+            else if (work.SelectedLight is { } lamp)
+            {
+                Title(lamp.Name != "" ? lamp.Name : Texts.Get("light.title"));
+                DrawLamp(lamp);
+                Buttons(("scan.delete", work.Delete));
+            }
+            else if (work.SelectedRoom is { } room)
+                DrawSurface(room, work.Selected!);
+            else
+                DrawHome(help);
+        }
+
+        void DrawFurniture(Furniture piece)
+        {
+            Title(Texts.NameOf(piece));
+            if (!piece.HasOriginalSize)
+            {
+                var hint = Add(panel, "hint");
+                var o = piece.OriginalSize;
+                hint.Add(new Label(Texts.Get("size.differs", ("original", $"{Texts.Show(o.X)} × {Texts.Show(o.Z)} × {Texts.Show(o.Y)}"))));
+                Button(hint, "size.reset", () => work.Do(work.Piece(piece.Id, f => f.ResetSize())));
+                Button(hint, "size.set_original", () => work.Do(work.Piece(piece.Id, f => f.SetSizeAsOriginal())));
+            }
+            Size("size.width", piece.Size.X, (s, v) => new Vec3(v, s.Y, s.Z));
+            Size("size.depth", piece.Size.Z, (s, v) => new Vec3(s.X, s.Y, v));
+            Size("size.height", piece.Size.Y, (s, v) => new Vec3(s.X, v, s.Z));
+            var shape = new Toggle(Texts.Get("size.proportions")) { value = keepsShape };
+            shape.RegisterValueChangedCallback(e => keepsShape = e.newValue);
+            panel.Add(shape);
+
+            var forward = piece.Rotation.ToUnity() * Vector3.forward;
+            var turn = Mathf.Repeat(Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg, 360);
+            Slider("furniture.turn", 0, 359, Mathf.Repeat(Mathf.Round(turn), 360), v => v.ToString("0") + "°",
+                v => work.Piece(piece.Id, f => f with { Rotation = Workbench.Turned(f.Rotation, v - turn) }));
+            Buttons(("furniture.duplicate", work.Duplicate), ("scan.delete", work.Delete));
+            if (work.SelectedLight is { } lamp)
+            {
+                Subtitle("light.title");
+                DrawLamp(lamp);
+            }
+
+            void Size(string key, double metres, Func<Vec3, double, Vec3> with)
+            {
+                Func<Project, Edit?> To(double wanted) => work.Piece(piece.Id, f =>
+                {
+                    var k = wanted / metres;
+                    return Math.Abs(k - 1) < 1e-6 ? f : f.Resize(keepsShape ? new Vec3(f.Size.X * k, f.Size.Y * k, f.Size.Z * k) : with(f.Size, wanted));
+                });
+                if (hasKeyboard)
+                    Entered(Field(panel, key, Texts.Show(metres)), text =>
+                    {
+                        if (!Core.Length.TryRead(text, Texts.Units, out var wanted) || !Fits(wanted))
+                            return false;
+                        work.Do(To(wanted));
+                        return true;
+                    });
+                else
+                    Steps(key, metres, To);
+            }
+        }
+
+        static bool Fits(double metres) => metres >= 0.01 && metres <= 20;
+
+        /// A length with a button to each side that goes on while it is held.
+        void Steps(string key, double metres, Func<double, Func<Project, Edit?>> change)
+        {
+            var step = Texts.Units == Units.Imperial ? 0.0254 / 2 : 0.01;
+            var wanted = metres;
+            var row = Add(panel, "steps");
+            row.Add(new Label(Texts.Get(key)));
+            var number = new Label(Texts.Show(metres));
+            number.AddToClassList("length");
+            Side("−", -step);
+            row.Add(number);
+            Side("+", step);
+
+            void Side(string sign, double by)
+            {
+                var button = new RepeatButton(() =>
+                {
+                    // To the next full step first.
+                    var next = (by > 0 ? Math.Floor(wanted / step + 1e-6) + 1 : Math.Ceiling(wanted / step - 1e-6) - 1) * step;
+                    if (!Fits(next))
+                        return;
+                    wanted = next;
+                    number.text = Texts.Show(wanted);
+                    work.Preview(change(wanted));
+                }, 400, 60) { text = sign, name = key + sign };
+                button.AddToClassList("unity-button");
+                button.RegisterCallback<PointerUpEvent>(_ => work.Commit());
+                button.RegisterCallback<PointerCaptureOutEvent>(_ => work.Commit());
+                row.Add(button);
+            }
+        }
+
+        void DrawLamp(Core.Light lamp)
+        {
+            var on = new Toggle(Texts.Get("light.on")) { value = lamp.On };
+            on.RegisterValueChangedCallback(e => work.Do(work.Lamp(lamp.Id, l => l with { On = e.newValue })));
+            panel.Add(on);
+            Slider("light.brightness", 50, 4000, (float)lamp.Lumen, v => $"{v.ToString("0", Texts.Culture)} lm", v => work.Lamp(lamp.Id, l => l with { Lumen = Math.Round(v / 10) * 10 }));
+            Slider("light.warmth", 1800, 6500, (float)lamp.Kelvin, v => $"{v.ToString("0", Texts.Culture)} K", v => work.Lamp(lamp.Id, l => l with { Kelvin = Math.Round(v / 50) * 50 }));
+        }
+
+        void DrawSurface(Room room, Selection s)
+        {
+            var id = s.Area switch { PaintArea.Floor => room.FloorMaterial, PaintArea.Ceiling => room.CeilingMaterial, _ => room.Walls[s.Wall].Material };
+            var color = work.Project.Materials.FirstOrDefault(m => m.Id == id)?.Color ?? "#ffffff";
+            Title(Texts.Get(s.Area switch { PaintArea.Floor => "paint.floor", PaintArea.Ceiling => "paint.ceiling", _ => "paint.wall" }));
+            if (room.Name != "")
+                panel.Add(new Label(room.Name));
+            var swatches = Add(panel, "swatches");
+            foreach (var paint in Paints)
+            {
+                var swatch = new Button(() => work.Paint(s.Area, paint)) { tooltip = paint, name = paint };
+                swatch.AddToClassList("swatch");
+                swatch.EnableInClassList("chosen", paint == color);
+                swatch.style.backgroundColor = ProjectView.Parse(paint);
+                swatches.Add(swatch);
+            }
+            if (hasKeyboard)
+                Entered(Field(panel, "paint.color", color), text =>
+                {
+                    var wanted = "#" + text.Trim().TrimStart('#').ToLowerInvariant();
+                    if (wanted.Length != 7 || !wanted.Skip(1).All(Uri.IsHexDigit))
+                        return false;
+                    work.Paint(s.Area, wanted);
+                    return true;
+                });
+            if (s.Area == PaintArea.Wall)
+                Buttons(("paint.walls", () => work.Paint(PaintArea.Walls, color)));
+        }
+
+        void DrawHome(string help)
+        {
+            Title(Texts.Get("daylight.title"));
+            var day = work.Project.Daylight;
+            var time = DateTime.ParseExact(day.Time, "yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture);
+            static string Write(DateTime t) => t.ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture);
+            Slider("daylight.time", 0, 1435, time.Hour * 60 + time.Minute, v => time.Date.AddMinutes(Five(v)).ToString("t", Texts.Culture),
+                v => work.Day(d => d with { Time = Write(time.Date.AddMinutes(Five(v))) }));
+            Slider("daylight.date", 1, 365, time.DayOfYear, v => new DateTime(time.Year, 1, 1).AddDays((int)v - 1).ToString("M", Texts.Culture),
+                v => work.Day(d => d with { Time = Write(new DateTime(time.Year, 1, 1).AddDays((int)v - 1) + time.TimeOfDay) }));
+            Slider("daylight.latitude", -66, 66, day.Latitude, v => $"{Mathf.Abs(Mathf.Round(v))}° {(v < 0 ? "S" : "N")}",
+                v => work.Day(d => d with { Latitude = Mathf.RoundToInt(v) }));
+            Slider("daylight.north", 0, 359, (float)((day.North % 360 + 360) % 360), v => v.ToString("0") + "°",
+                v => work.Day(d => d with { North = Mathf.Round(v) }));
+            Buttons(("light.add", work.AddLamp));
+            var label = new Label(Texts.Get(help));
+            label.AddToClassList("help");
+            panel.Add(label);
+        }
+
+        static int Five(float minutes) => Mathf.RoundToInt(minutes / 5) * 5;
+
+        /// Language and units.
+        protected void DrawSettings(VisualElement into)
+        {
+            into.Add(new Label(Texts.Get("settings.language")));
+            Choice(into, new[] { "English", "Deutsch" }, (int)Texts.Language, i => Texts.Set((Language)i, Texts.Units));
+            into.Add(new Label(Texts.Get("settings.units")));
+            Choice(into, new[] { "settings.units.metric", "settings.units.imperial" }, (int)Texts.Units, i => Texts.Set(Texts.Language, (Units)i));
+        }
+
+        // Pieces
+
+        protected static VisualElement Add(VisualElement parent, string kind)
+        {
+            var element = new VisualElement { name = kind };
+            element.AddToClassList(kind);
+            parent.Add(element);
+            return element;
+        }
+
+        protected static Label Heading(string text)
+        {
+            var label = new Label(text);
+            label.AddToClassList("heading");
+            return label;
+        }
+
+        protected void Title(string text) => panel.Add(Heading(text));
+
+        protected void Subtitle(string key)
+        {
+            var label = new Label(Texts.Get(key));
+            label.AddToClassList("subheading");
+            panel.Add(label);
+        }
+
+        protected static Button Button(VisualElement parent, string key, Action action)
+        {
+            var button = new Button(action) { name = key, text = Texts.Get(key) };
+            parent.Add(button);
+            return button;
+        }
+
+        protected void Buttons(params (string Key, Action Action)[] buttons)
+        {
+            var row = Add(panel, "row");
+            foreach (var (key, action) in buttons)
+                Button(row, key, action);
+        }
+
+        protected void Choice(VisualElement parent, string[] keys, int chosen, Action<int> choose)
+        {
+            var row = Add(parent, "choice");
+            for (var i = 0; i < keys.Length; i++)
+            {
+                var index = i;
+                Button(row, keys[i], () =>
+                {
+                    choose(index);
+                    changed = true;
+                }).EnableInClassList("chosen", i == chosen);
+            }
+        }
+
+        static TextField Field(VisualElement parent, string key, string value)
+        {
+            var field = new TextField(Texts.Get(key)) { name = key, value = value };
+            parent.Add(field);
+            return field;
+        }
+
+        /// Takes the text on Enter and when the field is left. What cannot be read goes back to the last value.
+        protected void Entered(TextField field, Func<string, bool> take)
+        {
+            field.isDelayed = true;
+            field.selectAllOnFocus = true;
+            field.RegisterValueChangedCallback(e =>
+            {
+                if (!take(e.newValue))
+                    field.SetValueWithoutNotify(e.previousValue);
+                changed = true;
+            });
+        }
+
+        /// Shows the change while the slider moves and makes it one step when it is let go.
+        void Slider(string key, float low, float high, float value, Func<float, string> show, Func<float, Func<Project, Edit?>> change)
+        {
+            var slider = new Slider(Texts.Get(key), low, high) { name = key, value = value };
+            var number = new Label(show(value));
+            number.AddToClassList("number");
+            slider.Add(number);
+            slider.RegisterCallback<PointerDownEvent>(_ => sliding = true, TrickleDown.TrickleDown);
+            slider.RegisterCallback<PointerCaptureOutEvent>(_ => End());
+            slider.RegisterCallback<PointerUpEvent>(_ => End());
+            slider.RegisterValueChangedCallback(e =>
+            {
+                number.text = show(e.newValue);
+                if (sliding)
+                    work.Preview(change(e.newValue));
+                else
+                    work.Do(change(e.newValue));
+            });
+            panel.Add(slider);
+
+            void End()
+            {
+                sliding = false;
+                work.Commit();
+            }
+        }
+    }
+}

@@ -1,0 +1,314 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.UIElements;
+using Vistara.Core;
+using Vistara.Core.Sync;
+
+namespace Vistara.App
+{
+    /// What the user has chosen: a piece, a lamp or a surface of a room.
+    public sealed record Selection(string Id, bool IsSurface = false, PaintArea Area = PaintArea.Wall, int Wall = 0);
+
+    public enum EyeHeight { Standing, Sitting, Child }
+
+    /// An open project and what the user does with it, the same in the Studio and on a headset.
+    /// Every change is an edit of the core, so undo, saving and other devices need nothing else.
+    public abstract class Workbench : MonoBehaviour
+    {
+        [SerializeField] protected AppAssets assets = null!;
+        [SerializeField] protected PanelSettings panel = null!;
+        [SerializeField] protected StyleSheet style = null!;
+
+        protected ProjectView view = null!;
+        SharedProject? open;
+        Edit? pending;
+        (Project Project, Edit? Pending, IReadOnlyDictionary<string, Drag> Moving) drawn;
+        Project shown = new Project();
+
+        public Selection? Selected { get; private set; }
+        /// With what is being changed right now.
+        public Project Project => shown;
+        public bool IsLoading => view.Loading > 0;
+        public bool HasPreview => pending != null;
+        public bool IsOpen => Shared != null;
+
+        protected abstract SharedProject? Shared { get; }
+        protected abstract ProjectFolder? Folder { get; }
+        /// A key of the texts.
+        protected abstract void Say(string key);
+        /// The one the user is in or looks at.
+        protected abstract Room? RoomInView();
+        /// Another project is open than before.
+        protected virtual void Opened() { }
+
+        /// Setup fills the scene with it.
+        public void Use(AppAssets assets, PanelSettings panel, StyleSheet style) => (this.assets, this.panel, this.style) = (assets, panel, style);
+
+        protected void Draw()
+        {
+            if (!ReferenceEquals(open, Shared))
+            {
+                Forget();
+                open = Shared;
+                if (open == null)
+                    return;
+                Redraw(open);
+                Opened();
+            }
+            else if (open != null)
+                Redraw(open);
+        }
+
+        void Forget()
+        {
+            (open, pending, Selected, drawn, shown) = (null, null, null, default, new Project());
+            if (view != null)
+                view.Clear();
+        }
+
+        void Redraw(SharedProject shared)
+        {
+            var now = (shared.Project, pending, shared.Moving);
+            if (ReferenceEquals(now.Project, drawn.Project) && ReferenceEquals(now.pending, drawn.Pending) && ReferenceEquals(now.Moving, drawn.Moving))
+                return;
+            drawn = now;
+            var next = now.Project;
+            foreach (var drag in now.Moving.Values.Where(d => d.Part != pending?.Changes[0].Either.Id))
+                if (next.Furniture.FirstOrDefault(f => f.Id == drag.Part) is { } piece)
+                    next = next.Apply(Arranging.Replace(next, piece, piece with { Position = drag.Position, Rotation = drag.Rotation, Size = drag.Size ?? piece.Size }));
+            if (pending != null)
+                try
+                {
+                    next = next.Apply(pending);
+                }
+                catch (FormatException)
+                {
+                    // Another device has deleted what it needs.
+                    pending = null;
+                }
+            shown = next;
+            view.Show(next, Folder!);
+            if (Selected != null && !Exists(Selected))
+                Selected = null;
+        }
+
+        bool Exists(Selection s) => s.IsSurface ? shown.Rooms.Any(r => r.Id == s.Id && s.Wall < Math.Max(1, r.Walls.Count))
+            : shown.Furniture.Any(f => f.Id == s.Id) || shown.Lights.Any(l => l.Id == s.Id);
+
+        protected void Tell(Notice notice) => Say(notice.Kind switch
+        {
+            NoticeKind.Overwritten => "notice.overwritten",
+            NoticeKind.Refused => "notice.refused",
+            NoticeKind.HoldLost => "notice.held",
+            NoticeKind.ScanRefused => "studio.import.failed",
+            _ => "notice.storage",
+        });
+
+        // Selection
+
+        public void Select(Selection? selection)
+        {
+            Commit();
+            Selected = selection;
+        }
+
+        public Furniture? SelectedFurniture => Selected == null || Selected.IsSurface ? null : shown.Furniture.FirstOrDefault(f => f.Id == Selected.Id);
+
+        /// The lamp itself, or the one in the selected piece.
+        public Core.Light? SelectedLight => Selected == null || Selected.IsSurface ? null : shown.Lights.FirstOrDefault(l => l.Id == Selected.Id || l.Furniture == Selected.Id);
+
+        public Room? SelectedRoom => Selected is { IsSurface: true } ? shown.Rooms.FirstOrDefault(r => r.Id == Selected.Id) : null;
+
+        public GameObject? SelectedObject => Selected == null ? null : Selected.IsSurface ? view.Find(Selected.Id, Selected.Area, Selected.Wall) : view.Find(Selected.Id);
+
+        // Changes
+
+        static T Saved<T>(string id, IEnumerable<T> parts) where T : Part => parts.First(p => p.Id == id);
+
+        /// Shows a change while the user is still moving something. Commit makes it one step.
+        public void Preview(Func<Project, Edit?> change)
+        {
+            var shared = Shared!;
+            var edit = change(shared.Project);
+            if (edit != null && shared.Project.Furniture.FirstOrDefault(f => f.Id == edit.Changes[0].Either.Id) is { } held)
+            {
+                if (!shared.Hold(held.Id))
+                {
+                    pending = null;
+                    Say("notice.held");
+                    return;
+                }
+                if (edit.Changes[0].After is Furniture now)
+                    shared.Drag(new Drag { Part = now.Id, Position = now.Position, Rotation = now.Rotation, Size = now.Size });
+            }
+            pending = edit;
+        }
+
+        public void Commit()
+        {
+            if (pending == null || Shared == null)
+                return;
+            var edit = pending;
+            pending = null;
+            Apply(edit);
+            Release(edit);
+        }
+
+        public void Cancel()
+        {
+            if (pending == null)
+                return;
+            Release(pending);
+            pending = null;
+        }
+
+        void Release(Edit edit)
+        {
+            foreach (var piece in edit.Changes.Select(c => c.Either).OfType<Furniture>())
+                Shared?.Release(piece.Id);
+        }
+
+        public void Do(Func<Project, Edit?> change)
+        {
+            Commit();
+            if (change(Shared!.Project) is { } edit)
+                Apply(edit);
+        }
+
+        void Apply(Edit edit)
+        {
+            try
+            {
+                if (!Shared!.Edit(edit))
+                    Say("notice.held");
+            }
+            catch (FormatException)
+            {
+                Say("notice.refused");
+            }
+            Draw();
+        }
+
+        /// The same change to the newest version of a piece.
+        public Func<Project, Edit?> Piece(string id, Func<Furniture, Furniture> change) => project =>
+        {
+            // Another device can delete it while the user still holds it.
+            if (!(project.Furniture.FirstOrDefault(f => f.Id == id) is { } before))
+                return null;
+            var after = change(before);
+            return after == before ? null : Arranging.Replace(project, before, after);
+        };
+
+        public Func<Project, Edit?> Lamp(string id, Func<Core.Light, Core.Light> change) => project =>
+            project.Lights.FirstOrDefault(l => l.Id == id) is { } before ? Edit.Of(Change.Replace(before, change(before))) : null;
+
+        public Func<Project, Edit?> Day(Func<Daylight, Daylight> change) => project => Edit.Of(Change.Replace(project.Daylight, change(project.Daylight)));
+
+        public void Undo()
+        {
+            Cancel();
+            Shared?.Undo();
+        }
+
+        public void Redo()
+        {
+            Cancel();
+            Shared?.Redo();
+        }
+
+        public void Delete()
+        {
+            if (SelectedFurniture is { } piece)
+                Do(p => Arranging.Delete(p, Saved(piece.Id, p.Furniture)));
+            else if (SelectedLight is { } lamp)
+                Do(p => Edit.Of(Change.Delete(Saved(lamp.Id, p.Lights))));
+        }
+
+        public void Duplicate()
+        {
+            if (!(SelectedFurniture is { } piece))
+                return;
+            var copy = "";
+            Do(p =>
+            {
+                var (edit, id) = Arranging.Duplicate(p, Saved(piece.Id, p.Furniture));
+                copy = id;
+                return edit;
+            });
+            Select(new Selection(copy));
+        }
+
+        /// Hangs in the middle of the room.
+        public void AddLamp()
+        {
+            var room = shown.Rooms.FirstOrDefault(r => r.Id == Selected?.Id) ?? RoomInView();
+            if (room == null)
+                return;
+            var middle = new Vec3(room.Floor.Average(c => c.X), room.Level + room.Height - 0.4, room.Floor.Average(c => c.Y));
+            var lamp = new Core.Light { Id = Part.NewId(), Position = middle, Lumen = 1100 };
+            Do(_ => Edit.Of(Change.Add(lamp)));
+            Select(new Selection(lamp.Id));
+        }
+
+        public void Paint(PaintArea area, string color)
+        {
+            if (Selected is { IsSurface: true } s)
+                Do(p => Arranging.Paint(p, Saved(s.Id, p.Rooms), area, s.Wall, color));
+        }
+
+        /// Clockwise seen from above.
+        public static Rotation Turned(Rotation rotation, float degrees) =>
+            (Quaternion.AngleAxis(degrees, Vector3.up) * rotation.ToUnity()).normalized.ToVistara();
+    }
+
+    /// The frame around a selected piece and the tint of a selected surface.
+    public sealed class Marker
+    {
+        readonly Workbench work;
+        readonly AppAssets assets;
+        readonly GameObject frame;
+        MeshRenderer? marked;
+
+        public Marker(Workbench work, AppAssets assets)
+        {
+            (this.work, this.assets) = (work, assets);
+            frame = new GameObject("Selection");
+            var corners = Enumerable.Range(0, 8).Select(i => new Vector3((i & 1) - 0.5f, (i >> 1 & 1) - 0.5f, (i >> 2 & 1) - 0.5f)).ToArray();
+            var mesh = new UnityEngine.Mesh { vertices = corners };
+            mesh.SetIndices(new[] { 0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7 }, MeshTopology.Lines, 0);
+            frame.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = frame.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = assets.line;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            frame.SetActive(false);
+        }
+
+        public void Update()
+        {
+            var selected = work.SelectedObject;
+            var furniture = work.SelectedFurniture;
+            frame.SetActive(selected != null && !work.Selected!.IsSurface);
+            if (frame.activeSelf)
+            {
+                frame.transform.SetPositionAndRotation(selected!.transform.position, selected.transform.rotation);
+                frame.transform.localScale = furniture != null ? furniture.Size.SizeToUnity() + Vector3.one * 0.01f : Vector3.one * 0.2f;
+            }
+            var surface = selected != null && work.Selected!.IsSurface ? selected.GetComponent<MeshRenderer>() : null;
+            if (surface == marked)
+                return;
+            if (marked != null)
+                marked.sharedMaterials = new[] { marked.sharedMaterials[0] };
+            marked = surface;
+            if (marked != null)
+                marked.sharedMaterials = new[] { marked.sharedMaterial, assets.highlight };
+        }
+    }
+}
+
+namespace System.Runtime.CompilerServices
+{
+    /// Lets Unity compile records.
+    static class IsExternalInit { }
+}

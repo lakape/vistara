@@ -1,0 +1,144 @@
+using System;
+using UnityEngine;
+using UnityEngine.UIElements;
+using Vistara.App;
+using Vistara.Core.Sync;
+
+namespace Vistara.Headset
+{
+    /// What the screen shows: the way to the Studio, or what can be changed. Built again when something has changed.
+    public sealed class HandPanel : Forms
+    {
+        readonly HeadsetApp app;
+        readonly VisualElement bar, foot, message;
+        readonly Label speed;
+        object? drawn;
+        bool settings, measures;
+        float messageUntil, measuredFrom, longest;
+        int frames;
+
+        public HandPanel(HeadsetApp app, VisualElement root) : base(app, false)
+        {
+            this.app = app;
+            bar = Add(root, "bar");
+            root.Add(panel);
+            foot = Add(root, "foot");
+            speed = new Label();
+            message = Add(root, "message");
+            message.pickingMode = PickingMode.Ignore;
+            message.style.display = DisplayStyle.None;
+        }
+
+        public void Say(string key)
+        {
+            message.Clear();
+            message.Add(new Label(Texts.Get(key)));
+            message.style.display = DisplayStyle.Flex;
+            messageUntil = Time.unscaledTime + 6;
+        }
+
+        public bool HasMessage => messageUntil > 0;
+
+        public void Update()
+        {
+            if (HasMessage && Time.unscaledTime > messageUntil)
+            {
+                message.style.display = DisplayStyle.None;
+                messageUntil = 0;
+            }
+            Measure();
+            var state = (app.IsOpen, app.Selected, app.Project, app.Body.Height, settings, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting);
+            if (IsUsed || (!changed && state.Equals(drawn)))
+                return;
+            (drawn, changed) = (state, false);
+            var scroll = panel.scrollOffset;
+            bar.Clear();
+            panel.Clear();
+            foot.Clear();
+            if (app.NeedsPairing)
+                DrawPairing();
+            else if (!app.IsOpen)
+            {
+                Title(Texts.Get("headset.looking"));
+                panel.Add(new Label(Texts.Get("headset.looking.open")));
+            }
+            else
+                DrawProject();
+            foreach (var part in new[] { bar, foot })
+                part.style.display = part.childCount > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            panel.scrollOffset = scroll;
+        }
+
+        void DrawProject()
+        {
+            Button(bar, "studio.undo", app.Undo);
+            Button(bar, "studio.redo", app.Redo);
+            Add(bar, "space");
+            Button(bar, settings ? "settings.done" : "settings.title", () => settings = !settings);
+            if (settings)
+            {
+                Title(Texts.Get("settings.title"));
+                panel.Add(new Label(Texts.Get("headset.eye")));
+                Choice(panel, new[] { "studio.eye.standing", "studio.eye.sitting", "studio.eye.child" }, (int)app.Body.Height, i => app.Body.Height = (EyeHeight)i);
+                DrawSettings(panel);
+                var show = new Toggle(Texts.Get("headset.speed")) { value = measures };
+                show.RegisterValueChangedCallback(e => (measures, changed) = (e.newValue, true));
+                panel.Add(show);
+                Buttons(("headset.pair", app.Pair));
+            }
+            else
+                DrawSelection("headset.help");
+            foot.Add(new Label(app.Link switch
+            {
+                LinkState.Connected => Texts.Get("headset.connected"),
+                LinkState.NotPaired => Texts.Get("headset.removed"),
+                LinkState.OtherVersion => Texts.Get("headset.other_version"),
+                _ => Texts.Get("headset.alone", ("count", app.Waiting.ToString(Texts.Culture))),
+            }));
+            if (measures)
+                foot.Add(speed);
+        }
+
+        void DrawPairing()
+        {
+            Title(Texts.Get("studio.connect"));
+            var pairing = app.Pairing;
+            if (pairing == null)
+            {
+                panel.Add(new Label(Texts.Get("headset.looking")));
+                panel.Add(new Label(Texts.Get("headset.looking.pair")));
+            }
+            else
+            {
+                panel.Add(new Label(Texts.Get("studio.connect.compare")));
+                var code = new Label(pairing.Code) { name = "code" };
+                code.AddToClassList("code");
+                panel.Add(code);
+                if (pairing.State == PairingState.Comparing)
+                {
+                    Button(panel, "studio.connect.yes", () => pairing.Answer(true)).AddToClassList("main");
+                    Button(panel, "studio.connect.no", () => pairing.Answer(false));
+                }
+                else
+                    panel.Add(new Label(Texts.Get("headset.waiting")));
+            }
+            if (app.IsOpen)
+                Button(panel, "scan.close", app.StopPairing);
+        }
+
+        /// Frames per second and the longest frame, once a second.
+        void Measure()
+        {
+            if (!measures)
+                return;
+            frames++;
+            longest = Mathf.Max(longest, Time.unscaledDeltaTime);
+            var seconds = Time.unscaledTime - measuredFrom;
+            if (seconds < 1)
+                return;
+            speed.text = Texts.Get("headset.speed.value", ("frames", (frames / seconds).ToString("0", Texts.Culture)), ("longest", (longest * 1000).ToString("0", Texts.Culture)));
+            Debug.Log(FormattableString.Invariant($"Speed: {frames / seconds:0.0} frames per second, longest {longest * 1000:0.0} ms"));
+            (frames, longest, measuredFrom) = (0, 0, Time.unscaledTime);
+        }
+    }
+}

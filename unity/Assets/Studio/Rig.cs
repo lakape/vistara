@@ -6,8 +6,6 @@ using Vistara.Core;
 
 namespace Vistara.Studio
 {
-    public enum EyeHeight { Standing, Sitting, Child }
-
     /// The camera: around the home from outside, or through it on foot.
     public sealed class Rig : MonoBehaviour
     {
@@ -88,27 +86,10 @@ namespace Vistara.Studio
             }
             if (!(RoomInView(app.Project) is { } room))
                 return;
-            transform.position = FreeSpot(room);
+            transform.position = RoomMesh.FreeSpot(room);
             look = Quaternion.Euler(0, yaw, 0);
             Walks = body.enabled = true;
             Place();
-        }
-
-        Vector3 FreeSpot(Room room)
-        {
-            var corners = room.Floor.Select(c => c.ToUnity(room.Level)).ToArray();
-            var (low, high) = (corners.Aggregate(Vector3.Min), corners.Aggregate(Vector3.Max));
-            var middle = (low + high) / 2;
-            var free = middle;
-            var best = float.MaxValue;
-            for (var x = low.x + 0.3f; x < high.x; x += 0.25f)
-                for (var z = low.z + 0.3f; z < high.z; z += 0.25f)
-                {
-                    var spot = new Vector3(x, (float)room.Level, z);
-                    if (RoomMesh.Inside(room, spot) && Vector3.Distance(spot, middle) < best && !Physics.CheckCapsule(spot + Vector3.up * 0.3f, spot + Vector3.up * 1.6f, 0.25f))
-                        (best, free) = (Vector3.Distance(spot, middle), spot);
-                }
-            return free;
         }
 
         public void Turn(Vector2 pixels)
