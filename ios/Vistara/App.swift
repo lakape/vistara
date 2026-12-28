@@ -4,6 +4,8 @@ import SwiftUI
 @main
 struct VistaraApp: App {
     @StateObject private var settings = Settings()
+    @State private var link = StudioLink()
+    @Environment(\.scenePhase) private var phase
 
     init() { ScanFolder.recover() }
 
@@ -11,8 +13,12 @@ struct VistaraApp: App {
         WindowGroup {
             HomeView()
                 .environmentObject(settings)
+                .environment(link)
                 .environment(\.locale, settings.locale)
                 .tint(Color(red: 2 / 255, green: 132 / 255, blue: 199 / 255))
+                .onChange(of: phase, initial: true) { _, now in
+                    if now == .active { link.open() } else if now == .background { link.pause() }
+                }
         }
     }
 }
@@ -20,6 +26,7 @@ struct VistaraApp: App {
 /// The list of scans.
 struct HomeView: View {
     @EnvironmentObject private var settings: Settings
+    @Environment(StudioLink.self) private var link
     @State private var scans: [ScanFolder] = []
     @State private var path: [ScanFolder] = []
     @State private var isScanning = false
@@ -71,6 +78,7 @@ struct HomeView: View {
     }
 
     private func delete(_ folder: ScanFolder) {
+        link.forget(folder)
         try? folder.delete()
         path = []
         scans = ScanFolder.all()
@@ -100,11 +108,13 @@ private struct DeleteDialog: ViewModifier {
 private struct ScanRow: View {
     let folder: ScanFolder
     @EnvironmentObject private var settings: Settings
+    @Environment(StudioLink.self) private var link
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(folder.title(settings)).font(.headline)
             Text(summary).font(.subheadline).foregroundStyle(.secondary)
+            if let state = link.states[folder.id] { SendingLabel(state: state).font(.subheadline) }
         }
         .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
@@ -178,6 +188,10 @@ struct ScanDetail: View {
         }
         .navigationTitle(folder.title(settings))
         .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) {
+            // Without scan.json the scan is not complete.
+            if !isSample, scan != nil { SendBar(folder: folder) }
+        }
         .toolbar {
             if !isSample {
                 ShareLink(item: folder, preview: SharePreview(folder.title(settings))) { Image(systemName: "square.and.arrow.up") }
@@ -217,7 +231,9 @@ struct ScanDetail: View {
 
 struct SettingsView: View {
     @EnvironmentObject private var settings: Settings
+    @Environment(StudioLink.self) private var link
     @Environment(\.dismiss) private var dismiss
+    @State private var isPairing = false
 
     var body: some View {
         NavigationStack {
@@ -228,8 +244,13 @@ struct SettingsView: View {
                 Picker(settings.text("settings.units"), selection: $settings.units) {
                     ForEach(Units.allCases, id: \.self) { Text(settings.text("settings.units.\($0.rawValue)")) }
                 }
+                Section(settings.text("link.title")) {
+                    ForEach(link.paired) { PairedRow(studio: $0) }
+                    Button(settings.text("link.pair")) { isPairing = true }
+                }
             }
             .pickerStyle(.inline)
+            .sheet(isPresented: $isPairing) { PairView(link) }
             .navigationTitle(settings.text("settings.title"))
             .toolbar { Button(settings.text("settings.done")) { dismiss() } }
         }
