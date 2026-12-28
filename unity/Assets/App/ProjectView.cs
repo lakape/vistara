@@ -234,13 +234,13 @@ namespace Vistara.App
             try
             {
                 if (!models.TryGetValue(model, out var task))
-                    models[model] = task = Read(folder!.Asset(model));
+                    models[model] = task = Read(folder.Asset(model));
                 var gltf = await task;
                 if (gltf == null || root == null)
                     return;
                 var holder = new GameObject("Model");
                 holder.transform.SetParent(root.transform, false);
-                await gltf.InstantiateMainSceneAsync(holder.transform);
+                await Place(gltf, holder.transform);
                 if (root == null)
                     return;
                 var box = root.transform.Find("Model").gameObject;
@@ -259,12 +259,57 @@ namespace Vistara.App
 
         async Task<GltfImport?> Read(string file)
         {
-            var bytes = await Task.Run(() => File.ReadAllBytes(file));
-            var gltf = new GltfImport(materialGenerator: new ModelMaterials(assets));
-            if (await gltf.Load(bytes))
-                return gltf;
+            return await Read(await Task.Run(() => File.ReadAllBytes(file)));
+        }
+
+        async Task<GltfImport?> Read(byte[] bytes)
+        {
+            var gltf = new GltfImport(new NoDownloads(), materialGenerator: new ModelMaterials(assets));
+            try
+            {
+                if (await gltf.Load(bytes, importSettings: new ImportSettings { GenerateMipMaps = true, AnisotropicFilterLevel = 4 }))
+                    return gltf;
+            }
+            catch (Exception e)
+            {
+                // A damaged file can fail in any way.
+                Debug.LogWarning(e);
+            }
             gltf.Dispose();
             return null;
+        }
+
+        /// Only what can be seen: a file can also bring cameras and lights.
+        static Task<bool> Place(GltfImport model, Transform parent) =>
+            model.InstantiateMainSceneAsync(new GameObjectInstantiator(model, parent, settings: new InstantiationSettings { Mask = ComponentType.Mesh }));
+
+        /// Reads a model that is not in the project yet and has it stored if there is something to see in it.
+        /// Gives the size in the unit of the file, or null.
+        public async Task<(string Asset, Vector3 Size)?> Keep(byte[] bytes, Func<string> store)
+        {
+            var into = folder;
+            var model = await Read(bytes);
+            if (model == null)
+                return null;
+            var holder = new GameObject("New");
+            holder.SetActive(false);
+            var placed = new GameObject("Model");
+            placed.transform.SetParent(holder.transform, false);
+            Bounds? bounds;
+            try
+            {
+                bounds = await Place(model, placed.transform) ? Measure(holder) : null;
+            }
+            finally
+            {
+                Destroy(holder);
+            }
+            var asset = bounds == null ? null : await Task.Run(store);
+            if (asset == null || into != folder || models.ContainsKey(asset))
+                model.Dispose();
+            else
+                models[asset] = Task.FromResult<GltfImport?>(model);
+            return asset == null ? null : (asset, bounds!.Value.size);
         }
 
         /// Scales the model so that its bounding box has the size of the piece.
@@ -272,9 +317,18 @@ namespace Vistara.App
         {
             var model = root.transform.Find("Model");
             (model.localPosition, model.localScale) = (Vector3.zero, Vector3.one);
+            if (!(Measure(root) is { } bounds))
+                return;
+            static float Ratio(float wanted, float real) => real > 1e-4f ? wanted / real : 1;
+            model.localScale = new Vector3(Ratio(size.x, bounds.size.x), Ratio(size.y, bounds.size.y), Ratio(size.z, bounds.size.z));
+            model.localPosition = -Vector3.Scale(bounds.center, model.localScale);
+        }
+
+        static Bounds? Measure(GameObject root)
+        {
             var bounds = new Bounds();
             var any = false;
-            foreach (var filter in model.GetComponentsInChildren<MeshFilter>())
+            foreach (var filter in root.GetComponentsInChildren<MeshFilter>(true))
             {
                 var place = root.transform.worldToLocalMatrix * filter.transform.localToWorldMatrix;
                 var b = filter.sharedMesh.bounds;
@@ -287,11 +341,7 @@ namespace Vistara.App
                         (bounds, any) = (new Bounds(corner, Vector3.zero), true);
                 }
             }
-            if (!any)
-                return;
-            static float Ratio(float wanted, float real) => real > 1e-4f ? wanted / real : 1;
-            model.localScale = new Vector3(Ratio(size.x, bounds.size.x), Ratio(size.y, bounds.size.y), Ratio(size.z, bounds.size.z));
-            model.localPosition = -Vector3.Scale(bounds.center, model.localScale);
+            return any ? bounds : (Bounds?)null;
         }
 
         // Light

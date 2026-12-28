@@ -148,8 +148,8 @@ namespace Vistara.App
             return inside;
         }
 
-        /// Where a person can stand, as near to the middle as possible.
-        public static Vector3 FreeSpot(Room room)
+        /// Where a person can stand, or a piece of this size, as near to the middle as possible.
+        public static Vector3 FreeSpot(Room room, Vector3? size = null)
         {
             Physics.SyncTransforms();
             var corners = room.Floor.Select(c => c.ToUnity(room.Level)).ToArray();
@@ -161,10 +161,15 @@ namespace Vistara.App
                 for (var z = low.z + 0.3f; z < high.z; z += 0.25f)
                 {
                     var spot = new Vector3(x, (float)room.Level, z);
-                    if (Inside(room, spot) && Vector3.Distance(spot, middle) < best && !Physics.CheckCapsule(spot + Vector3.up * 0.3f, spot + Vector3.up * 1.6f, 0.25f))
+                    if (Inside(room, spot) && Vector3.Distance(spot, middle) < best && IsFree(spot))
                         (best, free) = (Vector3.Distance(spot, middle), spot);
                 }
-            return free;
+            // Too big for the room, but a person fits in.
+            return best == float.MaxValue && size != null ? FreeSpot(room) : free;
+
+            // The floor itself is not in the way.
+            bool IsFree(Vector3 spot) => size is { } s ? !Physics.CheckBox(spot + Vector3.up * (s.y / 2 + 0.02f), Vector3.Max(s / 2 - Vector3.one * 0.01f, Vector3.one * 0.005f))
+                : !Physics.CheckCapsule(spot + Vector3.up * 0.3f, spot + Vector3.up * 1.6f, 0.25f);
         }
 
         /// Cuts off one ear after the other. Floors have few corners.

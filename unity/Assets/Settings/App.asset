@@ -13,6 +13,9 @@ MonoBehaviour:
   m_Name: App
   m_EditorClassIdentifier: Vistara.App::Vistara.App.AppAssets
   surface: {fileID: 2100000, guid: 372c9bf3948541a41a72455afaaa87e9, type: 2}
+  relief: {fileID: 2100000, guid: b8e4a2f06dbec8743a73839cfc0f889c, type: 2}
+  cut: {fileID: 2100000, guid: 6acfeb6f606a30444adea20317c1bfaa, type: 2}
+  cutRelief: {fileID: 2100000, guid: d692bf4aac715474a81bedb7b4ef5607, type: 2}
   glass: {fileID: 2100000, guid: c27201d49edd7484ebbe26c6cac0aafd, type: 2}
   bulb: {fileID: 2100000, guid: 092122d77287fcb4f8d0368f55f22a6f, type: 2}
   highlight: {fileID: 2100000, guid: a6e980b95b613aa468abba0be5e1ba44, type: 2}

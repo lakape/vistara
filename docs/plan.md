@@ -45,7 +45,8 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [ ] Textured materials: wood, tiles, wallpaper
 - [ ] Take the light of the scan out of the surfaces
 - [x] Set lamps, daylight and time of day (#18)
-- [ ] Add furniture from a 3D file by drag and drop, lit like the rest of the room
+- [x] Add furniture from a 3D file, lit like the rest of the room (#25)
+- [ ] Drop a 3D file on the window, read compressed files, and make heavy models light enough for a headset
 - [x] Original size: a hint when an object differs from it, one click back to it, one click to make the current size the original (#18)
 - [x] Walk through the rooms in first person, with the eye height standing, sitting and as a child (#18)
 

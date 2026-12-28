@@ -99,6 +99,9 @@ namespace Vistara.Editor
         {
             var assets = Keep<AppAssets>($"{Folder}/App.asset");
             assets.surface = Material("Surface", "Universal Render Pipeline/Lit", Color.white, false);
+            assets.relief = Material("Relief", "Universal Render Pipeline/Lit", Color.white, false, "_NORMALMAP");
+            assets.cut = Material("Cut", "Universal Render Pipeline/Lit", Color.white, false, "_ALPHATEST_ON");
+            assets.cutRelief = Material("CutRelief", "Universal Render Pipeline/Lit", Color.white, false, "_ALPHATEST_ON", "_NORMALMAP");
             assets.glass = Material("Glass", "Universal Render Pipeline/Lit", new Color(0.75f, 0.87f, 0.95f, 0.18f), true);
             assets.highlight = Material("Highlight", "Universal Render Pipeline/Unlit", new Color(0.29f, 0.56f, 0.85f, 0.22f), true);
             assets.line = Material("Line", "Universal Render Pipeline/Unlit", new Color(0.35f, 0.65f, 1), false);
@@ -137,7 +140,7 @@ namespace Vistara.Editor
             return asset;
         }
 
-        static UnityEngine.Material Material(string name, string shader, Color color, bool transparent)
+        static UnityEngine.Material Material(string name, string shader, Color color, bool transparent, params string[] kinds)
         {
             var path = $"{Folder}/{name}.mat";
             var material = AssetDatabase.LoadAssetAtPath<UnityEngine.Material>(path);
@@ -153,6 +156,14 @@ namespace Vistara.Editor
                 material.SetOverrideTag("RenderType", "Transparent");
                 material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
                 material.renderQueue = (int)RenderQueue.Transparent;
+            }
+            foreach (var kind in kinds)
+                material.EnableKeyword(kind);
+            if (kinds.Contains("_ALPHATEST_ON"))
+            {
+                material.SetFloat("_AlphaClip", 1);
+                material.SetOverrideTag("RenderType", "TransparentCutout");
+                material.renderQueue = (int)RenderQueue.AlphaTest;
             }
             EditorUtility.SetDirty(material);
             return material;
