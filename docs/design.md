@@ -1,0 +1,19 @@
+# UI design rules
+
+Every UI change follows these principles and recorded decisions.
+Only document what no linter or test checks. Nothing here may be reversed without asking the maintainer.
+
+## Principles
+
+- English default, German selectable in the app.
+
+## Decisions
+
+- **A scan is editable at once.** Furniture, walls, floors and light can be changed as soon as the scan is open in the Studio. No step asks the user to cut out or mark anything first.
+- **Scanned and added furniture behave the same.** Both are moved, resized, deleted and lit in the same way.
+- **Resizing is free, with a way back.** When an object differs from its original size, a hint shows it with 2 buttons:
+  - *Reset to original size*
+  - *Set as original size*, for dimensions that arrived wrong
+- **Units can be switched in the app** between metric (m, cm) and imperial (miles, feet, inches).
+- **The user walks through the rooms,** from one to the next, in VR and in the Studio.
+- **Checks are part of the app:** tape measure, door swing, warning for narrow passages, eye height standing, sitting and as a child, notes in the room.

@@ -1,0 +1,66 @@
+# Plan
+
+## Goal
+
+Rebuild your own rooms digitally, change them, and walk through the result at full size before anything is bought, painted or rebuilt. Problems should show up in the simulation: a passage that is too narrow, a door that hits the sofa, wrong proportions, bad light.
+
+A scan is editable as soon as it is open in the Studio. The furniture in it can be moved, resized and deleted, and light, walls and floors can be changed, without cutting anything out by hand and before anything new is added.
+
+Not a goal: a general CAD program, structural engineering or building permits, a cloud service.
+
+## Pre-alpha
+
+The core loop comes first: scan a home with an iPhone, change it in the Studio, walk through it in VR. More ways to bring in rooms and furniture follow.
+
+**Foundation**
+
+- [ ] Project setup: dev shell, `./check`, CI, English and German texts
+- [ ] Privacy check before each commit and in CI: photo locations, private paths, email addresses, real scans
+- [ ] Project format: rooms, objects, lights and materials, readable by every app
+- [ ] Metric and imperial units, switchable in every app
+
+**Try first, with throwaway code**
+
+- [ ] A furnished, textured room holds 72 fps on an entry-level standalone headset. Otherwise rendering on the PC becomes the default there.
+- [ ] A scanned room splits into walls, floor and separate furniture without manual work, and still looks like the room
+- [ ] An iPhone turns its own scan into a textured room without a computer. Measure time, heat and memory.
+
+**iPhone scan app**
+
+- [ ] Scan several rooms with LiDAR: walls, doors, windows, furniture, photos and depth
+- [ ] Reconstruct on the iPhone and look at the result there
+- [ ] Send the scan to the Studio over the local network, which rebuilds it in higher quality
+
+**Studio on Windows, macOS and Linux**
+
+- [ ] Open a scan with every piece of furniture as its own object, and wall and floor continued behind it
+- [ ] Move, rotate, resize, duplicate and delete objects, with undo and redo
+- [ ] Repaint walls, change floors and materials
+- [ ] Take the light of the scan out of the surfaces, then set lamps, daylight and time of day
+- [ ] Add furniture from a 3D file by drag and drop, lit like the rest of the room
+- [ ] Original size: a hint when an object differs from it, one click back to it, one click to make the current size the original
+- [ ] Walk through the rooms in first person
+
+**VR**
+
+- [ ] Walk from room to room, by real steps, teleport or stick
+- [ ] Grab and change objects, colours and light inside VR
+- [ ] Live sync with the Studio in both directions, visible within 0.2 seconds
+- [ ] Two modes: on the headset alone, or rendered by the PC
+
+**More sources**
+
+- [ ] Rooms from ordinary photos, taken with any phone or camera
+- [ ] Outdoor model from drone photos, aligned with the rooms inside
+- [ ] Floor plans: trace an image or PDF to scale, then DXF and IFC
+- [ ] Furniture from a product photo and its dimensions: first a placeholder in the right size, then a 3D model
+
+**Checks in the room**
+
+- [ ] Tape measure, door swing and a warning for narrow passages
+- [ ] Eye height standing, sitting and as a child
+- [ ] Notes in the room
+
+**Android app**
+
+- [ ] Take photos for the Studio, view rooms, send furniture from the share menu

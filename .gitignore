@@ -1,0 +1,8 @@
+.direnv/
+result
+dist-release/
+
+# Real homes, plans and licences never belong here
+/private/
+*.vistara/
+*.ulf
