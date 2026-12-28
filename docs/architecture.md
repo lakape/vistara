@@ -45,8 +45,12 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 - The iPhone reconstructs its own scan, so a room can be seen without a computer (*unproven* for whole homes).
 - The Studio rebuilds the same scan in higher quality from the original photos and depth.
 - Devices that cannot reconstruct send their photos to the Studio, which does it for them.
-- Photos carry no scale. Without LiDAR, one measured distance sets it.
-- Candidate for camera positions: COLMAP (BSD).
+- `photos/` is a program of its own that turns ordinary photos into a scan ([how to use it](photos.md)):
+  1. **Positions:** COLMAP (BSD) finds where each photo was taken.
+  2. **Depth:** COLMAP compares neighbouring photos, which needs CUDA and leaves plain walls empty. A network, Depth Anything 3 Metric (Apache-2.0, code and weights), guesses the depth of every pixel on the processor. The guess is bent towards what COLMAP measured, and gives way where both agree.
+  3. **Surface:** all depth images are merged into one mesh, turned upright with the main walls along the axes.
+- Photos carry no scale. One measured distance sets it, otherwise the places in drone photos. Without both, the network guesses it.
+- Networks whose weights exclude commercial use, such as MoGe-2 or the larger multi-view models of Depth Anything 3, are not used.
 
 ## Data
 

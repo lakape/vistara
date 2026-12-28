@@ -1,0 +1,67 @@
+using Vistara.Photos;
+
+const string Usage = """
+    vistara-photos <folder with photos> <scan folder> [--distance <file.json>] [--colmap <path>] [--depth-model <file.onnx>]
+
+      --distance     one measured distance: { "metres": 2.5, "points": [[{ "photo": "a.jpg", "x": 1, "y": 2 }, ...], [...]] }
+                     Each of the 2 points is marked in at least 2 photos, in pixels from the upper left corner of the upright photo.
+      --colmap       otherwise VISTARA_COLMAP, then PATH
+      --depth-model  Depth Anything 3 Metric as ONNX, otherwise VISTARA_DEPTH_MODEL
+
+    Prints one JSON object per line. The line "cancel" on the input or Ctrl+C stops it, and the next start goes on from there.
+    """;
+
+var report = new Report(Console.Out);
+using var stop = new CancellationTokenSource();
+Console.CancelKeyPress += (_, e) =>
+{
+    e.Cancel = true;
+    stop.Cancel();
+};
+try
+{
+    var (folders, options) = (new List<string>(), new Dictionary<string, string>());
+    for (var i = 0; i < args.Length; i++)
+        if (!args[i].StartsWith("--", StringComparison.Ordinal))
+            folders.Add(args[i]);
+        else if (args[i] is "--distance" or "--colmap" or "--depth-model" && i + 1 < args.Length)
+            options[args[i]] = args[++i];
+        else
+            folders.Clear();
+    if (folders.Count != 2)
+    {
+        Console.Error.WriteLine(Usage);
+        return 2;
+    }
+    new Thread(() =>
+    {
+        while (Console.In.ReadLine() is { } line)
+            if (line.Trim() == "cancel")
+                stop.Cancel();
+    })
+    { IsBackground = true }.Start();
+
+    var folder = Path.GetFullPath(folders[1]);
+    var order = new Order(Path.GetFullPath(folders[0]), folder)
+    {
+        Distance = options.TryGetValue("--distance", out var file) ? Measured.Read(file) : null,
+        Colmap = options.GetValueOrDefault("--colmap"),
+        DepthModel = options.GetValueOrDefault("--depth-model"),
+    };
+    var result = new Reconstruction(order, report, stop.Token).Run();
+    Directory.Delete(Path.Combine(folder, "work"), true);
+    report.Line(result);
+    return 0;
+}
+catch (Exception e)
+{
+    if (stop.IsCancellationRequested)
+    {
+        report.Line(new { result = "cancelled" });
+        return 3;
+    }
+    // The message of any other error may name a path.
+    var problem = e as Problem ?? e.GetBaseException() as Problem;
+    report.Failed(problem?.Reason ?? "internal", problem != null ? problem.Detail : e.GetBaseException().GetType().Name);
+    return 1;
+}
