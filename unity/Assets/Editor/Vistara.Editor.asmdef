@@ -1,0 +1,6 @@
+{
+  "name": "Vistara.Editor",
+  "rootNamespace": "Vistara.Editor",
+  "references": ["Vistara.App", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Universal.Runtime"],
+  "includePlatforms": ["Editor"]
+}

@@ -4,6 +4,16 @@ dist-release/
 bin/
 obj/
 
+# Unity
+/unity/Library/
+/unity/Temp/
+/unity/Logs/
+/unity/UserSettings/
+/unity/Build/
+/unity/*.csproj
+/unity/*.sln
+/unity/*.slnx
+
 # Real homes, plans and licences never belong here
 /private/
 *.vistara/

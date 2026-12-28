@@ -1,0 +1,5 @@
+{
+  "name": "Vistara.Core",
+  "rootNamespace": "Vistara.Core",
+  "noEngineReferences": true
+}

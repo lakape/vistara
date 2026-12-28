@@ -69,7 +69,7 @@ public sealed class ChecksTest
     }
 
     static string Show(Finding f) =>
-        $"{f.Kind} {f.Furniture}{(f.Other == null ? "" : "+" + f.Other)}{(f.Wall is { } w && f.Metres > 0.001 ? $" {f.Room}:{w}" : "")} {f.Metres:0.00}{(f.Degrees is { } d ? $" {d:0}°" : "")}";
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{f.Kind} {f.Furniture}{(f.Other == null ? "" : "+" + f.Other)}{(f.Wall is { } w && f.Metres > 0.001 ? $" {f.Room}:{w}" : "")} {f.Metres:0.00}{(f.Degrees is { } d ? $" {d:0}°" : "")}");
 
     static readonly Furniture Shelf = Piece("shelf", 2, 0, 0, 2.4, 2, 3.5);
 
