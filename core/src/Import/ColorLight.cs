@@ -245,7 +245,7 @@ namespace Vistara.Core
         Vector3 Power(int source) => source >= 2 * sky.Length ? lamps[source - 2 * sky.Length].Power : source % 2 == 0 ? sky[source / 2] : ground[source / 2];
 
         /// What a source of strength 1 adds at a point, divided by pi.
-        void Direct(Vector3 point, Vector3 normal, Span<float> parts)
+        void Direct(Vector3 point, Vector3 normal, Span<float> parts, int side = 7)
         {
             parts.Clear();
             point = Lift(point, normal);
@@ -255,7 +255,6 @@ namespace Vistara.Core
                 var middle = w.At(w.Width / 2, w.Height / 2) - point;
                 if (Vector3.Dot(middle, w.Normal) > 0 || w.Width * w.Height / middle.LengthSquared() < 0.004f)
                     continue;
-                const int side = 7;
                 for (var k = 0; k < side * side; k++)
                 {
                     // Every other point first: a window hidden from all of them is not looked at further.
@@ -319,7 +318,7 @@ namespace Vistara.Core
             Parallel.For(0, n, parallel, p =>
             {
                 Look(surfaces.Position[p], surfaces.Normal[p], hits.AsSpan(p * Rays, Rays));
-                Direct(surfaces.Position[p], surfaces.Normal[p], parts.AsSpan(p * Sources, Sources));
+                Direct(surfaces.Position[p], surfaces.Normal[p], parts.AsSpan(p * Sources, Sources), 5);
             });
             var usual = Median(Enumerable.Range(0, n).Where(p => seen[p] > 0).Select(p => radiance[p]));
             for (var p = 0; p < n; p++)

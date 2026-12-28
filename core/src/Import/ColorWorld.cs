@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Vistara.Core
 {
@@ -10,10 +11,18 @@ namespace Vistara.Core
         const int Leaf = 4;
         readonly Vector3[] corner, edge1, edge2;
         readonly int[] ids;
-        readonly Vector3[] low, high;
-        /// Inner node: the left child is the next node, this is the right one. Leaf: the first triangle.
-        readonly int[] next, count;
+        readonly Node[] tree;
         int nodes;
+
+        /// 32 bytes, so that 2 of them come from memory at once.
+        struct Node
+        {
+            public Vector3 Low;
+            /// Inner node: the left child is the next node, this is the right one. Leaf: the first triangle.
+            public int Next;
+            public Vector3 High;
+            public int Count;
+        }
 
         public ColorWorld(IReadOnlyList<Vector3> points, IReadOnlyList<int> triangles)
         {
@@ -25,7 +34,7 @@ namespace Vistara.Core
                 ids[i] = i;
                 centers[i] = (points[triangles[3 * i]] + points[triangles[3 * i + 1]] + points[triangles[3 * i + 2]]) / 3;
             }
-            (low, high, next, count) = (new Vector3[2 * n + 1], new Vector3[2 * n + 1], new int[2 * n + 1], new int[2 * n + 1]);
+            tree = new Node[2 * n + 1];
             if (n > 0)
                 Build(0, n);
 
@@ -49,11 +58,11 @@ namespace Vistara.Core
                     }
                     (cmin, cmax) = (Vector3.Min(cmin, centers[ids[i]]), Vector3.Max(cmax, centers[ids[i]]));
                 }
-                (low[node], high[node]) = (min, max);
+                (tree[node].Low, tree[node].High) = (min, max);
                 var size = cmax - cmin;
                 if (to - from <= Leaf || Math.Max(size.X, Math.Max(size.Y, size.Z)) <= 0)
                 {
-                    (next[node], count[node]) = (from, to - from);
+                    (tree[node].Next, tree[node].Count) = (from, to - from);
                     return;
                 }
                 var split = Split(from, to, cmin, size);
@@ -71,7 +80,7 @@ namespace Vistara.Core
                     split = (from + to) / 2;
                 }
                 Build(from, split);
-                next[node] = nodes;
+                tree[node].Next = nodes;
                 Build(split, to);
             }
 
@@ -147,13 +156,14 @@ namespace Vistara.Core
             Span<int> stack = stackalloc int[128];
             var top = 0;
             var node = 0;
-            if (Enter(0, origin, inverse, distance) == float.MaxValue)
+            if (Enter(tree[0], origin, inverse, distance) == float.MaxValue)
                 return best;
             while (true)
             {
-                if (count[node] > 0)
+                ref readonly var here = ref tree[node];
+                if (here.Count > 0)
                 {
-                    for (int i = next[node], end = i + count[node]; i < end; i++)
+                    for (int i = here.Next, end = i + here.Count; i < end; i++)
                     {
                         var p = Vector3.Cross(direction, edge2[i]);
                         var det = Vector3.Dot(edge1[i], p);
@@ -174,8 +184,8 @@ namespace Vistara.Core
                 }
                 else
                 {
-                    int left = node + 1, right = next[node];
-                    float a = Enter(left, origin, inverse, distance), b = Enter(right, origin, inverse, distance);
+                    int left = node + 1, right = here.Next;
+                    float a = Enter(tree[left], origin, inverse, distance), b = Enter(tree[right], origin, inverse, distance);
                     if (a > b)
                         (left, right, a, b) = (right, left, b, a);
                     if (b != float.MaxValue)
@@ -192,10 +202,11 @@ namespace Vistara.Core
             }
         }
 
-        float Enter(int node, Vector3 origin, Vector3 inverse, float far)
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static float Enter(in Node node, Vector3 origin, Vector3 inverse, float far)
         {
-            var a = (low[node] - origin) * inverse;
-            var b = (high[node] - origin) * inverse;
+            var a = (node.Low - origin) * inverse;
+            var b = (node.High - origin) * inverse;
             Vector3 min = Vector3.Min(a, b), max = Vector3.Max(a, b);
             var near = Math.Max(min.X, Math.Max(min.Y, min.Z));
             var end = Math.Min(max.X, Math.Min(max.Y, max.Z));
