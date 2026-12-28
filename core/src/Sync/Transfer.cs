@@ -237,10 +237,22 @@ namespace Vistara.Core.Sync
         void Start(Incoming scan)
         {
             var id = scan.Offer.Id;
-            if (File.Exists(Path.Combine(folder.ScanFolder(id), "scan.json")))
+            var there = Path.Combine(folder.ScanFolder(id), "scan.json");
+            if (File.Exists(there))
             {
+                bool same;
+                try
+                {
+                    same = HashOf(there) == scan.Offer.Files.First(f => f.Name == "scan.json").Hash;
+                }
+                catch (Exception e) when (IsStorage(e))
+                {
+                    // The next tick tries again.
+                    return;
+                }
+                // Another phone can have used the id. "Arrived" would let it delete a scan that is nowhere else.
                 scans.Remove(id);
-                send(new ScanResult { Id = id, Ok = true });
+                send(new ScanResult { Id = id, Ok = same });
                 return;
             }
             // Another connection may still be busy with it. The next tick tries again.

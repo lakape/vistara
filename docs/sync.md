@@ -101,7 +101,7 @@ A device that only sends scans leaves out `Join` and everything from 4 to 11.
 - Whoever needs a file asks for it piece by piece with `Get`, and each `Get` is answered in order by `Data` or `Missing`. Up to 16 can be open. A device asks for fewer when answers take longer than 50 ms, so edits do not wait behind files on a slow network. Pieces are only sent when no other message waits.
 - **Assets:** each side looks for assets its project names and its folder lacks. After `Missing` it asks again a second later.
 - **Scans:** the device offers a scan with all its files, and the Studio asks for what it lacks, `scan.json` last. A device offers it again after each connection until `ScanResult`.
-- A file is `<name>.part` until its hash is right. A scan is in `scans/<id>.part/` until all of it is there and `scan.json` is valid. What is already there is not sent again.
+- A file is `<name>.part` until its hash is right. A scan is in `scans/<id>.part/` until all of it is there and `scan.json` is valid. What is already there is not sent again. A scan with the id of another one, whose `scan.json` has a different hash, gets `ScanResult` without `ok` and stays on the device.
 - Names must pass `Rules.IsAsset`, `IsId` and `IsScanFile`. Limits: 256 MiB per asset, 4 GiB per file of a scan, 16 GiB and 10,000 files per scan.
 - If the disk cannot be written, the transfer stops, the app gets a notice, and it goes on 10 s later.
 

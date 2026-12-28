@@ -34,6 +34,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [x] Look at the scanned rooms in 3D, share and delete scans (#5)
 - [ ] Reconstruct on the iPhone and look at the result there
 - [ ] Send the scan to the Studio over the local network, which rebuilds it in higher quality
+- [ ] Tell the iPhone when the disk of the Studio is full, and why the Studio refuses a scan
 
 **Studio on Windows, macOS and Linux**
 

@@ -869,6 +869,23 @@ public sealed class SyncTest(ITestOutputHelper output) : IDisposable
         Assert.Equal(0, again.Bytes);
     }
 
+    /// The phone may delete a scan that has arrived.
+    [Fact]
+    public void Another_scan_with_a_taken_id_has_not_arrived()
+    {
+        var (studio, device) = Folders();
+        var scan = WriteScan(100_000);
+        using (var wires = new Wires(studio, device, scan))
+            wires.Run();
+        var there = File.ReadAllText(Path.Combine(studio.ScanFolder("flat"), "scan.json"));
+
+        File.AppendAllText(Path.Combine(scan, "scan.json"), "\n");
+        using var other = new Wires(studio, device, scan);
+        other.Run();
+        Assert.False(other.Result!.Ok);
+        Assert.Equal(there, File.ReadAllText(Path.Combine(studio.ScanFolder("flat"), "scan.json")));
+    }
+
     [Fact]
     public void An_interrupted_asset_goes_on_and_a_wrong_one_is_never_used()
     {
