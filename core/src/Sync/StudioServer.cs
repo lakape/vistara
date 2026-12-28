@@ -19,6 +19,7 @@ namespace Vistara.Core.Sync
         const int MostWaiting = 32;
         const int MostWaitingPerAddress = 8;
         const int HandshakeMilliseconds = 10_000;
+        const int AcceptMilliseconds = 20;
 
         static readonly ConcurrentDictionary<string, Outgoing> NoScans = new ConcurrentDictionary<string, Outgoing>();
 
@@ -158,6 +159,13 @@ namespace Vistara.Core.Sync
                 TcpClient client;
                 try
                 {
+                    // Not every system wakes up a thread that waits for a connection when the port is closed.
+                    if (!listener.Pending())
+                    {
+                        if (stop.WaitOne(AcceptMilliseconds))
+                            return;
+                        continue;
+                    }
                     client = listener.AcceptTcpClient();
                 }
                 catch (Exception) when (stopped)
