@@ -175,6 +175,7 @@ namespace Vistara.Core
             var level = new float[w * h];
             for (var i = 0; i < level.Length; i++)
                 level[i] = good[i] ? ColorSpace.Lab(new Vector3(map[i].X, map[i].Y, map[i].Z)).X : 0;
+            level = Detail(level, good, w, h);
             float px = Period(level, good, w, h, 1, 0), py = Period(level, good, w, h, 0, 1);
 
             // The largest rectangle that shows nothing else. It is a little larger than the pattern, to hide the border.
@@ -220,10 +221,29 @@ namespace Vistara.Core
             static float Fit(int size, float period) => period <= 0 ? size : Math.Max(1, MathF.Floor(size / period)) * period;
         }
 
+        /// Only what is finer than 7 pixels: joints, not the slow changes between them.
+        static float[] Detail(float[] level, bool[] good, int w, int h)
+        {
+            const int reach = 3;
+            var result = new float[level.Length];
+            for (var i = 0; i < level.Length; i++)
+            {
+                if (!good[i])
+                    continue;
+                var (sum, n) = (0f, 0);
+                for (var y = Math.Max(0, i / w - reach); y <= Math.Min(h - 1, i / w + reach); y++)
+                    for (var x = Math.Max(0, i % w - reach); x <= Math.Min(w - 1, i % w + reach); x++)
+                        if (good[y * w + x])
+                            (sum, n) = (sum + level[y * w + x], n + 1);
+                result[i] = level[i] - sum / n;
+            }
+            return result;
+        }
+
         /// The shortest shift, in pixels, after which the surface looks the same, or 0.
         static float Period(float[] level, bool[] good, int w, int h, int dx, int dy)
         {
-            const int first = 4, last = 130;
+            const int first = 6, last = 130;
             var alike = new float[last + 2];
             for (var shift = 1; shift <= last + 1; shift++)
             {
@@ -256,14 +276,15 @@ namespace Vistara.Core
                     {
                         var near = (int)(times * period + 0.5f);
                         var best = Enumerable.Range(Math.Max(1, near - 1), 3).Where(t => t <= last).OrderByDescending(t => alike[t]).First();
-                        if (Peak(best) && alike[best] > 0.6f * top)
-                            period = Between(best) / times;
+                        if (!Peak(best) || alike[best] < 0.5f * top)
+                            break;
+                        period = Between(best) / times;
                     }
                     return period;
                 }
             return 0;
 
-            bool Peak(int s) => alike[s] > alike[s - 1] && alike[s] >= alike[s + 1];
+            bool Peak(int s) => Enumerable.Range(Math.Max(1, s - 3), 7).All(t => t > last + 1 || alike[t] <= alike[s]);
             float Between(int s) => s + 0.5f * (alike[s - 1] - alike[s + 1]) / Math.Min(-1e-6f, alike[s - 1] - 2 * alike[s] + alike[s + 1]);
         }
 
