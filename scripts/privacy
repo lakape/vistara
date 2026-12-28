@@ -1,0 +1,60 @@
+#!/bin/sh
+# Finds personal data before it becomes public.
+#   scripts/privacy          what is tracked or staged
+#   scripts/privacy <file>   a commit message
+# Prints places, never the text it found: CI logs are public too.
+set -eu
+export LC_ALL=C
+message=${1:-}
+blocklist=${VISTARA_BLOCKLIST:-$HOME/.config/vistara/blocklist}
+found=0
+
+report() {
+  [ -n "$2" ] || return 0
+  found=1
+  echo "privacy: $1" >&2
+  echo "$2" | sed 's/^/  /' >&2
+}
+
+search() {
+  if [ -n "$message" ]; then
+    grep -noE "$@" "$message" | sed 's/^/message:/'
+  else
+    git grep --cached -nIoE "$@"
+  fi || true
+}
+
+places() { sed 's/^\([^:]*:[0-9]*\):.*/\1/' | sort -u; }
+
+allowed='@users\.noreply\.github\.com$|@example\.(com|net|org)$|:git@github\.com$|@[0-9]x\.[a-z]+$'
+report "email address" "$(search -e '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}' |
+  grep -vE "$allowed" | places)"
+
+report "home folder of a person" "$(search -e '(/home|/Users|[A-Za-z]:[\\/]+Users)[\\/]+[A-Za-z0-9._-]+' |
+  grep -vE '[\\/](runner|example)$' | places)"
+
+report "private key or Apple team" "$(search -e '-----BEGIN [A-Z ]*PRIVATE KEY' -e 'DEVELOPMENT_TEAM *= *[A-Z0-9]{10}' | places)"
+
+if [ -f "$blocklist" ]; then
+  words=$(mktemp)
+  trap 'rm -f "$words"' EXIT
+  tr -d '\r' <"$blocklist" | grep -v '^ *$' >"$words" || true
+  if [ -s "$words" ]; then
+    report "word on the private blocklist" "$(search -i -f "$words" | places)"
+    [ -n "$message" ] || report "file name on the private blocklist" "$(git ls-files | grep -iE -f "$words" || true)"
+  fi
+fi
+
+if [ -z "$message" ]; then
+  report "image or video with metadata, remove it with: exiftool -all= <file>" "$(git grep --cached -laE \
+    -e 'Exif|eXIf|<x:xmpmeta|http://ns\.adobe\.com/xap/|com\.apple\.quicktime' -- \
+    ':(icase)*.jpg' ':(icase)*.jpeg' ':(icase)*.png' ':(icase)*.webp' ':(icase)*.avif' \
+    ':(icase)*.tif' ':(icase)*.tiff' ':(icase)*.mp4' ':(icase)*.mov' || true)"
+
+  report "scan, plan or raw photo outside fixtures/invented" "$(git ls-files -- \
+    ':(icase)*.heic' ':(icase)*.heif' ':(icase)*.dng' ':(icase)*.usdz' ':(icase)*.ply' ':(icase)*.splat' \
+    ':(icase)*.spz' ':(icase)*.e57' ':(icase)*.las' ':(icase)*.laz' ':(icase)*.pdf' ':(icase)*.dwg' \
+    ':(icase)*.dxf' ':(icase)*.ifc' ':(exclude)fixtures/invented')"
+fi
+
+exit $found

@@ -61,7 +61,7 @@ This is *unproven* in the quality we want. Hidden sides are always a guess, and 
 - Devices pair with a code and talk encrypted over the local network.
 - An outside service is only ever opt-in and never receives a scan.
 - Locations are removed from photos in every export. Logs contain no paths and no device names.
-- Tests and screenshots use invented rooms only.
+- Tests and screenshots use invented rooms only. `scripts/privacy` guards the repository before each commit and in CI.
 
 ## Decisions
 

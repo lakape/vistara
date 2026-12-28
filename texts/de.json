@@ -1,0 +1,9 @@
+{
+  "settings.language": "Sprache",
+  "settings.units": "Einheiten",
+  "settings.units.metric": "Metrisch (m, cm)",
+  "settings.units.imperial": "Imperial (mi, ft, in)",
+  "size.differs": "Weicht von der Originalgröße ab ({original})",
+  "size.reset": "Auf Originalgröße zurücksetzen",
+  "size.set_original": "Als Originalgröße festlegen"
+}

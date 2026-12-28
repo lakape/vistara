@@ -4,6 +4,7 @@
 
 Scan your home, rearrange the furniture that is really in it, change light and colours, and walk through the result in VR.
 
+[![CI](https://github.com/lakape/vistara/actions/workflows/ci.yml/badge.svg)](https://github.com/lakape/vistara/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/lakape/vistara)](LICENSE)
 
 [Features](#features) · [Getting Started](#getting-started) · [Development](#development) · [Documentation](#documentation) · [License](#license)
@@ -26,7 +27,12 @@ There is no release yet.
 
 ## Development
 
-There is no code yet. The dev shell and the checks are the first item in [the plan](docs/plan.md).
+```sh
+nix develop
+./check
+```
+
+There is no app code yet. The checks cover the repository itself, above all that no personal data gets into it.
 
 ## Documentation
 
