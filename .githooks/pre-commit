@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+for ident in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+  case $(git var "$ident") in
+  *"@users.noreply.github.com>"*) ;;
+  *)
+    echo "privacy: commit with your GitHub noreply address, see git config user.email" >&2
+    exit 1
+    ;;
+  esac
+done
+exec sh scripts/privacy

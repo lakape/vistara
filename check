@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# ./check follows "Rules:" in AGENTS.md. ./check all runs everything, ./check fast the quick part.
+# There are no end-to-end tests yet, so both are the same.
+set -euo pipefail
+cd "$(dirname "$0")"
+mode=${1:-$(grep -qx 'Rules: fast' AGENTS.md && echo fast || echo all)}
+[[ $mode == fast || $mode == all ]] || {
+  echo "usage: ./check [fast|all]" >&2
+  exit 2
+}
+
+shell=(check scripts/* test/*.sh .githooks/*)
+shellcheck "${shell[@]}"
+shfmt -d -i 2 "${shell[@]}"
+nixfmt --check flake.nix
+actionlint
+
+sh scripts/privacy
+sh test/privacy.sh
+
+# English and German have the same keys and placeholders, and no text is empty.
+jq -en --slurpfile en texts/en.json --slurpfile de texts/de.json '
+  def shape: map_values([scan("\\{[a-z]+\\}")] | sort);
+  ($en[0] | shape) == ($de[0] | shape) and all($en[0][], $de[0][]; test("\\S"))
+' >/dev/null || {
+  echo "texts/en.json and texts/de.json do not match" >&2
+  exit 1
+}
+
+echo "check: ok ($mode)"
