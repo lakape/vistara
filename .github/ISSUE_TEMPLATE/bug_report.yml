@@ -1,0 +1,21 @@
+name: Bug report
+description: Something does not work as expected.
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: Change
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Show what is wrong or where it should change. For something invisible, paste the output.
+    validations:
+      required: true
