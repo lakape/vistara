@@ -1,0 +1,10 @@
+{
+  "name": "org.vistara.core",
+  "version": "0.0.0",
+  "displayName": "Vistara Core",
+  "description": "Project and scan format, edits, import, checks and sync. Plain C#, also built and tested without Unity.",
+  "unity": "6000.7",
+  "dependencies": {
+    "com.unity.nuget.newtonsoft-json": "3.2.2"
+  }
+}

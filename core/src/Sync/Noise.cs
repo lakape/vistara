@@ -9,6 +9,7 @@ using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Parameters;
 
 [assembly: InternalsVisibleTo("Vistara.Core.Test")]
+[assembly: InternalsVisibleTo("Vistara.App.Tests")]
 
 namespace Vistara.Core.Sync
 {
