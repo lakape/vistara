@@ -245,7 +245,7 @@ namespace Vistara.Core
         Vector3 Power(int source) => source >= 2 * sky.Length ? lamps[source - 2 * sky.Length].Power : source % 2 == 0 ? sky[source / 2] : ground[source / 2];
 
         /// What a source of strength 1 adds at a point, divided by pi.
-        void Direct(Vector3 point, Vector3 normal, Span<float> parts, int side = 7)
+        void Direct(Vector3 point, Vector3 normal, Span<float> parts, int grid = 7)
         {
             parts.Clear();
             point = Lift(point, normal);
@@ -255,19 +255,19 @@ namespace Vistara.Core
                 var middle = w.At(w.Width / 2, w.Height / 2) - point;
                 if (Vector3.Dot(middle, w.Normal) > 0 || w.Width * w.Height / middle.LengthSquared() < 0.004f)
                     continue;
-                for (var k = 0; k < side * side; k++)
+                for (var k = 0; k < grid * grid; k++)
                 {
                     // Every other point first: a window hidden from all of them is not looked at further.
-                    var m = k * 2 % (side * side);
-                    if (k == side * side / 2 + 1 && parts[2 * i] == 0 && parts[2 * i + 1] == 0)
+                    var m = k * 2 % (grid * grid);
+                    if (k == grid * grid / 2 + 1 && parts[2 * i] == 0 && parts[2 * i + 1] == 0)
                         break;
-                    var to = w.At((m % side + 0.5f) / side * w.Width, (m / side + 0.5f) / side * w.Height) - point;
+                    var to = w.At((m % grid + 0.5f) / grid * w.Width, (m / grid + 0.5f) / grid * w.Height) - point;
                     var length = to.Length();
                     to /= length;
                     float here = Vector3.Dot(to, normal), there = -Vector3.Dot(to, w.Normal);
                     if (here <= 0 || there <= 0 || surfaces.World.Trace(point, to, length - 0.03f, out _) >= 0)
                         continue;
-                    parts[2 * i + (to.Y > 0 ? 0 : 1)] += here * there / (length * length) * w.Width * w.Height / (side * side) / MathF.PI;
+                    parts[2 * i + (to.Y > 0 ? 0 : 1)] += here * there / (length * length) * w.Width * w.Height / (grid * grid) / MathF.PI;
                 }
             }
             for (var i = 0; i < lamps.Count; i++)
