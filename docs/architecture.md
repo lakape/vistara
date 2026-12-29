@@ -57,7 +57,7 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 ## Data
 
 - A project is an ordinary folder without a database:
-  - `project.json`: rooms, materials, furniture, lights, daylight
+  - `project.json`: rooms, materials, furniture, lights, daylight, pictures of floor plans
   - `assets/`: models and textures, named by the hash of their content
   - `scans/<id>/`: `scan.json`, `mesh.ply`, `photos/`, `depth/`. `scan.json` is written last and says that the scan is complete.
   - `cache/`: can be rebuilt at any time
@@ -85,6 +85,7 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 
 - **Unity** drives the Studio, the VR app and the Android app from one code base. It needs a licence for CI and does not build in the Nix shell, so shared logic lives in plain C# that is tested without Unity. `unity/` uses `core/src` as a local package, so there is no copy to keep in step.
 - **The view is a function of the project.** `ProjectView` in `unity/Assets/App/` gets a project and builds again what is another object than before. A change that is still being made is an edit that is only applied to what is shown. `Workbench` holds what a user can do with a project and `Forms` the panel for it. The Studio and the VR app are built on these three and add their own way to look and point.
+- **A floor plan is only a picture below the home.** What is drawn over it are ordinary rooms and ordinary edits, so a home from a plan can do all that a scanned one can. `core/src/Tracing.cs` holds the rules for it.
 - **The Unity project is not linked to an account.** No cloud project, no analytics. `scripts/privacy` refuses a link.
 - **The iPhone app is native.** It uses RoomPlan, ARKit and Metal directly.
 - **Rooms and furniture are meshes.** They can be split, relit and drawn on a standalone headset.

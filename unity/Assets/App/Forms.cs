@@ -45,7 +45,7 @@ namespace Vistara.App
                 Title(Texts.Get("measure.title"));
                 if (work.Tape.IsDone && hasKeyboard)
                 {
-                    Entered(Field(panel, "measure.real", Texts.Show(work.Tape.Metres!.Value)), text => Core.Length.TryRead(text, Texts.Units, out var real) && work.SetLength(real));
+                    DrawRealLength();
                     Help("measure.real.help");
                 }
                 Help("measure.help");
@@ -64,6 +64,9 @@ namespace Vistara.App
             else
                 DrawHome(help);
         }
+
+        protected void DrawRealLength() =>
+            Entered(Field(panel, "measure.real", Texts.Show(work.Tape.Metres!.Value)), text => Core.Length.TryRead(text, Texts.Units, out var real) && work.SetLength(real));
 
         protected void ToggleTape() => work.Tape.IsOn = !work.Tape.IsOn;
 
@@ -212,7 +215,7 @@ namespace Vistara.App
             Help(help);
         }
 
-        void Help(string key)
+        protected void Help(string key)
         {
             var label = new Label(Texts.Get(key));
             label.AddToClassList("help");
@@ -302,7 +305,7 @@ namespace Vistara.App
             }
         }
 
-        static TextField Field(VisualElement parent, string key, string value)
+        protected static TextField Field(VisualElement parent, string key, string value)
         {
             var field = new TextField(Texts.Get(key)) { name = key, value = value };
             parent.Add(field);

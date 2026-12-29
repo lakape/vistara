@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -7,7 +8,7 @@ using Vistara.Core;
 namespace Vistara.App
 {
     /// A short text in the room that turns to the user and stays readable from far away.
-    sealed class Sign
+    public sealed class Sign
     {
         /// Of the height of the picture.
         const float Share = 0.042f;
@@ -56,7 +57,7 @@ namespace Vistara.App
         public static Transform Shape(PrimitiveType type, Transform parent, UnityEngine.Material material)
         {
             var shape = GameObject.CreatePrimitive(type);
-            Object.Destroy(shape.GetComponent<Collider>());
+            UnityEngine.Object.Destroy(shape.GetComponent<Collider>());
             shape.transform.SetParent(parent, false);
             var renderer = shape.GetComponent<MeshRenderer>();
             (renderer.sharedMaterial, renderer.shadowCastingMode) = (material, ShadowCastingMode.Off);
@@ -87,9 +88,9 @@ namespace Vistara.App
             color = Sign.Plain(assets, new Color(0.72f, 0.3f, 0.05f));
         }
 
-        public void Update(Camera eye)
+        public void Update(Camera eye, bool isOn)
         {
-            var found = work.Problems;
+            var found = isOn ? work.Problems : Array.Empty<Finding>();
             while (marks.Count < found.Count)
                 marks.Add((Sign.Shape(PrimitiveType.Cylinder, root, color), Sign.Shape(PrimitiveType.Cylinder, root, color), new Sign("Sign", root, assets, color)));
             for (var i = 0; i < marks.Count; i++)
@@ -158,7 +159,7 @@ namespace Vistara.App
         }
 
         /// What was measured may not be there any more.
-        internal void Restart() => points = 0;
+        public void Restart() => points = 0;
 
         /// Both points are chosen.
         public bool IsDone => isOn && points == 2;

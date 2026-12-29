@@ -10,6 +10,8 @@ Planned features are in [plan.md](plan.md).
 
 **Rooms from photos.** Takes a folder of ordinary photos. [photos.md](photos.md) says how to take them and what to expect. It needs COLMAP, chosen once in the settings, and without an NVIDIA graphics card also the depth model. It can take an hour. *Stop* keeps what is done, and the same photos go on from there. The photos stay where they are, and the project gets copies without places and camera data. Afterwards correct the scale with *Measure*.
 
+**Rooms from a floor plan.** Takes a `.png` or `.jpg` of a plan and puts it below a new home. First click on both ends of a line with a known length and type that length. Then draw each room along the inner sides of its walls, and set doors, windows and passages with 2 clicks each. A door hangs at the first click and opens to the side of that click. In a wall between 2 rooms the opening appears on both sides. Heights start at usual values and can be typed under *Change*. *Floor plan* in the bar leads back to the drawing at any time, also when there is furniture already. A wall in the plan has to be straight, and there is one storey.
+
 **Overview.** Click something to change it, drag furniture to move it. Dragging beside it turns the view, scrolling zooms, the middle button pans. Walls are only drawn from the inside, so no wall is ever in the way.
 
 **Walk.** `W` `A` `S` `D` or the arrow keys, `Shift` to go faster. Furniture and walls stop you, so a passage that is too narrow shows. The eye height can be standing, sitting or that of a child.

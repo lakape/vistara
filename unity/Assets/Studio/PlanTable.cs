@@ -1,0 +1,478 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using Vistara.App;
+using Vistara.Core;
+
+namespace Vistara.Studio
+{
+    public enum PlanTool { Change, Scale, Room, Door, Window, Passage }
+
+    /// The home from above over the picture of its floor plan. Rooms, doors and windows are drawn and changed here.
+    public sealed class PlanTable
+    {
+        /// So near on the screen means exactly there.
+        const float ReachPixels = 10, DragPixels = 4;
+
+        /// What is chosen: an opening, or a room if Wall is less than 0.
+        public readonly struct Chosen : IEquatable<Chosen>
+        {
+            public readonly string Room;
+            public readonly int Wall, Opening;
+
+            public Chosen(string room, int wall = -1, int opening = -1) => (Room, Wall, Opening) = (room, wall, opening);
+
+            public bool Equals(Chosen other) => (Room, Wall, Opening) == (other.Room, other.Wall, other.Opening);
+        }
+
+        readonly StudioApp app;
+        readonly GameObject root;
+        readonly Transform picture;
+        readonly UnityEngine.Material paper;
+        readonly Ink floor, chosenFloor, walls, doors, windows, passages, live;
+        readonly List<Sign> signs = new List<Sign>();
+        readonly AppAssets assets;
+        readonly List<Vec2> corners = new List<Vec2>();
+        string? shownImage;
+        PlanTool tool;
+        Vec2? pointer, first, grabbed;
+        Vector2 pressedAt;
+        bool pressed, moved;
+        int used;
+
+        public PlanTable(StudioApp app, AppAssets assets)
+        {
+            (this.app, this.assets) = (app, assets);
+            root = new GameObject("Plan");
+            paper = new UnityEngine.Material(assets.line);
+            paper.SetColor("_BaseColor", Color.white);
+            picture = Sign.Shape(PrimitiveType.Quad, root.transform, paper);
+            floor = new Ink(root.transform, assets.highlight, new Color(0.29f, 0.56f, 0.85f, 0.2f), 0.01f);
+            chosenFloor = new Ink(root.transform, assets.highlight, new Color(0.1f, 0.45f, 0.95f, 0.35f), 0.012f);
+            walls = new Ink(root.transform, assets.line, new Color(0.08f, 0.25f, 0.5f), 0.02f);
+            passages = new Ink(root.transform, assets.line, new Color(0.62f, 0.66f, 0.7f), 0.03f);
+            doors = new Ink(root.transform, assets.line, new Color(0.8f, 0.36f, 0.05f), 0.03f);
+            windows = new Ink(root.transform, assets.line, new Color(0.1f, 0.65f, 0.75f), 0.03f);
+            live = new Ink(root.transform, assets.line, new Color(0.15f, 0.5f, 1f), 0.04f);
+            root.SetActive(false);
+        }
+
+        public bool IsOn
+        {
+            get => root != null && root.activeSelf;
+            set
+            {
+                root.SetActive(value);
+                Forget();
+                (tool, Choice) = (app.Project.Rooms.Count == 0 ? PlanTool.Room : PlanTool.Change, null);
+            }
+        }
+
+        public PlanTool Tool
+        {
+            get => app.Tape.IsOn ? PlanTool.Scale : tool;
+            set
+            {
+                app.Cancel();
+                Forget();
+                app.Tape.IsOn = value == PlanTool.Scale;
+                if (value != PlanTool.Scale)
+                    tool = value;
+                Choice = null;
+            }
+        }
+
+        public Chosen? Choice { get; private set; }
+        /// Corners of the room that is being drawn.
+        public int Corners => corners.Count;
+        /// Of rooms that are drawn from now on.
+        public double Height { get; set; } = 2.5;
+
+        Plan? Plan => app.Project.Plans.FirstOrDefault();
+        double Level => Plan?.Level ?? 0;
+        float MetresPerPixel => app.Rig.Camera.orthographicSize * 2 / Mathf.Max(1, app.Rig.Camera.pixelHeight);
+        double Reach => ReachPixels * MetresPerPixel;
+        IEnumerable<Room> Rooms => app.Project.Rooms.Where(r => Tracing.IsAt(r, Level));
+
+        public Room? ChosenRoom => Choice == null ? null : app.Project.Rooms.FirstOrDefault(r => r.Id == Choice.Value.Room);
+
+        public Opening? ChosenOpening => Choice is { Wall: >= 0 } c && ChosenRoom is { } room && c.Wall < room.Walls.Count && c.Opening < room.Walls[c.Wall].Openings.Count
+            ? room.Walls[c.Wall].Openings[c.Opening] : null;
+
+        void Forget()
+        {
+            corners.Clear();
+            (pointer, first, grabbed, pressed) = (null, null, null, false);
+        }
+
+        // Mouse and keyboard
+
+        public void Point(Mouse mouse, bool overInterface, bool isFree)
+        {
+            var at = mouse.position.ReadValue();
+            var place = Place(at);
+            if (mouse.leftButton.wasPressedThisFrame && !overInterface)
+            {
+                (pressed, moved, pressedAt) = (true, false, at);
+                grabbed = Tool == PlanTool.Change ? Corner(place) : null;
+            }
+            if (pressed && mouse.leftButton.isPressed)
+            {
+                moved |= Vector2.Distance(at, pressedAt) > DragPixels;
+                if (moved && grabbed is { } from)
+                    Drag(from, place, isFree);
+                else if (moved)
+                    app.Rig.Pan(mouse.delta.ReadValue());
+            }
+            if (pressed && mouse.leftButton.wasReleasedThisFrame)
+            {
+                pressed = false;
+                if (moved && grabbed != null)
+                    app.Commit();
+                else if (!moved)
+                    Click(place, isFree);
+                grabbed = null;
+            }
+            if (overInterface)
+                return;
+            Aim(place, isFree);
+            if (mouse.rightButton.isPressed || mouse.middleButton.isPressed)
+                app.Rig.Pan(mouse.delta.ReadValue());
+            app.Rig.Zoom(Mathf.Clamp(mouse.scroll.ReadValue().y, -3, 3), at);
+        }
+
+        Vec2 Place(Vector2 screen)
+        {
+            var at = app.Rig.Camera.ScreenPointToRay(screen).origin.ToVistara();
+            return new Vec2(at.X, at.Z);
+        }
+
+        /// The corner of a room within reach.
+        Vec2? Corner(Vec2 at)
+        {
+            var near = Rooms.SelectMany(r => r.Floor).Where(c => Tracing.Distance(c, at) <= Reach).OrderBy(c => Tracing.Distance(c, at)).ToArray();
+            return near.Length > 0 ? near[0] : (Vec2?)null;
+        }
+
+        public void Aim(Vec2 at, bool isFree)
+        {
+            pointer = Tool switch
+            {
+                PlanTool.Room => isFree ? at : Snap(at, corners, Rooms.SelectMany(r => r.Floor)),
+                PlanTool.Scale => isFree || first == null ? at : Tracing.Snap(at, Reach, new[] { first.Value }),
+                _ => at,
+            };
+            if (Tool == PlanTool.Scale)
+                app.Tape.Aim(Hit(pointer.Value), this);
+            else if (Kind is { } kind && first is { } from)
+                app.Preview(p => Tracing.AddOpening(p, kind, from, at, Level));
+        }
+
+        OpeningKind? Kind => Tool switch { PlanTool.Door => OpeningKind.Door, PlanTool.Window => OpeningKind.Window, PlanTool.Passage => OpeningKind.Passage, _ => null };
+
+        RaycastHit Hit(Vec2 at) => new RaycastHit { point = at.ToUnity(Level + 0.05), normal = Vector3.up };
+
+        public void Click(Vec2 at, bool isFree)
+        {
+            Aim(at, isFree);
+            var place = pointer!.Value;
+            switch (Tool)
+            {
+                case PlanTool.Scale:
+                    app.Tape.Press(Hit(place), this);
+                    first = app.Tape.IsDone ? (Vec2?)null : place;
+                    break;
+                case PlanTool.Room:
+                    if (corners.Count >= 3 && Tracing.Distance(place, corners[0]) <= Reach)
+                        CloseRoom();
+                    else if (corners.Count == 0 || Tracing.Distance(place, corners[corners.Count - 1]) > 0.01)
+                        corners.Add(place);
+                    break;
+                case PlanTool.Change:
+                    Choice = Find(at);
+                    break;
+                default:
+                    if (first == null)
+                    {
+                        if (Rooms.Any(r => r.Walls.Any(w => Tracing.Beside(w, at).Away <= 0.6)))
+                            first = at;
+                        else
+                            app.Tell("plan.no_wall");
+                        break;
+                    }
+                    if (app.HasPreview)
+                        app.Commit();
+                    else
+                        app.Tell("plan.no_wall");
+                    first = null;
+                    break;
+            }
+        }
+
+        public void CloseRoom()
+        {
+            var edit = Tracing.AddRoom(app.Project, corners, Level, Height);
+            if (edit == null)
+            {
+                app.Tell("plan.no_room");
+                return;
+            }
+            corners.Clear();
+            app.Do(_ => edit);
+        }
+
+        /// To the corners of the same room first. Those of another room lie behind a wall, which is often thinner than the reach.
+        Vec2 Snap(Vec2 at, IEnumerable<Vec2> own, IEnumerable<Vec2> others)
+        {
+            var (near, far) = (Tracing.Snap(at, Reach, own), Tracing.Snap(at, Reach / 2, others));
+            return new Vec2(near.X != at.X ? near.X : far.X, near.Y != at.Y ? near.Y : far.Y);
+        }
+
+        void Drag(Vec2 from, Vec2 to, bool isFree)
+        {
+            bool Is(Vec2 c) => Tracing.Distance(c, from) <= 0.001;
+            var own = Rooms.Where(r => r.Floor.Any(Is)).ToArray();
+            var place = isFree ? to : Snap(to, own.SelectMany(r => r.Floor).Where(c => !Is(c)), Rooms.Except(own).SelectMany(r => r.Floor));
+            app.Preview(p => Tracing.MoveCorner(p, from, place, Level));
+        }
+
+        Chosen? Find(Vec2 at)
+        {
+            var openings = Rooms.SelectMany(r => r.Walls.SelectMany((w, i) => w.Openings.Select((o, n) =>
+            {
+                var (along, away) = Tracing.Beside(w, at);
+                return (Is: new Chosen(r.Id, i, n), Away: away, Fits: along >= o.Offset - Reach && along <= o.Offset + o.Width + Reach);
+            }))).Where(o => o.Fits && o.Away <= Reach).OrderBy(o => o.Away).ToArray();
+            if (openings.Length > 0)
+                return openings[0].Is;
+            return Rooms.Where(r => Tracing.Contains(r, at)).OrderBy(r => Tracing.Area(r.Floor)).FirstOrDefault() is { } room ? new Chosen(room.Id) : (Chosen?)null;
+        }
+
+        /// Takes back the last point. False if there is none.
+        public bool StepBack()
+        {
+            if (corners.Count > 0)
+                corners.RemoveAt(corners.Count - 1);
+            else if (first != null)
+            {
+                app.Cancel();
+                app.Tape.Restart();
+                first = null;
+            }
+            else
+                return false;
+            return true;
+        }
+
+        public void Escape()
+        {
+            app.Cancel();
+            if (corners.Count > 0 || first != null || grabbed != null)
+            {
+                app.Tape.Restart();
+                Forget();
+            }
+            else if (Choice != null)
+                Choice = null;
+            else
+                Tool = PlanTool.Change;
+        }
+
+        // Changes to what is chosen
+
+        public void Delete()
+        {
+            if (ChosenOpening != null)
+                ChangeOpening(_ => null);
+            else if (ChosenRoom is { } room)
+                app.Do(p => p.Rooms.FirstOrDefault(r => r.Id == room.Id) is { } now ? Edit.Of(Change.Delete(now)) : null);
+            Choice = null;
+        }
+
+        public void ChangeRoom(Func<Room, Room> change)
+        {
+            if (ChosenRoom is { } room)
+                app.Do(p => p.Rooms.FirstOrDefault(r => r.Id == room.Id) is { } now ? Edit.Of(Change.Replace(now, change(now))) : null);
+        }
+
+        public void ChangeOpening(Func<Opening, Opening?> change)
+        {
+            if (ChosenOpening != null && ChosenRoom is { } room)
+                app.Do(_ => Tracing.ChangeOpening(app.Project, room, Choice!.Value.Wall, Choice.Value.Opening, change));
+        }
+
+        // Drawing
+
+        public void Update(Camera eye)
+        {
+            if (!IsOn || !(Plan is { } plan))
+                return;
+            ShowPicture(plan);
+            var pixel = MetresPerPixel;
+            used = 0;
+            foreach (var ink in new[] { floor, chosenFloor, walls, doors, windows, passages, live })
+                ink.Begin(pixel, (float)plan.Level);
+            var chosen = ChosenRoom;
+            foreach (var room in Rooms)
+            {
+                (room == chosen && ChosenOpening == null ? chosenFloor : floor).Fill(room);
+                foreach (var wall in room.Walls)
+                    walls.Line(wall.Start, wall.End, 3);
+                for (var i = 0; i < room.Walls.Count; i++)
+                    for (var n = 0; n < room.Walls[i].Openings.Count; n++)
+                        DrawOpening(room, room.Walls[i], room.Walls[i].Openings[n], Choice?.Equals(new Chosen(room.Id, i, n)) == true);
+                if (room == chosen && ChosenOpening == null)
+                    foreach (var wall in room.Walls)
+                        Length(wall.Start, wall.End, eye);
+                else if (room.Name != "")
+                    Write(new Vec2(room.Floor.Average(c => c.X), room.Floor.Average(c => c.Y)), room.Name, eye);
+                if (Tool == PlanTool.Change)
+                    foreach (var corner in room.Floor)
+                        walls.Dot(corner, 4);
+            }
+            DrawPointer(eye);
+            for (var i = used; i < signs.Count; i++)
+                signs[i].Hide();
+            foreach (var ink in new[] { floor, chosenFloor, walls, doors, windows, passages, live })
+                ink.End();
+        }
+
+        void DrawOpening(Room room, Wall wall, Opening opening, bool isChosen)
+        {
+            var ink = isChosen ? live : opening.Kind switch { OpeningKind.Door => doors, OpeningKind.Window => windows, _ => passages };
+            var (start, end) = (Tracing.At(wall, opening.Offset), Tracing.At(wall, opening.Offset + opening.Width));
+            ink.Line(start, end, 6);
+            if (opening.Kind != OpeningKind.Door || !opening.OpensInward || opening.Hinge == Hinge.None)
+                return;
+            // The leaf and its way.
+            var (hinge, shut) = opening.Hinge == Hinge.Start ? (start, end) : (end, start);
+            var (x, y) = (shut.X - hinge.X, shut.Y - hinge.Y);
+            var middle = Tracing.At(wall, opening.Offset + opening.Width / 2);
+            var side = Tracing.Contains(room, new Vec2(middle.X - y * 0.05, middle.Y + x * 0.05)) ? 1 : -1;
+            Vec2 Leaf(double angle) => new Vec2(hinge.X + x * Math.Cos(angle) - side * y * Math.Sin(angle), hinge.Y + y * Math.Cos(angle) + side * x * Math.Sin(angle));
+            const int Steps = 12;
+            for (var i = 0; i < Steps; i++)
+                ink.Line(Leaf(Math.PI / 2 * i / Steps), Leaf(Math.PI / 2 * (i + 1) / Steps), 1);
+            ink.Line(hinge, Leaf(Math.PI / 2), 2);
+        }
+
+        void DrawPointer(Camera eye)
+        {
+            foreach (var corner in corners)
+                live.Dot(corner, 4);
+            for (var i = 0; i + 1 < corners.Count; i++)
+                live.Line(corners[i], corners[i + 1], 3);
+            if (!(pointer is { } at) || Tool == PlanTool.Change || Tool == PlanTool.Scale)
+                return;
+            live.Dot(at, 5);
+            if (first is { } from)
+                live.Dot(from, 4);
+            if (corners.Count == 0)
+                return;
+            live.Line(corners[corners.Count - 1], at, 2);
+            Length(corners[corners.Count - 1], at, eye);
+        }
+
+        void Length(Vec2 a, Vec2 b, Camera eye)
+        {
+            var metres = Tracing.Distance(a, b);
+            if (metres > 40 * MetresPerPixel)
+                Write(new Vec2((a.X + b.X) / 2, (a.Y + b.Y) / 2), Texts.Show(metres), eye);
+        }
+
+        void Write(Vec2 at, string text, Camera eye)
+        {
+            if (used == signs.Count)
+                signs.Add(new Sign("Sign", root.transform, assets, walls.Material));
+            signs[used++].Show(at.ToUnity(Level + 0.3), text, eye);
+        }
+
+        void ShowPicture(Plan plan)
+        {
+            picture.SetPositionAndRotation(new Vec2(plan.Corner.X + plan.Size.X / 2, plan.Corner.Y + plan.Size.Y / 2).ToUnity(plan.Level), Rig.Down);
+            picture.localScale = new Vector3((float)plan.Size.X, (float)plan.Size.Y, 1);
+            if (shownImage == plan.Image)
+                return;
+            shownImage = plan.Image;
+            if (paper.mainTexture != null)
+                UnityEngine.Object.Destroy(paper.mainTexture);
+            paper.mainTexture = app.Picture(plan.Image);
+        }
+
+        /// Flat shapes of one colour that are drawn again for every picture, so that lines keep their width on the screen.
+        sealed class Ink
+        {
+            readonly UnityEngine.Mesh mesh = new UnityEngine.Mesh();
+            readonly List<Vector3> points = new List<Vector3>();
+            readonly List<int> triangles = new List<int>();
+            readonly float above;
+            float pixel, level;
+
+            public UnityEngine.Material Material { get; }
+
+            public Ink(Transform parent, UnityEngine.Material like, Color color, float above)
+            {
+                this.above = above;
+                Material = new UnityEngine.Material(like);
+                Material.SetColor("_BaseColor", color);
+                Material.SetFloat("_Cull", 0);
+                mesh.MarkDynamic();
+                var shape = new GameObject("Ink");
+                shape.transform.SetParent(parent, false);
+                shape.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = shape.AddComponent<MeshRenderer>();
+                (renderer.sharedMaterial, renderer.shadowCastingMode) = (Material, ShadowCastingMode.Off);
+            }
+
+            public void Begin(float pixel, float level)
+            {
+                (this.pixel, this.level) = (pixel, level);
+                points.Clear();
+                triangles.Clear();
+            }
+
+            public void End()
+            {
+                mesh.Clear();
+                mesh.SetVertices(points);
+                mesh.SetTriangles(triangles, 0);
+            }
+
+            Vector3 On(Vec2 at) => at.ToUnity(level + above);
+
+            public void Line(Vec2 from, Vec2 to, float pixels)
+            {
+                var (a, b) = (On(from), On(to));
+                var along = (b - a).normalized * (pixels * pixel / 2);
+                var side = new Vector3(-along.z, 0, along.x);
+                Quad(a - along + side, b + along + side, b + along - side, a - along - side);
+            }
+
+            public void Dot(Vec2 at, float pixels)
+            {
+                var (middle, r) = (On(at), pixels * pixel);
+                Quad(middle + new Vector3(-r, 0, 0), middle + new Vector3(0, 0, r), middle + new Vector3(r, 0, 0), middle + new Vector3(0, 0, -r));
+            }
+
+            public void Fill(Room room)
+            {
+                var corners = room.Floor.Select(On).ToArray();
+                foreach (var (a, b, c) in RoomMesh.Triangles(corners))
+                {
+                    triangles.AddRange(new[] { points.Count, points.Count + 1, points.Count + 2 });
+                    points.AddRange(new[] { corners[a], corners[b], corners[c] });
+                }
+            }
+
+            void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+            {
+                var n = points.Count;
+                points.AddRange(new[] { a, b, c, d });
+                triangles.AddRange(new[] { n, n + 1, n + 2, n, n + 2, n + 3 });
+            }
+        }
+    }
+}

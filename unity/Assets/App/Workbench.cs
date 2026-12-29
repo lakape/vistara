@@ -78,9 +78,9 @@ namespace Vistara.App
         }
 
         /// Signs turn to the camera, so they come after it has moved.
-        protected void DrawSigns(Camera eye)
+        protected void DrawSigns(Camera eye, bool warns = true)
         {
-            warnings.Update(eye);
+            warnings.Update(eye, warns);
             Tape.Update(eye);
         }
 
@@ -260,7 +260,7 @@ namespace Vistara.App
 
         public Func<Project, Edit?> Day(Func<Daylight, Daylight> change) => project => Edit.Of(Change.Replace(project.Daylight, change(project.Daylight)));
 
-        public void Undo()
+        public virtual void Undo()
         {
             Cancel();
             Tape.Restart();
@@ -274,7 +274,7 @@ namespace Vistara.App
             Shared?.Redo();
         }
 
-        public void Delete()
+        public virtual void Delete()
         {
             if (SelectedFurniture is { } piece)
                 Do(p => Arranging.Delete(p, Saved(piece.Id, p.Furniture)));
@@ -318,13 +318,15 @@ namespace Vistara.App
         public bool SetLength(double metres)
         {
             var by = metres / (Tape.Metres ?? 0);
-            if (!Tape.IsDone || !(by > 0.2 && by < 5))
+            if (!Tape.IsDone || !(by > 1 / MostScale && by < MostScale))
                 return false;
             Do(p => Arranging.Scale(p, by));
             Tape.Scale((float)by);
             Scaled((float)by);
             return true;
         }
+
+        protected virtual double MostScale => 5;
 
         /// The camera has to stay where it is in the home.
         protected virtual void Scaled(float by) { }

@@ -12,6 +12,8 @@ using Vistara.Core.Sync;
 
 namespace Vistara.Studio
 {
+    public enum StudioView { Plan, Overview, Walk }
+
     /// The Studio: holds the projects, and the other devices connect to it.
     public sealed class StudioApp : Workbench
     {
@@ -21,6 +23,7 @@ namespace Vistara.Studio
         PhotoScan? photos;
 
         public Rig Rig { get; private set; } = null!;
+        public PlanTable Table { get; private set; } = null!;
         public StudioServer? Server => server;
         public string Path => folder?.Path ?? "";
         /// What takes a while, as a key of the texts. Null if nothing does.
@@ -34,9 +37,63 @@ namespace Vistara.Studio
         protected override ProjectFolder? Folder => folder;
         protected override void Say(string key) => ui.Say(key);
         protected override Room? RoomInView() => Rig.RoomInView(Project);
-        protected override void Opened() => Rig.Frame(Project);
+        protected override void Opened()
+        {
+            Rig.Frame(Project);
+            if (Project.Plans.Count > 0 && Project.Rooms.Count == 0)
+            {
+                Show(StudioView.Plan);
+                Table.Tool = PlanTool.Scale;
+            }
+        }
         protected override void LookAt(Vector3 place) => Rig.LookAt(place);
-        protected override void Scaled(float by) => Rig.Scale(by);
+        /// The size of a picture says nothing about what it shows.
+        protected override double MostScale => Table.IsOn && Project.Rooms.Count == 0 ? 100 : base.MostScale;
+
+        protected override void Scaled(float by)
+        {
+            Rig.Scale(by);
+            if (Table.IsOn && Project.Rooms.Count == 0)
+                Table.Tool = PlanTool.Room;
+        }
+
+        public StudioView View => Table.IsOn ? StudioView.Plan : Rig.Walks ? StudioView.Walk : StudioView.Overview;
+
+        public void Show(StudioView next)
+        {
+            if (next == View || (next == StudioView.Plan && Project.Plans.Count == 0))
+                return;
+            Select(null);
+            var from = View;
+            if (from == StudioView.Plan || next == StudioView.Plan)
+            {
+                Tape.IsOn = false;
+                Table.IsOn = next == StudioView.Plan;
+                view.gameObject.SetActive(!Table.IsOn);
+                if (Table.IsOn)
+                    Rig.Lay(Project.Plans[0]);
+                else
+                    Rig.Frame(Project);
+            }
+            Rig.Walk(next == StudioView.Walk);
+        }
+
+        public override void Undo()
+        {
+            if (!Table.IsOn || !Table.StepBack())
+                base.Undo();
+        }
+
+        public override void Delete()
+        {
+            if (Table.IsOn)
+                Table.Delete();
+            else
+                base.Delete();
+        }
+
+        /// A key of the texts.
+        public void Tell(string key) => ui.Say(key);
 
         /// For tests: no port in the network and an own folder for the keys.
         public static bool IsPrivate { get; set; }
@@ -47,6 +104,7 @@ namespace Vistara.Studio
         {
             Begin();
             Rig = Rig.Create(this);
+            Table = new PlanTable(this, assets);
             var document = gameObject.AddComponent<UIDocument>();
             document.panelSettings = panel;
             document.rootVisualElement.styleSheets.Add(style);
@@ -66,7 +124,7 @@ namespace Vistara.Studio
         void OnDestroy()
         {
             StopPhotos();
-            Close();
+            End();
         }
 
         void Update()
@@ -85,7 +143,11 @@ namespace Vistara.Studio
             ui.Update();
         }
 
-        void LateUpdate() => DrawSigns(Rig.Camera);
+        void LateUpdate()
+        {
+            Table.Update(Rig.Camera);
+            DrawSigns(Rig.Camera, !Table.IsOn);
+        }
 
         // Projects
 
@@ -117,6 +179,13 @@ namespace Vistara.Studio
 
         /// Saves.
         public void Close()
+        {
+            if (Table.IsOn)
+                Show(StudioView.Overview);
+            End();
+        }
+
+        void End()
         {
             server?.Dispose();
             (server, folder) = (null, null);
@@ -207,6 +276,94 @@ namespace Vistara.Studio
             // The project has its own copy.
             await Task.Run(() => Directory.Delete(scan, true));
             return true;
+        }
+
+        /// A larger picture does not fit onto every graphics card.
+        const long MostPicture = 64L << 20;
+
+        /// A new project with the picture of a floor plan below it, to draw the rooms over it.
+        public bool FromPlan(string file, string? into = null)
+        {
+            try
+            {
+                if (new FileInfo(file).Length > MostPicture)
+                    throw new FormatException("Too big.");
+                var bytes = File.ReadAllBytes(file);
+                var picture = Read(bytes);
+                // Nobody knows the scale yet. This is about right for a flat.
+                var by = 15.0 / Math.Max(picture.width, picture.height);
+                var size = new Vec2(picture.width * by, picture.height * by);
+                Destroy(picture);
+                var target = into ?? Free(System.IO.Path.Combine(Projects, System.IO.Path.GetFileNameWithoutExtension(file).Trim()));
+                var name = System.IO.Path.GetFileName(target);
+                var made = ProjectFolder.Create(target, new Project { Name = name });
+                var image = made.AddAsset(new MemoryStream(bytes), bytes[0] == 0x89 ? "png" : "jpg");
+                made.Save(made.Load().Apply(Edit.Of(Change.Add(new Plan { Id = Part.NewId(), Image = image, Size = size }))));
+                return Open(target);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is ArgumentException)
+            {
+                ui.Say("plan.failed");
+                return false;
+            }
+        }
+
+        /// A photo of a plan often lies on its side. Only before anything is drawn over it.
+        public void TurnPlan()
+        {
+            if (Project.Rooms.Count > 0)
+                return;
+            var plan = Project.Plans[0];
+            var picture = Picture(plan.Image);
+            var (from, to) = (picture.GetPixels32(), new Color32[picture.width * picture.height]);
+            // A quarter to the right. Rows start at the bottom.
+            for (var y = 0; y < picture.height; y++)
+                for (var x = 0; x < picture.width; x++)
+                    to[(picture.width - 1 - x) * picture.height + y] = from[y * picture.width + x];
+            var turned = new Texture2D(picture.height, picture.width, TextureFormat.RGB24, false);
+            turned.SetPixels32(to);
+            var image = folder!.AddAsset(new MemoryStream(turned.EncodeToPNG()), "png");
+            Destroy(picture);
+            Destroy(turned);
+            var after = plan with { Image = image, Size = new Vec2(plan.Size.Y, plan.Size.X) };
+            Do(_ => Edit.Of(Change.Replace(plan, after)));
+            Tape.Restart();
+            Rig.Lay(after);
+        }
+
+        /// White paper if the file is not there or cannot be read.
+        public Texture2D Picture(string asset)
+        {
+            try
+            {
+                return Read(File.ReadAllBytes(folder!.Asset(asset)));
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException)
+            {
+                return new Texture2D(1, 1);
+            }
+        }
+
+        static Texture2D Read(byte[] bytes)
+        {
+            var isPicture = bytes.Length > 4 && (bytes[0] == 0x89 && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G' || bytes[0] == 0xFF && bytes[1] == 0xD8);
+            var picture = new Texture2D(2, 2, TextureFormat.RGBA32, true);
+            if (!isPicture || !picture.LoadImage(bytes))
+            {
+                Destroy(picture);
+                throw new FormatException("Not a picture.");
+            }
+            (picture.wrapMode, picture.anisoLevel, picture.filterMode) = (TextureWrapMode.Clamp, 1, FilterMode.Trilinear);
+            // A plan without a background is drawn on white paper.
+            var pixels = picture.GetPixels32();
+            if (pixels.Any(p => p.a < 255))
+            {
+                for (var i = 0; i < pixels.Length; i++)
+                    pixels[i] = Color32.Lerp(new Color32(255, 255, 255, 255), new Color32(pixels[i].r, pixels[i].g, pixels[i].b, 255), pixels[i].a / 255f);
+                picture.SetPixels32(pixels);
+                picture.Apply();
+            }
+            return picture;
         }
 
         public void StopPhotos() => photos?.Cancel();

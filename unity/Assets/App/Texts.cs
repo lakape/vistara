@@ -49,6 +49,9 @@ namespace Vistara.App
 
         public static string Show(double metres) => Length.Show(metres, Units, Culture);
 
+        public static string ShowArea(double squareMetres) => Units == Units.Imperial
+            ? $"{(squareMetres / 0.09290304).ToString("0", Culture)} sq ft" : $"{squareMetres.ToString("0.0", Culture)} m²";
+
         /// The name the user gave, or the word for what it is.
         public static string NameOf(Core.Furniture furniture)
         {

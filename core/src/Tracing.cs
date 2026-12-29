@@ -185,7 +185,7 @@ namespace Vistara.Core
                 double left = Math.Max(0, Math.Min(first, second)), right = Math.Min(length, Math.Max(first, second));
                 if (right - left < SmallestOpening)
                     return null;
-                var sill = kind == OpeningKind.Window ? Math.Min(0.9, at.Room.Height / 3) : 0;
+                var sill = kind != OpeningKind.Window ? 0 : at.Room.Height >= 2.3 ? 0.9 : at.Room.Height / 3;
                 var opening = new Opening
                 {
                     Kind = kind,
