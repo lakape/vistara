@@ -15,13 +15,15 @@ namespace Vistara.Studio
     /// The bar, the panel on the right and what lies in front of them. It is built again when something has changed.
     public sealed class Interface : Forms
     {
-        enum Window { None, Project, Scan, Connect, Settings }
+        enum Window { None, Project, Scan, Model, Connect, Settings }
 
         readonly StudioApp app;
         readonly VisualElement root, bar, front, message;
         object? drawn;
         Window window;
         string browsing = "";
+        /// Where the last model came from.
+        string models = Path.Combine(Home, "Downloads");
         float messageUntil;
 
         public Interface(StudioApp app, VisualElement root) : base(app, true)
@@ -123,6 +125,8 @@ namespace Vistara.Studio
 
         // Panel
 
+        protected override Action AddFurniture => () => Browse(Window.Model, Directory.Exists(models) ? models : Home);
+
         void DrawPanel()
         {
             panel.Clear();
@@ -141,7 +145,8 @@ namespace Vistara.Studio
             {
                 var card = Card(null);
                 card.Add(new Label(Texts.Get(app.Busy)));
-                card.Add(new ProgressBar { value = app.Progress * 100 });
+                if (app.Progress >= 0)
+                    card.Add(new ProgressBar { value = app.Progress * 100 });
             }
             else if (window == Window.Settings)
             {
@@ -151,7 +156,7 @@ namespace Vistara.Studio
             }
             else if (window == Window.Connect && app.IsOpen)
                 DrawConnect(pairing);
-            else if (window == Window.Project || window == Window.Scan)
+            else if (window == Window.Project || window == Window.Scan || (window == Window.Model && app.IsOpen))
                 DrawFolders();
             else if (!app.IsOpen)
             {
@@ -220,8 +225,8 @@ namespace Vistara.Studio
 
         void DrawFolders()
         {
-            var isScan = window == Window.Scan;
-            var card = Card(isScan ? "studio.import" : "studio.open");
+            var (isScan, isModel) = (window == Window.Scan, window == Window.Model);
+            var card = Card(isModel ? "furniture.add" : isScan ? "studio.import" : "studio.open");
             card.AddToClassList("folders");
             var row = Add(card, "row");
             Button(row, "studio.folder.up", () => browsing = Directory.GetParent(browsing)?.FullName ?? "");
@@ -229,7 +234,7 @@ namespace Vistara.Studio
             path.AddToClassList("path");
             Entered(path, text =>
             {
-                if (!Directory.Exists(text))
+                if (!Directory.Exists(text) && !(isModel && File.Exists(text)))
                     return false;
                 Go(text);
                 return true;
@@ -238,9 +243,9 @@ namespace Vistara.Studio
             var list = new ScrollView();
             list.AddToClassList("list");
             card.Add(list);
-            foreach (var folder in Folders())
+            foreach (var folder in isModel ? Folders().Concat(Models()) : Folders())
             {
-                var fits = isScan ? StudioApp.IsScan(folder) : StudioApp.IsProject(folder);
+                var fits = isModel ? File.Exists(folder) : isScan ? StudioApp.IsScan(folder) : StudioApp.IsProject(folder);
                 var name = System.IO.Path.GetFileName(folder.TrimEnd('/', '\\'));
                 var entry = new Button(() => Go(folder)) { text = name == "" ? folder : name };
                 entry.AddToClassList("folder");
@@ -248,23 +253,42 @@ namespace Vistara.Studio
                 list.Add(entry);
             }
             if (list.childCount == 0)
-                list.Add(new Label(Texts.Get("studio.folder.empty")));
+                list.Add(new Label(Texts.Get(isModel ? "furniture.add.empty" : "studio.folder.empty")));
             Button(card, "scan.close", () => window = Window.None);
 
             void Go(string folder)
             {
-                if (isScan && StudioApp.IsScan(folder))
+                if (isModel && File.Exists(folder))
+                {
+                    window = Window.None;
+                    models = Path.GetDirectoryName(folder)!;
+                    _ = app.Add(folder);
+                }
+                else if (isScan && StudioApp.IsScan(folder))
                 {
                     window = Window.None;
                     _ = app.New(folder);
                 }
-                else if (!isScan && StudioApp.IsProject(folder))
+                else if (!isScan && !isModel && StudioApp.IsProject(folder))
                 {
                     window = Window.None;
                     app.Open(folder);
                 }
                 else
                     browsing = folder;
+            }
+
+            IEnumerable<string> Models()
+            {
+                try
+                {
+                    return browsing == "" ? Array.Empty<string>() : Directory.GetFiles(browsing).Where(f => f.EndsWith(".glb", StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(f => f, StringComparer.CurrentCultureIgnoreCase).ToArray();
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    return Array.Empty<string>();
+                }
             }
 
             IEnumerable<string> Folders()

@@ -32,6 +32,9 @@ namespace Vistara.App
         /// A slider or field that is in use must not be replaced under the hand of the user.
         protected bool IsUsed => sliding || work.HasPreview;
 
+        /// Null where files cannot be chosen.
+        protected virtual Action? AddFurniture => null;
+
         // For what is selected
 
         /// Help is a key of the texts, shown when nothing is selected.
@@ -186,7 +189,10 @@ namespace Vistara.App
                 v => work.Day(d => d with { Latitude = Mathf.RoundToInt(v) }));
             Slider("daylight.north", 0, 359, (float)((day.North % 360 + 360) % 360), v => v.ToString("0") + "°",
                 v => work.Day(d => d with { North = Mathf.Round(v) }));
-            Buttons(("light.add", work.AddLamp));
+            if (AddFurniture is { } add)
+                Buttons(("furniture.add", add), ("light.add", work.AddLamp));
+            else
+                Buttons(("light.add", work.AddLamp));
             var label = new Label(Texts.Get(help));
             label.AddToClassList("help");
             panel.Add(label);

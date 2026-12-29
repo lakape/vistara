@@ -24,6 +24,7 @@ namespace Vistara.Studio
         public string Path => folder?.Path ?? "";
         /// What takes a while, as a key of the texts. Null if nothing does.
         public string? Busy { get; private set; }
+        /// From 0 to 1, or less than 0 if nobody knows.
         public float Progress { get; private set; }
         protected override SharedProject? Shared => server?.Shared;
         protected override ProjectFolder? Folder => folder;
@@ -174,6 +175,63 @@ namespace Vistara.Studio
             {
                 Busy = null;
             }
+        }
+
+        /// More than this does not go to other devices.
+        const long MostModel = 256L << 20;
+
+        /// Puts the model of a file into the room in view, in its real size.
+        public async Task<bool> Add(string file)
+        {
+            if (Busy != null || server == null)
+                return false;
+            var (into, to) = (server, folder!);
+            (Busy, Progress) = ("furniture.adding", -1);
+            try
+            {
+                if (new FileInfo(file).Length > MostModel)
+                    throw new FormatException("Too big.");
+                var bytes = await Task.Run(() => File.ReadAllBytes(file));
+                if (bytes.Length < 12 || BitConverter.ToUInt32(bytes, 0) != 0x46546C67) // glTF
+                    throw new FormatException("Not a binary glTF.");
+                var kept = await view.Keep(bytes, () => to.AddAsset(new MemoryStream(bytes), "glb"));
+                if (into != server)
+                    return false;
+                if (!(kept is { } model) || !(model.Size.magnitude > 0 && model.Size.magnitude < 1e6f))
+                    throw new FormatException("Nothing to see.");
+                var size = Metres(model.Size);
+                var spot = RoomInView() is { } room ? RoomMesh.FreeSpot(room, size) : Vector3.zero;
+                var real = new Vec3(Math.Round(size.x, 4), Math.Round(size.y, 4), Math.Round(size.z, 4));
+                var piece = new Furniture
+                {
+                    Id = Part.NewId(),
+                    Name = System.IO.Path.GetFileNameWithoutExtension(file).Replace('_', ' ').Trim(),
+                    Source = FurnitureSource.Added,
+                    Model = model.Asset,
+                    Position = (spot + Vector3.up * (size.y / 2)).ToVistara(),
+                    Size = real,
+                    OriginalSize = real,
+                };
+                Do(_ => Edit.Of(Change.Add(piece)));
+                Select(new Selection(piece.Id));
+                return true;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException)
+            {
+                ui.Say("furniture.add.failed");
+                return false;
+            }
+            finally
+            {
+                Busy = null;
+            }
+        }
+
+        /// glTF counts in metres, but many files are in centimetres or millimetres. No piece is 20 m long.
+        static Vector3 Metres(Vector3 size)
+        {
+            var longest = Mathf.Max(size.x, size.y, size.z);
+            return Vector3.Max(size * (longest > 500 ? 0.001f : longest > 20 ? 0.01f : 1), Vector3.one * 0.01f);
         }
 
         static string Free(string path)

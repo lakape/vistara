@@ -6,6 +6,8 @@ namespace Vistara.App
     public sealed class AppAssets : ScriptableObject
     {
         public UnityEngine.Material surface = null!;
+        /// The same with a normal map, with holes, and with both. A player only has the kinds of a shader that its materials use.
+        public UnityEngine.Material relief = null!, cut = null!, cutRelief = null!;
         public UnityEngine.Material glass = null!;
         public UnityEngine.Material bulb = null!;
         public UnityEngine.Material highlight = null!;

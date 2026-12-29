@@ -11,6 +11,7 @@ obj/
 /unity/UserSettings/
 /unity/Build/
 /unity/.utmp/
+/unity/Assets/InitTestScene*
 /unity/*.csproj
 /unity/*.sln
 /unity/*.slnx
