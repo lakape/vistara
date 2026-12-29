@@ -81,6 +81,18 @@ namespace Vistara.Phone
             return true;
         }
 
+        /// In pixels of the screen.
+        public static int UnderKeyboard()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            using var activity = Activity();
+            using var door = new AndroidJavaClass("org.vistara.app.Door");
+            return door.CallStatic<int>("underKeyboard", activity);
+#else
+            return 0;
+#endif
+        }
+
         /// Like the home button: the app stays as it is.
         public static void Leave()
         {

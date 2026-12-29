@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.view.WindowInsets;
 import android.widget.ProgressBar;
 import java.io.File;
 import java.io.FileInputStream;
@@ -67,6 +68,18 @@ public final class Door extends Activity {
             take(filesOf(data));
         else
             finish();
+    }
+
+    /** So many pixels of the screen lie under the keyboard. */
+    static int underKeyboard(Activity app) {
+        WindowInsets insets = app.getWindow().getDecorView().getRootWindowInsets();
+        if (insets == null)
+            return 0;
+        if (Build.VERSION.SDK_INT >= 30)
+            return insets.getInsets(WindowInsets.Type.ime()).bottom;
+        // More than a bar with buttons.
+        int all = insets.getSystemWindowInsetBottom(), bar = insets.getStableInsetBottom();
+        return all > bar ? all : 0;
     }
 
     private static List<Uri> filesOf(Intent from) {

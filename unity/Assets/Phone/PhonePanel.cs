@@ -16,6 +16,9 @@ namespace Vistara.Phone
         Selection? last;
         bool settings, isOpen, asks, sends;
         float messageUntil;
+        /// The part of the screen under the keyboard, and what was written in last.
+        int covered;
+        TextField? written;
 
         public PhonePanel(PhoneApp app, VisualElement root) : base(app, true)
         {
@@ -34,6 +37,7 @@ namespace Vistara.Phone
             foot = Add(drawer, "foot");
             front = Add(root, "front");
             front.AddToClassList("open");
+            Hold(front);
             message = Add(root, "message");
             message.pickingMode = PickingMode.Ignore;
             message.style.display = DisplayStyle.None;
@@ -102,12 +106,18 @@ namespace Vistara.Phone
             }
             if (app.Selected != last)
                 (last, isOpen, settings) = (app.Selected, app.Selected != null, false);
+            var writing = Writing(root);
+            var covers = writing != null ? Inbox.UnderKeyboard() : 0;
+            var isHidden = writing != null && (covers != covered || writing != written);
+            (covered, written) = (covers, writing);
             Arrange();
+            if (isHidden)
+                Reveal(writing!);
             var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, app.Storey, (settings, isOpen, asks, sends), app.Shipping is { } way ? (way.Count, (int)(way.Done * 100)) : (0, 0), app.Busy, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, Typing, app.Typed);
             if (IsUsed || (!changed && state.Equals(drawn)))
                 return;
             (drawn, changed) = (state, false);
-            var scroll = panel.scrollOffset;
+            var (scroll, field) = (panel.scrollOffset, writing?.name);
             foreach (var part in new[] { bar, head, panel, foot, front })
                 part.Clear();
             var finds = DrawWay();
@@ -124,7 +134,16 @@ namespace Vistara.Phone
             if (asks || sends || app.Busy != null)
                 DrawFront();
             panel.scrollOffset = scroll;
+            WriteOn(root, field);
         }
+
+        /// Once everything has moved above the keyboard.
+        static void Reveal(TextField field) => field.schedule.Execute(() =>
+        {
+            for (var part = field.parent; part != null; part = part.parent)
+                if (part is ScrollView list)
+                    list.ScrollTo(field);
+        }).StartingIn(100);
 
         static void Show(VisualElement part, bool on) => part.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
 
@@ -216,13 +235,14 @@ namespace Vistara.Phone
             var unit = all.width / Screen.width;
             var safe = Screen.safeArea;
             var (left, right, up, down) = (safe.xMin * unit, (Screen.width - safe.xMax) * unit, (Screen.height - safe.yMax) * unit, safe.yMin * unit);
+            down = Mathf.Max(down, covered * unit);
             var isWide = all.width > all.height;
             root.EnableInClassList("wide", isWide);
             (bar.style.paddingTop, bar.style.height, bar.style.paddingLeft, bar.style.paddingRight) = (up, 56 + up, 8 + left, 8 + right);
             (drawer.style.paddingBottom, drawer.style.paddingRight, drawer.style.paddingLeft) = (down, right, isWide ? 0 : left);
             var isWhole = drawer.ClassListContains("whole");
             drawer.style.top = isWhole ? (bar.resolvedStyle.display == DisplayStyle.None ? up : 56 + up) : isWide ? 56 + up : StyleKeyword.Auto;
-            drawer.style.maxHeight = isWhole || isWide ? StyleKeyword.None : new StyleLength(all.height * 0.48f);
+            drawer.style.maxHeight = isWhole || isWide ? StyleKeyword.None : new StyleLength(covered > 0 ? down + (all.height - down - bar.layout.height) * 0.7f : all.height * 0.48f);
             (front.style.paddingTop, front.style.paddingBottom) = (up, down);
             // Lying on its side, a drawer with nothing in it leaves the height to the rooms.
             var isShut = isWide && !isWhole && panel.style.display == DisplayStyle.None;

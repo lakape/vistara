@@ -36,6 +36,7 @@ namespace Vistara.Studio
             Hold(bar);
             root.Add(panel);
             front = Add(root, "front");
+            Hold(front);
             message = Add(root, "message");
             message.pickingMode = PickingMode.Ignore;
             message.style.display = DisplayStyle.None;
@@ -51,7 +52,7 @@ namespace Vistara.Studio
             return hit != null && hit != root;
         }
 
-        public bool IsTyping => root.panel?.focusController.focusedElement is VisualElement e && (e is TextField || e.GetFirstAncestorOfType<TextField>() != null);
+        public bool IsTyping => Writing(root) != null;
 
         /// The last message, for somebody who does not see it.
         public string? Said { get; set; }
@@ -87,11 +88,12 @@ namespace Vistara.Studio
                 return;
             }
             (drawn, changed) = (state, false);
-            var scroll = panel.scrollOffset;
+            var (scroll, field) = (panel.scrollOffset, Writing(root)?.name);
             DrawBar();
             DrawPanel();
             DrawFront(pairing);
             panel.scrollOffset = scroll;
+            WriteOn(root, field);
         }
 
         // Bar
