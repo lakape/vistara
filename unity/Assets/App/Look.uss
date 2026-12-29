@@ -108,6 +108,9 @@ Button:focus { border-color: var(--accent); }
 .headset .panel Slider .unity-base-slider__dragger { width: 26px; height: 26px; border-radius: 13px; margin-top: -13px; }
 .headset .help { font-size: 15px; }
 .headset .message { right: 0; }
+.address { font-size: 28px; -unity-font-style: bold; -unity-text-align: middle-center; margin: 12px 0; }
+.keys { flex-direction: row; }
+.keys > Button { flex-grow: 1; flex-basis: 0; min-height: 52px; font-size: 22px; }
 .foot { padding: 10px 16px; border-top-width: 1px; border-color: var(--line); }
 .foot > Label { color: var(--quiet); font-size: 14px; white-space: normal; }
 

@@ -60,7 +60,7 @@ Planned features are in [plan.md](plan.md).
 
 ## VR
 
-**Connecting.** Open a project in the Studio and choose *Connect device* there. The headset finds it and both show the same code. From then on the headset opens whatever is open in the Studio, and every change shows on both sides. Without the Studio the last project stays usable, and its changes are sent later.
+**Connecting.** Open a project in the Studio and choose *Connect device* there. The headset finds it and both show the same code. Where a network does not let devices find each other, choose *Type the address of the Studio* and enter what the Studio shows. From then on the headset opens whatever is open in the Studio, and every change shows on both sides. Without the Studio the last project stays usable, and its changes are sent later.
 
 | Control | |
 | --- | --- |

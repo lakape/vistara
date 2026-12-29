@@ -80,6 +80,19 @@ namespace Vistara.Core.Sync
         public Notices Notices { get; } = new Notices();
         public LinkState State { get; private set; }
 
+        volatile string? typed;
+        /// Also tried, for networks where nobody answers to a search. Null for none.
+        public string? Typed
+        {
+            get => typed;
+            set
+            {
+                if (value != null)
+                    Split(value);
+                typed = value;
+            }
+        }
+
         /// Null until this device has seen a project. Changes when the Studio opens another one.
         public SharedProject? Shared => copy is { } open && open.Replica.HasState ? open.Replica : null;
         public ProjectFolder? Folder => copy?.Folder;
@@ -147,7 +160,8 @@ namespace Vistara.Core.Sync
             copy = new Copy(new ProjectFolder(Path.Combine(root, id)), state, Notices);
         }
 
-        static (string Host, int Port) Split(string address)
+        /// Throws FormatException if it is neither "host" nor "host:port".
+        public static (string Host, int Port) Split(string address)
         {
             var parts = address.Trim().Split(':');
             var port = StudioServer.DefaultPort;
@@ -172,7 +186,8 @@ namespace Vistara.Core.Sync
             }
             if (lastStudio != null)
                 found = found.Append(lastStudio).Distinct();
-            return found.Select(e => (e.Address.ToString(), e.Port));
+            var all = found.Select(e => (Host: e.Address.ToString(), e.Port));
+            return (typed is { } also ? all.Append(Split(also)) : all).Distinct();
         }
 
         void Run()
