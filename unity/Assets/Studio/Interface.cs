@@ -113,7 +113,7 @@ namespace Vistara.Studio
             Button(bar, "studio.undo", app.Undo);
             Button(bar, "studio.redo", app.Redo);
             Add(bar, "space");
-            if (app.Project.Plans.Count > 0)
+            if (app.Levels.Count > 0)
                 Choice(bar, new[] { "plan.title", "studio.view.overview", "studio.view.walk" }, (int)app.View, i => app.Show((StudioView)i));
             else
                 Choice(bar, new[] { "studio.view.overview", "studio.view.walk" }, app.Rig.Walks ? 1 : 0, i => app.Show(i == 1 ? StudioView.Walk : StudioView.Overview));
@@ -485,7 +485,7 @@ namespace Vistara.Studio
             else if (Directory.Exists(path) && !app.IsOpen)
                 // Rooms from photos take long, so this asks first.
                 Browse(Window.Photos, path);
-            else if ((!app.IsOpen || app.View == StudioView.Plan) && PlanEndings.Any(e => Ends(path, e)))
+            else if (((!app.IsOpen || app.View == StudioView.Plan) && PlanEndings.Any(e => Ends(path, e))) || (!app.IsOpen && Ends(path, ".ifc")))
             {
                 window = Window.None;
                 _ = app.FromPlan(path);
@@ -523,7 +523,8 @@ namespace Vistara.Studio
             var endings = what switch
             {
                 Window.Model => PictureEndings.Append(".glb").ToArray(),
-                Window.Plan or Window.Above or Window.Below => PlanEndings,
+                Window.Plan => PlanEndings.Append(".ifc").ToArray(),
+                Window.Above or Window.Below => PlanEndings,
                 Window.Picture => PictureEndings,
                 Window.DepthModel => new[] { ".onnx" },
                 Window.Colmap => new[] { PhotoScan.ColmapName },
@@ -546,7 +547,7 @@ namespace Vistara.Studio
             if (what == Window.Photos || what == Window.Colmap || what == Window.DepthModel)
                 card.Add(new Label(Texts.Get(what == Window.Photos ? "photos.hint" : what == Window.Colmap ? "photos.colmap.hint" : "photos.depth_model.hint")));
             if (IsPlan(what) || what == Window.Model || what == Window.Picture)
-                card.Add(new Label(Texts.Get(what switch { Window.Model => "furniture.add.hint", Window.Picture => "cover.picture.hint", _ => "plan.hint" })));
+                card.Add(new Label(Texts.Get(what switch { Window.Model => "furniture.add.hint", Window.Picture => "cover.picture.hint", Window.Plan => "plan.hint", _ => "storey.hint" })));
             var row = Add(card, "row");
             Button(row, "studio.folder.up", () => browsing = Directory.GetParent(browsing)?.FullName ?? "");
             var path = new TextField { value = browsing };

@@ -351,7 +351,7 @@ namespace Vistara.Studio
         {
             if (!IsOn || !app.IsOpen)
                 return;
-            ShowPicture(Plan);
+            ShowPicture(Paper);
             var pixel = MetresPerPixel;
             used = 0;
             foreach (var ink in new[] { floor, chosenFloor, other, walls, doors, windows, passages, live })
@@ -436,11 +436,9 @@ namespace Vistara.Studio
             signs[used++].Show(at.ToUnity(Level + 0.3), text, eye);
         }
 
-        void ShowPicture(Plan? plan)
+        /// White paper without a plan.
+        void ShowPicture(Plan plan)
         {
-            picture.gameObject.SetActive(plan != null);
-            if (plan == null)
-                return;
             picture.SetPositionAndRotation(new Vec2(plan.Corner.X + plan.Size.X / 2, plan.Corner.Y + plan.Size.Y / 2).ToUnity(Level), Rig.Down);
             picture.localScale = new Vector3((float)plan.Size.X, (float)plan.Size.Y, 1);
             if (shownImage == plan.Image)
@@ -448,7 +446,7 @@ namespace Vistara.Studio
             shownImage = plan.Image;
             if (paper.mainTexture != null)
                 UnityEngine.Object.Destroy(paper.mainTexture);
-            paper.mainTexture = app.Picture(plan.Image);
+            paper.mainTexture = plan.Image == "" ? null : app.Picture(plan.Image);
         }
 
         /// Flat shapes of one colour that are drawn again for every picture, so that lines keep their width on the screen.

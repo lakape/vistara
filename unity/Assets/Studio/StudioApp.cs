@@ -102,7 +102,7 @@ namespace Vistara.Studio
 
         public void Show(StudioView next)
         {
-            if (next == View || (next == StudioView.Plan && Project.Plans.Count == 0))
+            if (next == View || (next == StudioView.Plan && Levels.Count == 0))
                 return;
             Select(null);
             var (from, storey) = (View, Storey);
@@ -388,6 +388,8 @@ namespace Vistara.Studio
         /// Of a file with several pages the user chooses one.
         public async Task<bool> FromPlan(string file, int page = 1, bool below = false)
         {
+            if (file.EndsWith(".ifc", StringComparison.OrdinalIgnoreCase))
+                return !IsOpen && await FromIfc(file);
             if (!file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) && !file.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase))
                 return IsOpen ? AddStorey(file, below) : FromPicture(file);
             if (Busy != null)
@@ -427,6 +429,47 @@ namespace Vistara.Studio
             }
         }
 
+        /// A larger file is not a home.
+        const long MostIfc = 256L << 20;
+
+        /// A new project with the rooms, doors and windows of an IFC file.
+        public async Task<bool> FromIfc(string file, string? into = null)
+        {
+            if (Busy != null)
+                return false;
+            (Busy, Progress) = ("ifc.reading", -1);
+            try
+            {
+                var target = into ?? Free(System.IO.Path.Combine(Projects, System.IO.Path.GetFileNameWithoutExtension(file).Trim()));
+                var skipped = await Task.Run(() =>
+                {
+                    if (new FileInfo(file).Length > MostIfc)
+                        throw new FormatException("Too big.");
+                    var home = new IfcHome(File.ReadAllText(file));
+                    if (home.Project.Rooms.Count > 0)
+                        ProjectFolder.Create(target, home.Project with { Name = System.IO.Path.GetFileName(target) });
+                    return home.Project.Rooms.Count > 0 ? home.Skipped : -1;
+                });
+                if (skipped < 0)
+                    ui.Say("ifc.no_rooms");
+                // The app can be closed by now.
+                if (this == null || skipped < 0 || !Open(target))
+                    return false;
+                if (skipped > 0)
+                    ui.Say("ifc.skipped");
+                return true;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is ArgumentException)
+            {
+                ui.Say("ifc.failed");
+                return false;
+            }
+            finally
+            {
+                Busy = null;
+            }
+        }
+
         public void CloseSheet()
         {
             if (Shown != null)
@@ -457,17 +500,18 @@ namespace Vistara.Studio
                 var picture = Read(bytes);
                 var (width, height) = (picture.width, picture.height);
                 Destroy(picture);
-                var plans = Project.Plans.OrderBy(p => p.Level).ToArray();
-                var beside = below ? plans.First() : plans.Last();
-                if (metres <= 0)
+                Show(StudioView.Plan);
+                Storey = below ? 0 : Levels.Count - 1;
+                var beside = Table.Paper;
+                if (metres <= 0 && beside.Image != "")
                 {
                     // Plans of one home are mostly drawn and copied in the same scale.
                     var other = Picture(beside.Image);
                     metres = width * beside.Size.X / other.width;
                     Destroy(other);
-                    if (metres < 3 || metres > 120)
-                        metres = 15.0 * width / Math.Max(width, height);
                 }
+                if (metres < 3 || metres > 120)
+                    metres = 15.0 * width / Math.Max(width, height);
                 var size = new Vec2(metres, metres * height / width);
                 var plan = new Plan
                 {
@@ -478,7 +522,6 @@ namespace Vistara.Studio
                     Level = below ? Storeys.Below(Project) : Storeys.Above(Project),
                 };
                 Do(_ => Edit.Of(Change.Add(plan)));
-                Show(StudioView.Plan);
                 Storey = Storeys.At(Levels, plan.Level);
                 Rig.Lay(Table.Paper);
                 Table.Tool = PlanTool.Scale;
