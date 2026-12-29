@@ -482,6 +482,17 @@ namespace Vistara.Studio
             static bool Ends(string path, string ending) => path.EndsWith(ending, StringComparison.OrdinalIgnoreCase);
         }
 
+        async void FromLink(Uri link)
+        {
+            window = Window.None;
+            if (!(await app.FromLink(link) is { } found))
+                return;
+            if (found.IsModel)
+                await app.Add(found.File, found.Name);
+            else if (BeginPiece(found.File, found.Name, found.Size))
+                window = Window.Piece;
+        }
+
         static string Pictures => Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
         /// Where the last plan came from.
         string? plans;
@@ -529,6 +540,21 @@ namespace Vistara.Studio
                 card.Add(new Label(Texts.Get(what == Window.Photos ? "photos.hint" : what == Window.Colmap ? "photos.colmap.hint" : "photos.depth_model.hint")));
             if (IsPlan(what) || what == Window.Model || what == Window.Picture)
                 card.Add(new Label(Texts.Get(what switch { Window.Model => "furniture.add.hint", Window.Picture => "cover.picture.hint", Window.Plan => "plan.hint", _ => "storey.hint" })));
+            if (what == Window.Model)
+            {
+                var link = Add(card, "row");
+                var address = Field(link, "link.title", "");
+                address.AddToClassList("path");
+                Entered(address, text =>
+                {
+                    if (!(WebLink.Read(text) is { } to))
+                        return false;
+                    FromLink(to);
+                    return true;
+                });
+                // Whoever clicks it leaves the field, and that starts it.
+                Button(link, "link.load", () => address.Focus());
+            }
             var row = Add(card, "row");
             Button(row, "studio.folder.up", () => browsing = Directory.GetParent(browsing)?.FullName ?? "");
             var path = new TextField { value = browsing };

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -30,7 +31,7 @@ namespace Vistara.Studio
         public PlanTable Table { get; private set; } = null!;
         public StudioServer? Server => server;
         public string Path => folder?.Path ?? "";
-        public bool CanCancel => photos != null;
+        public bool CanCancel => photos != null || loading != null;
         /// How the last photos went, until the user has read it.
         public PhotoReport? Report { get; set; }
         protected override SharedProject? Shared => server?.Shared;
@@ -522,6 +523,40 @@ namespace Vistara.Studio
             public bool Below;
         }
 
+        CancellationTokenSource? loading;
+
+        /// What a link of the user leads to. Null if there is nothing, and the user knows why.
+        internal async Task<WebLink.Found?> FromLink(Uri link)
+        {
+            if (Busy != null || server == null)
+                return null;
+            var into = server;
+            (Busy, Progress) = ("link.loading", -1);
+            using var stop = loading = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+            try
+            {
+                var found = await WebLink.Load(link, System.IO.Path.Combine(Application.temporaryCachePath, "link"), p => Progress = p, stop.Token);
+                if (into != server)
+                    return null;
+                if (found == null)
+                    ui.Say("link.nothing");
+                return found;
+            }
+            catch (OperationCanceledException)
+            {
+                return null;
+            }
+            catch (Exception e) when (e is System.Net.Http.HttpRequestException || e is IOException || e is UnauthorizedAccessException || e is System.Net.WebException)
+            {
+                ui.Say("link.failed");
+                return null;
+            }
+            finally
+            {
+                (Busy, loading) = (null, null);
+            }
+        }
+
         /// While the user chooses a page.
         public Sheet? Shown { get; private set; }
 
@@ -744,7 +779,11 @@ namespace Vistara.Studio
             }
         }
 
-        public void StopPhotos() => photos?.Cancel();
+        public void StopPhotos()
+        {
+            photos?.Cancel();
+            loading?.Cancel();
+        }
 
         /// A scan that a phone has sent becomes rooms and furniture beside what is there already.
         async void Take(string scan)
