@@ -66,8 +66,6 @@ namespace Vistara.App
             view.sun.transform.SetParent(view.transform);
             view.sun.type = LightType.Directional;
             view.sun.shadows = LightShadows.Soft;
-            view.sun.shadowBias = 0.02f;
-            view.sun.shadowNormalBias = 0.1f;
             return view;
         }
 
@@ -164,7 +162,7 @@ namespace Vistara.App
             var root = new GameObject("Room");
             root.transform.SetParent(transform);
             Surface(root, room, PaintArea.Floor, 0, RoomMesh.Floor(room), room.FloorMaterial);
-            Surface(root, room, PaintArea.Ceiling, 0, RoomMesh.Ceiling(room), room.CeilingMaterial);
+            Extra(Surface(root, room, PaintArea.Ceiling, 0, RoomMesh.Ceiling(room), room.CeilingMaterial), "Shade", RoomMesh.Lid(room), plain);
             for (var i = 0; i < room.Walls.Count; i++)
             {
                 var wall = Surface(root, room, PaintArea.Wall, i, RoomMesh.Wall(room, room.Walls[i]), room.Walls[i].Material);
@@ -186,10 +184,10 @@ namespace Vistara.App
             return surface;
         }
 
-        static void Extra(GameObject wall, string name, UnityEngine.Mesh? mesh, UnityEngine.Material material)
+        static void Extra(GameObject surface, string name, UnityEngine.Mesh? mesh, UnityEngine.Material material)
         {
             if (mesh != null)
-                Drawn(wall, name, mesh, material).GetComponent<MeshRenderer>().shadowCastingMode = name switch { "Windows" => ShadowCastingMode.Off, "Shade" => ShadowCastingMode.ShadowsOnly, _ => ShadowCastingMode.On };
+                Drawn(surface, name, mesh, material).GetComponent<MeshRenderer>().shadowCastingMode = name switch { "Windows" => ShadowCastingMode.Off, "Shade" => ShadowCastingMode.ShadowsOnly, _ => ShadowCastingMode.On };
         }
 
         static GameObject Drawn(GameObject parent, string name, UnityEngine.Mesh mesh, UnityEngine.Material material)

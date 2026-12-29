@@ -43,9 +43,9 @@ namespace Vistara.Editor
             VersionControlSettings.mode = "Visible Meta Files";
 
             Directory.CreateDirectory(Folder);
-            // The profiles of docs/architecture.md, from weak to strong.
-            var basic = Profile("Basic", shadows: 1024, distance: 6, cascades: 1, lights: 2, hdr: false, lampShadows: false);
-            var comfort = Profile("Comfort", shadows: 2048, distance: 8, cascades: 1, lights: 4, hdr: false, lampShadows: false);
+            // The profiles of docs/architecture.md, from weak to strong. Beyond the distance the sun shines through every wall.
+            var basic = Profile("Basic", shadows: 2048, distance: 15, cascades: 1, lights: 2, hdr: false, lampShadows: false);
+            var comfort = Profile("Comfort", shadows: 2048, distance: 20, cascades: 1, lights: 4, hdr: false, lampShadows: false);
             var phone = Profile("Phone", shadows: 2048, distance: 20, cascades: 1, lights: 4, hdr: true, lampShadows: false);
             var pc = Profile("PC", shadows: 4096, distance: 25, cascades: 4, lights: 8, hdr: true, lampShadows: true);
             GraphicsSettings.defaultRenderPipeline = pc;
@@ -76,6 +76,8 @@ namespace Vistara.Editor
             asset.shadowDistance = distance;
             asset.shadowCascadeCount = cascades;
             asset.mainLightShadowmapResolution = shadows;
+            // Twice as much, which is the default, lets the sun through where a wall meets the floor.
+            (asset.shadowDepthBias, asset.shadowNormalBias) = (0.5f, 0.5f);
             asset.maxAdditionalLightsCount = lights;
             var hidden = new SerializedObject(asset);
             hidden.FindProperty("m_AdditionalLightShadowsSupported").boolValue = lampShadows;
