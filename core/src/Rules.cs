@@ -61,6 +61,11 @@ namespace Vistara.Core
                 Require(l.Area == null || Positive(l.Area.Value.X, l.Area.Value.Y), l, "area is not positive");
                 Require(l.Furniture == null || furniture.Contains(l.Furniture), l, "furniture does not exist");
             }
+            foreach (var p in project.Plans)
+            {
+                Require(IsAsset(p.Image) && !p.Image.EndsWith(".glb"), p, "image is not a picture");
+                Require(Finite(p.Corner.X, p.Corner.Y, p.Level) && Positive(p.Size.X, p.Size.Y), p, "place or size is not valid");
+            }
             var day = project.Daylight;
             Require(DateTime.TryParseExact(day.Time, "yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _), day, "time is not yyyy-MM-ddTHH:mm");
             Require(Between(day.Latitude, -90, 90) && Between(day.Longitude, -180, 180), day, "place is not on earth");
@@ -92,7 +97,7 @@ namespace Vistara.Core
         }
 
         internal static IEnumerable<Part> Parts(Project p) =>
-            p.Rooms.Cast<Part>().Concat(p.Materials).Concat(p.Furniture).Concat(p.Lights).Append(p.Daylight);
+            p.Rooms.Cast<Part>().Concat(p.Materials).Concat(p.Furniture).Concat(p.Lights).Concat(p.Plans).Append(p.Daylight);
 
         static void CheckFormat(int format, int current)
         {

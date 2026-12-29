@@ -61,6 +61,7 @@ namespace Vistara.Core
         public IReadOnlyList<Material> Materials { get; init; } = Array.Empty<Material>();
         public IReadOnlyList<Furniture> Furniture { get; init; } = Array.Empty<Furniture>();
         public IReadOnlyList<Light> Lights { get; init; } = Array.Empty<Light>();
+        public IReadOnlyList<Plan> Plans { get; init; } = Array.Empty<Plan>();
     }
 
     public sealed record Room : Part
@@ -151,6 +152,19 @@ namespace Vistara.Core
 
         /// Less than 1 mm is rounding, not a change.
         static bool Differs(double a, double b) => Math.Abs(a - b) >= 0.001;
+    }
+
+    /// The picture of a floor plan below the home, to draw rooms over it. Its right side is positive x, its lower side positive z.
+    public sealed record Plan : Part
+    {
+        /// A png or jpg in assets/.
+        public string Image { get; init; } = "";
+        /// The upper left corner of the picture as x and z.
+        public Vec2 Corner { get; init; }
+        /// Width and height of the whole picture in the home.
+        public Vec2 Size { get; init; }
+        /// Of the floor it shows.
+        public double Level { get; init; }
     }
 
     public enum LightKind { Point, Spot, Area }

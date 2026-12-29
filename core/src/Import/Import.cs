@@ -69,12 +69,16 @@ namespace Vistara.Core
             OriginalSize = found.Size,
         };
 
+        internal static readonly Material UsualWall = new Material { Color = "#f2f0ec" };
+        internal static readonly Material UsualFloor = new Material { Color = "#b8a48c", Roughness = 0.6 };
+        internal static readonly Material UsualCeiling = new Material { Color = "#ffffff" };
+
         /// Names stay empty: the app shows its own word for a wall or a category in the language of the user.
         static Edit Build(IReadOnlyList<Room> rooms, IReadOnlyList<Furniture> furniture, IReadOnlyList<Material>? materials = null, IReadOnlyList<Light>? lights = null)
         {
-            var wall = new Material { Id = Part.NewId(), Color = "#f2f0ec" };
-            var floor = new Material { Id = Part.NewId(), Color = "#b8a48c", Roughness = 0.6 };
-            var ceiling = new Material { Id = Part.NewId(), Color = "#ffffff" };
+            var wall = UsualWall with { Id = Part.NewId() };
+            var floor = UsualFloor with { Id = Part.NewId() };
+            var ceiling = UsualCeiling with { Id = Part.NewId() };
             var parts = new List<Part>();
             // A surface no photo shows gets a usual colour, also when the scan names a material: it cannot bring one.
             var made = (materials ?? Array.Empty<Material>()).Select(m => m.Id).ToHashSet();
