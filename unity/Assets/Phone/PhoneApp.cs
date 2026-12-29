@@ -119,12 +119,26 @@ namespace Vistara.Phone
             var type = Path.GetExtension(file);
             if (type == ".glb")
                 _ = Add(file);
+            else if (type == ".link")
+                Fetch(File.ReadAllText(file));
             else if (type != ".jpg" && type != ".png")
                 Say("phone.share.unknown");
             else if (purpose == Inbox.Cover && SelectedRoom != null)
                 CoverWith(file);
             else
                 ui.Ask(file);
+        }
+
+        async void Fetch(string shared)
+        {
+            if (!(WebLink.Find(shared) is { } link))
+                Say("phone.share.unknown");
+            else if (await FromLink(link) is not { } found)
+                return;
+            else if (found.IsModel)
+                await Add(found.File, found.Name);
+            else
+                ui.Ask(found.File, found.Name, found.Size);
         }
 
         // Photos for the Studio

@@ -27,6 +27,15 @@ jq -en --slurpfile en texts/en.json --slurpfile de texts/de.json '
   exit 1
 }
 
+# A key that is there twice silently loses one of its texts.
+for texts in texts/*.json; do
+  twice=$(jq -rn --stream 'inputs | select(length == 2) | .[0][0]' "$texts" | sort | uniq -d)
+  [[ -z $twice ]] || {
+    echo "$texts has these keys twice: $twice" >&2
+    exit 1
+  }
+done
+
 dotnet format core/src --verify-no-changes
 dotnet format core/test --verify-no-changes
 dotnet test core/test --nologo --verbosity quiet

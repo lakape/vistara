@@ -8,11 +8,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using Vistara.Core;
 
-namespace Vistara.Studio
+namespace Vistara.App
 {
     /// Loads a piece from a link: a 3D file, a picture, or the page of a shop with either. Only when the user gives one, and like a browser
     /// without a history: no cookies, and nothing about the home.
-    static class WebLink
+    public static class WebLink
     {
         public sealed class Found
         {
@@ -50,6 +50,10 @@ namespace Vistara.Studio
             return Uri.TryCreate(text, UriKind.Absolute, out var link) && (link.Scheme == "https" || link.Scheme == "http") && link.Host.Contains('.') ? link : null;
         }
 
+        /// The first link in what another app shares, which often has the name of the page before it.
+        public static Uri? Find(string text) =>
+            text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Where(t => t.StartsWith("http", StringComparison.OrdinalIgnoreCase)).Select(Read).FirstOrDefault(l => l != null);
+
         /// Null if the page shows no piece. The file lies in this folder, which is emptied first.
         public static async Task<Found?> Load(Uri link, string folder, Action<float> progress, CancellationToken cancel)
         {
@@ -60,7 +64,7 @@ namespace Vistara.Studio
             var (bytes, from, charset) = await Get(link, MostModel, progress, cancel);
             if (Kept(bytes, folder) is { } itself)
             {
-                itself.Name = Vistara.App.Workbench.NameOf(Uri.UnescapeDataString(from.AbsolutePath));
+                itself.Name = Workbench.NameOf(Uri.UnescapeDataString(from.AbsolutePath));
                 return itself;
             }
             if (bytes.Length > MostPage)

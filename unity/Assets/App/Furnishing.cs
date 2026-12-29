@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 using Vistara.Core;
@@ -51,6 +52,43 @@ namespace Vistara.App
             finally
             {
                 Busy = null;
+            }
+        }
+
+        CancellationTokenSource? loading;
+
+        protected bool IsLoadingLink => loading != null;
+        protected void StopLink() => loading?.Cancel();
+
+        /// What a link of the user leads to. Null if there is nothing, and the user knows why.
+        public async Task<WebLink.Found?> FromLink(Uri link)
+        {
+            if (Busy != null || Shared == null)
+                return null;
+            var into = Shared;
+            (Busy, Progress) = ("shop.loading", -1);
+            using var stop = loading = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+            try
+            {
+                var found = await WebLink.Load(link, Path.Combine(Application.temporaryCachePath, "link"), p => Progress = p, stop.Token);
+                if (into != Shared)
+                    return null;
+                if (found == null)
+                    Say("shop.nothing");
+                return found;
+            }
+            catch (OperationCanceledException)
+            {
+                return null;
+            }
+            catch (Exception e) when (e is System.Net.Http.HttpRequestException || e is IOException || e is UnauthorizedAccessException || e is System.Net.WebException)
+            {
+                Say("shop.failed");
+                return null;
+            }
+            finally
+            {
+                (Busy, loading) = (null, null);
             }
         }
 

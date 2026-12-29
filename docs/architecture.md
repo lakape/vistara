@@ -78,6 +78,7 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 
 - Everything stays on the user's devices. No account, no telemetry, no silent upload.
 - Devices pair with a code and talk encrypted over the local network.
+- The apps open a page on the internet only when the user gives them its link, without cookies.
 - An outside service is only ever opt-in and never receives a scan. An AI assistant that the user connects can read the open home, and the settings of the Studio say how it is connected.
 - Locations are removed from photos in every export. Logs contain no paths and no device names.
 - Tests and screenshots use invented rooms only. `scripts/privacy` guards the repository before each commit and in CI.

@@ -165,7 +165,7 @@ namespace Vistara.Editor
                         new XElement("action", new XAttribute(android + "name", "android.intent.action.SEND")),
                         new XElement("action", new XAttribute(android + "name", "android.intent.action.SEND_MULTIPLE")),
                         new XElement("category", new XAttribute(android + "name", "android.intent.category.DEFAULT")),
-                        new[] { "image/*", "model/*", "application/octet-stream" }.Select(t => new XElement("data", new XAttribute(android + "mimeType", t))))));
+                        new[] { "image/*", "model/*", "application/octet-stream", "text/plain" }.Select(t => new XElement("data", new XAttribute(android + "mimeType", t))))));
             }
             manifest.Save(file);
         }

@@ -543,7 +543,7 @@ namespace Vistara.Studio
             if (what == Window.Model)
             {
                 var link = Add(card, "row");
-                var address = Field(link, "link.title", "");
+                var address = Field(link, "shop.link", "");
                 address.AddToClassList("path");
                 Entered(address, text =>
                 {
@@ -553,7 +553,7 @@ namespace Vistara.Studio
                     return true;
                 });
                 // Whoever clicks it leaves the field, and that starts it.
-                Button(link, "link.load", () => address.Focus());
+                Button(link, "shop.load", () => address.Focus());
             }
             var row = Add(card, "row");
             Button(row, "studio.folder.up", () => browsing = Directory.GetParent(browsing)?.FullName ?? "");

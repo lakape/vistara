@@ -22,6 +22,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -50,7 +51,9 @@ public final class Door extends Activity {
             List<Uri> files = filesOf(asked);
             if (files.size() >= MANY && String.valueOf(asked.getType()).startsWith("image/"))
                 purpose = "photos";
-            take(files);
+            // A browser shares the link of the page.
+            CharSequence text = asked.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            take(files, files.isEmpty() && text != null ? text.toString() : null);
             return;
         }
         Intent choose;
@@ -67,7 +70,7 @@ public final class Door extends Activity {
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (result == RESULT_OK && data != null)
-            take(filesOf(data));
+            take(filesOf(data), null);
         else
             finish();
     }
@@ -101,12 +104,19 @@ public final class Door extends Activity {
         return all;
     }
 
-    private void take(List<Uri> files) {
+    private void take(List<Uri> files, String link) {
         boolean opensApp = getIntent().getAction() != null && getIntent().getAction().startsWith(Intent.ACTION_SEND);
         new Thread(() -> {
             String name = System.currentTimeMillis() + "-" + purpose;
             File inbox = new File(getFilesDir(), "inbox"), part = new File(inbox, name + ".part");
             part.mkdirs();
+            if (link != null) {
+                try (OutputStream to = new FileOutputStream(new File(part, "1.link"))) {
+                    to.write(link.substring(0, Math.min(link.length(), 8192)).getBytes(StandardCharsets.UTF_8));
+                } catch (IOException e) {
+                    // Then nothing arrives.
+                }
+            }
             for (Uri file : files)
                 try {
                     copy(file, part);
