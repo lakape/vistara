@@ -94,6 +94,7 @@ namespace Vistara.Core
         }
 
         /// The whole home in another scale, for a scan that is a little off. Added furniture has its real size already and only moves along.
+        /// The outside is another scan with its own scale.
         /// The level stays where it is.
         public static Edit Scale(Project project, double by, double level = 0)
         {
@@ -116,12 +117,13 @@ namespace Vistara.Core
             foreach (var piece in project.Furniture)
             {
                 var place = At(piece.Position);
-                var after = piece.Source == FurnitureSource.Added
+                var after = piece.Source == FurnitureSource.Outside ? piece : piece.Source == FurnitureSource.Added
                     // What stands on the floor or on a table still does.
                     ? piece with { Position = new Vec3(place.X, Y(piece.Position.Y - piece.Size.Y / 2) + piece.Size.Y / 2, place.Z) }
                     : piece with { Position = place, Size = Add(default, piece.Size, by), OriginalSize = Add(default, piece.OriginalSize, by) };
                 moved[piece.Id] = (piece, after);
-                changes.Add(Change.Replace(piece, after));
+                if (after != piece)
+                    changes.Add(Change.Replace(piece, after));
             }
             foreach (var light in project.Lights)
             {

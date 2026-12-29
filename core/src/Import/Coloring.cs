@@ -69,11 +69,12 @@ namespace Vistara.Core
 
         /// Keeps the triangles and their order, and splits vertices where the texture is cut.
         /// With keepLight the texture shows the surface as it was lit during the scan.
-        /// Texel is the size of a pixel in metres. It grows if the texture would get larger than 2048 pixels.
-        public ColoredMesh Color(Mesh mesh, bool keepLight = false, double texel = 0.002, CancellationToken cancel = default)
+        /// Texel is the size of a pixel in metres. It grows if the texture would get larger than so many pixels.
+        /// Encode writes another kind of picture than png from width, height and rgb.
+        public ColoredMesh Color(Mesh mesh, bool keepLight = false, double texel = 0.002, CancellationToken cancel = default, int most = MaxTexture, Func<int, int, byte[], byte[]>? encode = null)
         {
             parallel.CancellationToken = cancel;
-            var atlas = new ColorAtlas(mesh, (float)texel, MaxTexture);
+            var atlas = new ColorAtlas(mesh, (float)texel, most);
             var painted = painter.Paint(atlas, keepLight);
             int all = 0, seen = 0;
             var rgb = new byte[atlas.Owner.Length * 3];
@@ -86,7 +87,7 @@ namespace Vistara.Core
                 }
                 (rgb[3 * i], rgb[3 * i + 1], rgb[3 * i + 2]) = (ColorSpace.Encode(painted[i].X), ColorSpace.Encode(painted[i].Y), ColorSpace.Encode(painted[i].Z));
             }
-            return new ColoredMesh(atlas.Mesh, ColorFiles.WritePng(new Picture(atlas.Width, atlas.Height, rgb)), all == 0 ? 0 : (double)seen / all);
+            return new ColoredMesh(atlas.Mesh, encode?.Invoke(atlas.Width, atlas.Height, rgb) ?? ColorFiles.WritePng(new Picture(atlas.Width, atlas.Height, rgb)), all == 0 ? 0 : (double)seen / all);
         }
 
         /// Paint or a repeating texture for each wall, floor and ceiling. Paint that looks the same becomes one material.

@@ -122,7 +122,8 @@ namespace Vistara.Core
         public double Metallic { get; init; }
     }
 
-    public enum FurnitureSource { Scanned, Added }
+    /// Outside: the house and its garden as they are seen from outside, as one piece around the rooms. It is no furniture to walk around.
+    public enum FurnitureSource { Scanned, Added, Outside }
 
     public sealed record Furniture : Part
     {

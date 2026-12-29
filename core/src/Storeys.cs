@@ -41,12 +41,12 @@ namespace Vistara.Core
 
         public static double Below(Project project) => Math.Round(Of(project).DefaultIfEmpty(Usual).First() - Usual, 2);
 
-        /// Only what is on these storeys. The materials are those that nothing else uses.
+        /// Only what is on these storeys, so without the outside. The materials are those that nothing else uses.
         public static Project Only(Project project, Func<int, bool> storey)
         {
             var storeys = Of(project);
             bool Is(double height) => storey(At(storeys, height));
-            var furniture = project.Furniture.Where(f => Is(f.Position.Y)).ToArray();
+            var furniture = project.Furniture.Where(f => f.Source != FurnitureSource.Outside && Is(f.Position.Y)).ToArray();
             var ids = new HashSet<string>(furniture.Select(f => f.Id));
             var rooms = project.Rooms.Where(r => Is(r.Level)).ToArray();
             var others = new HashSet<string?>(project.Rooms.Except(rooms).SelectMany(Arranging.Materials));
