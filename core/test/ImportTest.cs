@@ -66,6 +66,18 @@ public sealed class ImportTest(ITestOutputHelper output) : IDisposable
         Assert.Contains(result.Pieces, p => p != null);
     }
 
+    /// Rooms of a scan have the same form as those of a project, but the materials they can name are not there.
+    [Fact]
+    public void A_scan_that_names_a_material_is_imported()
+    {
+        var invented = InventedScan.OneRoom(new(), cell: 0.05f);
+        var rooms = invented.Scan.Rooms.Select(r => r with { FloorMaterial = "oak", Walls = r.Walls.Select(x => x with { Material = "paint" }).ToArray() }).ToArray();
+        var folder = ProjectFolder.Create(Path.Combine(dir, "home"), new Project { Name = "Invented" });
+        ProjectFolder.WriteScan(folder.ScanFolder("invented"), invented.Scan with { Rooms = rooms });
+        File.WriteAllBytes(Path.Combine(folder.ScanFolder("invented"), Scan.Mesh), PlyBytes(invented.Mesh));
+        Assert.Single(folder.Load().Apply(Import.Run(folder, "invented")).Rooms);
+    }
+
     /// One room with every difficulty: found, missed, touching and overlapping furniture.
     [Fact]
     public void A_scan_becomes_a_project_with_every_piece_on_its_own()
