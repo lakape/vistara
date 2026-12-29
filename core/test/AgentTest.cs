@@ -42,6 +42,8 @@ public sealed class AgentTest
             return Task.FromResult((name, new Vec3(2, 0.8, 0.9)));
         }
         public Task<(string, string)> KeepPhoto(string file, Vec3 size) => throw new NotSupportedException();
+        public bool CanShape => false;
+        public void Shape(string id) => throw new NotSupportedException();
         public Task<byte[]> Look(Sight sight, int storey, Vec3 from, Vec3 to) => Task.FromResult(new byte[] { 0x89, 1, 2 });
     }
 

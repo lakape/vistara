@@ -455,7 +455,7 @@ namespace Vistara.Core
         }
 
         /// Continues each chart a few pixels, or its border would show when the texture is drawn smaller.
-        static void Bleed(ColorAtlas atlas, Vector4[] colors)
+        public static void Bleed(ColorAtlas atlas, Vector4[] colors)
         {
             var (w, h) = (atlas.Width, atlas.Height);
             var filled = new bool[atlas.Owner.Length];

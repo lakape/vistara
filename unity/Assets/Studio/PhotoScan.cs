@@ -109,7 +109,7 @@ namespace Vistara.Studio
         }
 
         /// A path may hold blanks, and one that ends in a backslash must not swallow the closing quote.
-        static string Quoted(string text)
+        public static string Quoted(string text)
         {
             var end = text.Length - text.TrimEnd('\\').Length;
             return "\"" + text.Replace("\"", "\\\"") + new string('\\', end) + "\"";

@@ -104,7 +104,11 @@ namespace Vistara.App
             try
             {
                 var (glb, photo) = await CutOut(file, size, to);
-                return into == Shared && await Put(glb, new Furniture { Name = name, Photo = photo, Size = size }, into, to);
+                if (into != Shared || !await Put(glb, new Furniture { Name = name, Photo = photo, Size = size }, into, to))
+                    return false;
+                Busy = null;
+                CutOutAdded(SelectedFurniture!);
+                return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException)
             {
@@ -117,22 +121,26 @@ namespace Vistara.App
             }
         }
 
+        /// A stand-in from a photo is in the room now.
+        protected virtual void CutOutAdded(Furniture piece) { }
+
         static async Task<(byte[] Glb, string Photo)> CutOut(string file, Vec3 size, ProjectFolder to)
         {
             var bytes = ReadPicture(file);
-            var picture = Read(bytes);
+            var picture = Read(bytes, true);
             var (width, height, pixels) = (picture.width, picture.height, picture.GetPixels32());
             Destroy(picture);
             return await Task.Run(() =>
             {
-                var rgb = new byte[pixels.Length * 3];
+                var (rgb, cover) = (new byte[pixels.Length * 3], new byte[pixels.Length]);
                 for (var i = 0; i < pixels.Length; i++)
                 {
                     // Rows start at the bottom.
-                    var at = ((height - 1 - i / width) * width + i % width) * 3;
-                    (rgb[at], rgb[at + 1], rgb[at + 2]) = (pixels[i].r, pixels[i].g, pixels[i].b);
+                    var place = (height - 1 - i / width) * width + i % width;
+                    var p = OnWhite(pixels[i]);
+                    (rgb[place * 3], rgb[place * 3 + 1], rgb[place * 3 + 2], cover[place]) = (p.r, p.g, p.b, pixels[i].a);
                 }
-                var piece = new PhotoPiece(width, height, rgb);
+                var piece = new PhotoPiece(width, height, rgb, cover);
                 using var model = new MemoryStream();
                 Glb.Write(model, piece.Mesh(size), piece.Png());
                 return (model.ToArray(), to.AddAsset(new MemoryStream(bytes), TypeOf(bytes)));
@@ -257,7 +265,9 @@ namespace Vistara.App
             }
         }
 
-        protected static Texture2D Read(byte[] bytes)
+        static Color32 OnWhite(Color32 p) => Color32.Lerp(new Color32(255, 255, 255, 255), new Color32(p.r, p.g, p.b, 255), p.a / 255f);
+
+        protected static Texture2D Read(byte[] bytes, bool keepsClear = false)
         {
             var isPicture = bytes.Length > 4 && (bytes[0] == 0x89 && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G' || bytes[0] == 0xFF && bytes[1] == 0xD8);
             var picture = new Texture2D(2, 2, TextureFormat.RGBA32, true);
@@ -269,10 +279,10 @@ namespace Vistara.App
             (picture.wrapMode, picture.anisoLevel, picture.filterMode) = (TextureWrapMode.Clamp, 1, FilterMode.Trilinear);
             // A plan without a background is drawn on white paper.
             var pixels = picture.GetPixels32();
-            if (pixels.Any(p => p.a < 255))
+            if (!keepsClear && pixels.Any(p => p.a < 255))
             {
                 for (var i = 0; i < pixels.Length; i++)
-                    pixels[i] = Color32.Lerp(new Color32(255, 255, 255, 255), new Color32(pixels[i].r, pixels[i].g, pixels[i].b, 255), pixels[i].a / 255f);
+                    pixels[i] = OnWhite(pixels[i]);
                 picture.SetPixels32(pixels);
                 picture.Apply();
             }

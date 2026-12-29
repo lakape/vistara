@@ -15,7 +15,7 @@ Scan your home, rearrange the furniture that is really in it, change light and c
 
 - **Scan and edit at once:** the furniture in a scan is separate from the start. Move it, resize it or delete it, and the wall and floor behind it are there.
 - **Light and colours:** repaint walls, swap floors, place lamps and change the time of day.
-- **Furniture from the web:** add a 3D file or a product photo with its dimensions to the scanned room.
+- **Furniture from the web:** add a 3D file, the link of a shop or a product photo with its dimensions to the scanned room. A photo becomes a real 3D model on your own computer.
 - **Tell an AI what you want:** connect Claude Code or another AI program, and it draws rooms, moves walls and furnishes them in the open Studio while you watch.
 - **Walk through it:** from room to room in VR or on the desktop, with changes shared live between both.
 - **Stays with you:** no account, no cloud, no telemetry. Scans never leave your devices.

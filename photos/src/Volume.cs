@@ -181,6 +181,50 @@ sealed class Volume
         return Large([.. parts.SelectMany(p => p.Vertices)], [.. triangles.SelectMany(t => t)], 64 * cell * cell);
     }
 
+    /// The same for a whole cube of values that are more than 0 inside. X runs fastest.
+    public static (Vector3[] Vertices, int[] Triangles) Surface(float[] field, int count, float cell, Vector3 origin)
+    {
+        var numbers = new int[field.Length];
+        var (vertices, triangles) = (new List<Vector3>(), new List<int>());
+        int At(int x, int y, int z) => (z * count + y) * count + x;
+        for (var z = 0; z < count - 1; z++)
+            for (var y = 0; y < count - 1; y++)
+                for (var x = 0; x < count - 1; x++)
+                {
+                    var (sum, crossings) = (Vector3.Zero, 0);
+                    for (var e = 0; e < 12; e++)
+                    {
+                        var (axis, u, v) = (e / 4, e & 1, e >> 1 & 1);
+                        var (ax, ay, az) = axis == 0 ? (0, u, v) : axis == 1 ? (u, 0, v) : (u, v, 0);
+                        var (bx, by, bz) = (ax + (axis == 0 ? 1 : 0), ay + (axis == 1 ? 1 : 0), az + (axis == 2 ? 1 : 0));
+                        var (a, b) = (field[At(x + ax, y + ay, z + az)], field[At(x + bx, y + by, z + bz)]);
+                        if (a > 0 == b > 0)
+                            continue;
+                        sum += Vector3.Lerp(new(ax, ay, az), new(bx, by, bz), a / (a - b));
+                        crossings++;
+                    }
+                    if (crossings == 0)
+                        continue;
+                    numbers[At(x, y, z)] = vertices.Count;
+                    vertices.Add(origin + (new Vector3(x, y, z) + sum / crossings) * cell);
+                }
+        void Square(bool flip, int a, int b, int c, int d) =>
+            triangles.AddRange(flip ? [numbers[a], numbers[b], numbers[c], numbers[a], numbers[c], numbers[d]] : [numbers[a], numbers[c], numbers[b], numbers[a], numbers[d], numbers[c]]);
+        for (var z = 1; z < count - 1; z++)
+            for (var y = 1; y < count - 1; y++)
+                for (var x = 1; x < count - 1; x++)
+                {
+                    var here = field[At(x, y, z)] > 0;
+                    if (here != field[At(x + 1, y, z)] > 0)
+                        Square(here, At(x, y - 1, z - 1), At(x, y, z - 1), At(x, y, z), At(x, y - 1, z));
+                    if (here != field[At(x, y + 1, z)] > 0)
+                        Square(here, At(x - 1, y, z - 1), At(x - 1, y, z), At(x, y, z), At(x, y, z - 1));
+                    if (here != field[At(x, y, z + 1)] > 0)
+                        Square(here, At(x - 1, y - 1, z), At(x, y - 1, z), At(x, y, z), At(x - 1, y, z));
+                }
+        return Large([.. vertices], [.. triangles], 64 * cell * cell);
+    }
+
     /// Leaves out connected pieces with less than this area, and the vertices nothing uses.
     static (Vector3[] Vertices, int[] Triangles) Large(Vector3[] vertices, int[] triangles, float least)
     {

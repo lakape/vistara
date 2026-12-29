@@ -118,6 +118,25 @@ namespace Vistara.App
             return (to.ToArray(), answer.RequestMessage.RequestUri, charset);
         }
 
+        /// A file whose length is known, too large for the memory.
+        public static async Task Save(Uri link, string file, long length, Action<long> progress, CancellationToken cancel)
+        {
+            using var answer = await client.GetAsync(link, HttpCompletionOption.ResponseHeadersRead, cancel);
+            answer.EnsureSuccessStatusCode();
+            using var from = await answer.Content.ReadAsStreamAsync();
+            using var to = File.Create(file);
+            var part = new byte[1 << 18];
+            for (int read; (read = await from.ReadAsync(part, 0, part.Length, cancel)) > 0;)
+            {
+                await to.WriteAsync(part, 0, read, cancel);
+                if (to.Length > length)
+                    break;
+                progress(to.Length);
+            }
+            if (to.Length != length)
+                throw new IOException("Not the file that was asked for.");
+        }
+
         /// What a file is says its start, not the server.
         static Found? Kept(byte[] bytes, string folder)
         {

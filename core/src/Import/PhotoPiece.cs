@@ -9,25 +9,61 @@ namespace Vistara.Core
     {
         /// Of the texture and of the outline, along the longer side.
         const int MostPixels = 1024, MostCells = 160;
-        /// How far a colour may be from that of the background.
-        const int Tolerance = 24;
+        /// How far a colour may be from that of the background. Beyond the lower one it may only fade, as a shadow does:
+        /// the edge of something white on white is a small step.
+        const int Tolerance = 24, Sure = 8, Fade = 5;
 
         readonly Picture picture;
         readonly bool[] covered;
+        readonly bool[] inside;
         readonly int columns, rows;
 
-        /// 8 bit per channel, red first, rows from the top.
-        public PhotoPiece(int width, int height, byte[] rgb)
+        /// 8 bit per channel, red first, rows from the top. Some pictures say themselves what belongs to the piece: 255 does, 0 does not.
+        public PhotoPiece(int width, int height, byte[] rgb, byte[]? cover = null)
         {
             if (width < 1 || height < 1 || rgb.Length != width * height * 3)
                 throw new ArgumentException("Not a picture.");
             var small = Shrink(width, height, rgb);
-            var piece = Piece(small);
+            if (cover != null && cover.All(c => c == 255))
+                cover = null;
+            // The same way as the colours, which have 3 values per pixel.
+            var piece = cover == null ? Piece(small) : Shrink(width, height, cover.SelectMany(c => new[] { c, c, c }).ToArray()).Rgb.Where((_, i) => i % 3 == 0).Select(c => c > 127).ToArray();
+            if (!piece.Contains(true))
+                throw new FormatException("There is nothing to see in this picture.");
+            HasGround = piece.Contains(false);
             (picture, piece) = Crop(small, piece);
+            inside = piece;
             Bleed(picture, piece);
             var cell = Math.Max(1, Math.Max(picture.Width, picture.Height) / (double)MostCells);
             (columns, rows) = ((int)Math.Ceiling(picture.Width / cell), (int)Math.Ceiling(picture.Height / cell));
             covered = Cells(piece);
+        }
+
+        /// Whether the piece stands out from an even background.
+        public bool HasGround { get; }
+
+        /// The piece in the middle of a square with this many pixels per side, of which its longer side fills a share.
+        /// Red, green and blue from 0 to 1 for each pixel, and how much of the pixel belongs to the piece.
+        public (float[] Rgb, float[] Share) Framed(int side, double fills)
+        {
+            var (rgb, share) = (new float[side * side * 3], new float[side * side]);
+            var step = Math.Max(picture.Width, picture.Height) / (side * fills);
+            for (var y = 0; y < side; y++)
+                for (var x = 0; x < side; x++)
+                {
+                    // The mean of 4 x 4 places in the pixel.
+                    for (var k = 0; k < 16; k++)
+                    {
+                        var u = (int)Math.Floor((x + (k % 4 + 0.5) / 4 - side / 2.0) * step + picture.Width / 2.0);
+                        var v = (int)Math.Floor((y + (k / 4 + 0.5) / 4 - side / 2.0) * step + picture.Height / 2.0);
+                        var i = Math.Clamp(v, 0, picture.Height - 1) * picture.Width + Math.Clamp(u, 0, picture.Width - 1);
+                        if (u >= 0 && v >= 0 && u < picture.Width && v < picture.Height && inside[i])
+                            share[y * side + x] += 1 / 16f;
+                        for (var c = 0; c < 3; c++)
+                            rgb[(y * side + x) * 3 + c] += picture.Rgb[i * 3 + c] / (16 * 255f);
+                    }
+                }
+            return (rgb, share);
         }
 
         /// Width by height of what is left without the empty border.
@@ -161,21 +197,23 @@ namespace Vistara.Core
             var (w, h) = (p.Width, p.Height);
             var border = Enumerable.Range(0, w).SelectMany(x => new[] { x, (h - 1) * w + x }).Concat(Enumerable.Range(0, h).SelectMany(y => new[] { y * w, y * w + w - 1 })).Distinct().ToArray();
             var ground = Enumerable.Range(0, 3).Select(c => (int)border.Select(i => p.Rgb[i * 3 + c]).OrderBy(v => v).ElementAt(border.Length / 2)).ToArray();
-            bool IsGround(int i) => Math.Abs(p.Rgb[i * 3] - ground[0]) <= Tolerance && Math.Abs(p.Rgb[i * 3 + 1] - ground[1]) <= Tolerance && Math.Abs(p.Rgb[i * 3 + 2] - ground[2]) <= Tolerance;
+            bool IsNear(int i, int most) => Math.Abs(p.Rgb[i * 3] - ground[0]) <= most && Math.Abs(p.Rgb[i * 3 + 1] - ground[1]) <= most && Math.Abs(p.Rgb[i * 3 + 2] - ground[2]) <= most;
+            bool IsGround(int i) => IsNear(i, Tolerance);
+            bool Goes(int from, int to) => IsNear(to, Sure) || (IsGround(to) && Enumerable.Range(0, 3).All(c => Math.Abs(p.Rgb[from * 3 + c] - p.Rgb[to * 3 + c]) <= Fade));
 
             var whole = Enumerable.Repeat(true, w * h).ToArray();
             if (border.Count(IsGround) < border.Length * 0.7)
                 return whole;
             var piece = (bool[])whole.Clone();
             foreach (var i in border.Where(IsGround))
-                Spread(i, piece, w, h, IsGround, null);
+                Spread(i, piece, w, h, Goes, null);
 
             // What is small beside the piece is a logo or dirt.
             var left = (bool[])piece.Clone();
             var parts = new List<List<int>>();
             for (var i = 0; i < left.Length; i++)
                 if (left[i])
-                    Spread(i, left, w, h, _ => true, parts);
+                    Spread(i, left, w, h, (_, __) => true, parts);
             var most = parts.Select(part => part.Count).DefaultIfEmpty(0).Max();
             if (most < w * h / 100)
                 return whole;
@@ -186,7 +224,7 @@ namespace Vistara.Core
         }
 
         /// Clears everything that is connected with a pixel.
-        static void Spread(int from, bool[] set, int w, int h, Func<int, bool> goes, List<List<int>>? parts)
+        static void Spread(int from, bool[] set, int w, int h, Func<int, int, bool> goes, List<List<int>>? parts)
         {
             if (!set[from])
                 return;
@@ -194,7 +232,7 @@ namespace Vistara.Core
             set[from] = false;
             for (var n = 0; n < found.Count; n++)
                 foreach (var i in Around(found[n], w, h))
-                    if (set[i] && goes(i))
+                    if (set[i] && goes(found[n], i))
                     {
                         set[i] = false;
                         found.Add(i);
