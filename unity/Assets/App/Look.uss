@@ -7,7 +7,7 @@
     --accent: rgb(74, 144, 217);
 }
 
-.root { flex-grow: 1; color: var(--text); font-size: 14px; }
+.root { flex-grow: 1; color: var(--text); font-size: 14px; -unity-font-definition: url("project://database/Assets/Settings/Letters.asset"); }
 
 .bar { position: absolute; left: 0; right: 0; top: 0; height: 48px; padding: 0 12px; flex-direction: row; align-items: center; background-color: var(--ground); border-bottom-width: 1px; border-color: var(--line); }
 .title { margin: 0 12px; -unity-font-style: bold; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
