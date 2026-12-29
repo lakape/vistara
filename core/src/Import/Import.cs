@@ -76,13 +76,15 @@ namespace Vistara.Core
             var floor = new Material { Id = Part.NewId(), Color = "#b8a48c", Roughness = 0.6 };
             var ceiling = new Material { Id = Part.NewId(), Color = "#ffffff" };
             var parts = new List<Part>();
-            // A surface no photo shows gets a usual colour.
+            // A surface no photo shows gets a usual colour, also when the scan names a material: it cannot bring one.
+            var made = (materials ?? Array.Empty<Material>()).Select(m => m.Id).ToHashSet();
+            string Of(string? id, Material usual) => id != null && made.Contains(id) ? id : usual.Id;
             var painted = rooms.Select(r => r with
             {
                 Id = Part.NewId(),
-                FloorMaterial = r.FloorMaterial ?? floor.Id,
-                CeilingMaterial = r.CeilingMaterial ?? ceiling.Id,
-                Walls = r.Walls.Select(w => w with { Material = w.Material ?? wall.Id }).ToArray(),
+                FloorMaterial = Of(r.FloorMaterial, floor),
+                CeilingMaterial = Of(r.CeilingMaterial, ceiling),
+                Walls = r.Walls.Select(w => w with { Material = Of(w.Material, wall) }).ToArray(),
             }).ToArray();
             var used = new HashSet<string?>(painted.SelectMany(r => r.Walls.Select(w => w.Material).Append(r.FloorMaterial).Append(r.CeilingMaterial)));
             parts.AddRange(new[] { wall, floor, ceiling }.Concat(materials ?? Array.Empty<Material>()).Where(m => used.Contains(m.Id)));

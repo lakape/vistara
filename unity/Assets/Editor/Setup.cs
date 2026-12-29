@@ -6,6 +6,8 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.TextCore.LowLevel;
+using UnityEngine.TextCore.Text;
 using UnityEngine.UIElements;
 using Vistara.App;
 using Vistara.Headset;
@@ -46,6 +48,7 @@ namespace Vistara.Editor
             GraphicsSettings.defaultRenderPipeline = pc;
             Levels(("Basic", basic), ("Comfort", comfort), ("PC", pc));
             Contact(pc);
+            Letters();
             Scenes();
             AssetDatabase.SaveAssets();
             Debug.Log("Setup: done");
@@ -95,6 +98,21 @@ namespace Vistara.Editor
             EditorUtility.SetDirty(renderer);
         }
 
+        /// The interface has its own font: with the one inside of Unity, about 1 of 20 starts of the Studio showed no text at all.
+        static void Letters()
+        {
+            const string path = Folder + "/Letters.asset";
+            if (AssetDatabase.LoadAssetAtPath<FontAsset>(path) != null)
+                return;
+            var from = AssetDatabase.LoadAssetAtPath<Font>("Assets/Plugins/LiberationSans/LiberationSans.ttf");
+            var font = FontAsset.CreateFontAsset(from, 56, 6, GlyphRenderMode.SDFAA, 1024, 1024, AtlasPopulationMode.Dynamic, true);
+            AssetDatabase.CreateAsset(font, path);
+            (font.atlasTexture.name, font.material.name) = ("Letters", "Letters");
+            AssetDatabase.AddObjectToAsset(font.atlasTexture, font);
+            AssetDatabase.AddObjectToAsset(font.material, font);
+            EditorUtility.SetDirty(font);
+        }
+
         static void Scenes()
         {
             var assets = Keep<AppAssets>($"{Folder}/App.asset");
@@ -106,8 +124,8 @@ namespace Vistara.Editor
             assets.highlight = Material("Highlight", "Universal Render Pipeline/Unlit", new Color(0.29f, 0.56f, 0.85f, 0.22f), true);
             assets.line = Material("Line", "Universal Render Pipeline/Unlit", new Color(0.35f, 0.65f, 1), false);
             assets.bulb = Material("Bulb", "Universal Render Pipeline/Unlit", new Color(1, 0.93f, 0.8f), false);
-            assets.english = AssetDatabase.LoadAssetAtPath<TextAsset>("Packages/org.vistara.texts/en.json");
-            assets.german = AssetDatabase.LoadAssetAtPath<TextAsset>("Packages/org.vistara.texts/de.json");
+            assets.english = AssetDatabase.LoadAssetAtPath<UnityEngine.TextAsset>("Packages/org.vistara.texts/en.json");
+            assets.german = AssetDatabase.LoadAssetAtPath<UnityEngine.TextAsset>("Packages/org.vistara.texts/de.json");
             EditorUtility.SetDirty(assets);
 
             var panel = Keep<PanelSettings>($"{Folder}/StudioPanel.asset");
