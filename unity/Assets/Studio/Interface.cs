@@ -26,10 +26,6 @@ namespace Vistara.Studio
         /// Where the last model came from.
         string models = Path.Combine(Home, "Downloads");
         float messageUntil;
-        /// The photo of a piece that is being added, and what the shop says about it: width, height, depth.
-        (string File, Texture2D Look) photo;
-        string pieceName = "";
-        readonly double?[] pieceSize = new double?[3];
 
         public Interface(StudioApp app, VisualElement root) : base(app, true)
         {
@@ -61,7 +57,7 @@ namespace Vistara.Studio
         public string? Said { get; set; }
 
         /// A key of the texts.
-        public void Say(string key)
+        public override void Say(string key)
         {
             Said = key;
             message.Clear();
@@ -278,7 +274,7 @@ namespace Vistara.Studio
             else if (IsBrowsing)
                 DrawFolders();
             else if (window == Window.Piece && app.IsOpen)
-                DrawPiece();
+                DrawPiece(Card("furniture.add"), () => window = Window.None);
             else if (!app.IsOpen)
             {
                 var card = Card(null);
@@ -428,56 +424,6 @@ namespace Vistara.Studio
         static readonly string[] PictureEndings = { ".png", ".jpg", ".jpeg" };
         static readonly string[] PlanEndings = PictureEndings.Concat(new[] { ".pdf", ".dxf" }).ToArray();
 
-        void BeginPiece(string file)
-        {
-            var look = StudioApp.Look(file);
-            if (look == null)
-            {
-                Say("photo_piece.failed");
-                window = Window.None;
-                return;
-            }
-            if (photo.Look != null)
-                UnityEngine.Object.Destroy(photo.Look);
-            (photo, pieceName, window) = ((file, look), StudioApp.NameOf(file), Window.Piece);
-            Array.Clear(pieceSize, 0, 3);
-        }
-
-        /// What cannot be seen in the photo.
-        void DrawPiece()
-        {
-            var card = Card("furniture.add");
-            var picture = new Image { image = photo.Look, scaleMode = ScaleMode.ScaleToFit };
-            picture.AddToClassList("photo");
-            card.Add(picture);
-            Entered(Field(card, "plan.name", pieceName), text =>
-            {
-                pieceName = text.Trim();
-                return true;
-            });
-            Size("size.width", 0);
-            Size("size.depth", 2);
-            Size("size.height", 1);
-            card.Add(new Label(Texts.Get("photo_piece.help")));
-            var row = Add(card, "row");
-            Button(row, "scan.close", () => window = Window.None);
-            var add = Button(row, "photo_piece.add", () =>
-            {
-                window = Window.None;
-                _ = app.AddPhoto(photo.File, pieceName, new Vec3(pieceSize[0]!.Value, pieceSize[1]!.Value, pieceSize[2]!.Value));
-            });
-            add.AddToClassList("main");
-            add.SetEnabled(pieceSize.All(s => s != null));
-
-            void Size(string key, int axis) => Entered(Field(card, key, pieceSize[axis] is { } metres ? Texts.Show(metres) : ""), text =>
-            {
-                if (!Core.Length.TryRead(text, Texts.Units, out var wanted) || !Fits(wanted))
-                    return false;
-                pieceSize[axis] = wanted;
-                return true;
-            });
-        }
-
         /// Files or folders that were dropped on the window: whatever they are, as if they were chosen in the dialog for it.
         public async void Drop(string[] paths)
         {
@@ -521,8 +467,8 @@ namespace Vistara.Studio
                 window = Window.None;
                 if (app.SelectedRoom != null)
                     app.CoverWith(path);
-                else
-                    BeginPiece(path);
+                else if (BeginPiece(path))
+                    window = Window.Piece;
             }
             else
                 Say(app.IsOpen ? "drop.unknown" : "drop.closed");
@@ -636,7 +582,7 @@ namespace Vistara.Studio
                     {
                         models = Path.GetDirectoryName(folder)!;
                         if (PictureEndings.Any(e => folder.EndsWith(e, StringComparison.OrdinalIgnoreCase)))
-                            BeginPiece(folder);
+                            window = BeginPiece(folder) ? Window.Piece : Window.None;
                         else
                             _ = app.Add(folder);
                     }

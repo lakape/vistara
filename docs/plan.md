@@ -19,7 +19,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [ ] Release builds for every platform in `release.yml`, once the apps exist
 - [x] Project format: rooms, objects, lights and materials, readable by every app (#3)
 - [x] Metric and imperial lengths, shown and typed (#3)
-- [ ] Switch between both in every app. Done: iPhone, Studio, VR
+- [x] Switch between both in every app (#63)
 
 **Try first, with throwaway code**
 
@@ -81,4 +81,6 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 
 **Android app**
 
-- [ ] Take photos for the Studio, view rooms, send furniture from the share menu
+- [x] See the rooms, walk through them and change them (#63)
+- [x] Furniture from the share menu: 3D files and product photos (#63)
+- [ ] Send photos to the Studio for rooms (#64)

@@ -15,7 +15,7 @@ namespace Vistara.App
 
     /// An open project and what the user does with it, the same in the Studio and on a headset.
     /// Every change is an edit of the core, so undo, saving and other devices need nothing else.
-    public abstract class Workbench : MonoBehaviour
+    public abstract partial class Workbench : MonoBehaviour
     {
         [SerializeField] protected AppAssets assets = null!;
         [SerializeField] protected PanelSettings panel = null!;

@@ -1,7 +1,7 @@
 {
   "name": "Vistara.App.Tests",
   "rootNamespace": "Vistara.App.Tests",
-  "references": ["Vistara.Core", "Vistara.App", "Vistara.Studio", "Vistara.Headset", "UnityEngine.TestRunner"],
+  "references": ["Vistara.Core", "Vistara.App", "Vistara.Studio", "Vistara.Headset", "Vistara.Phone", "UnityEngine.TestRunner"],
   "overrideReferences": true,
   "precompiledReferences": ["nunit.framework.dll"],
   "defineConstraints": ["UNITY_INCLUDE_TESTS"]

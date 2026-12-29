@@ -118,7 +118,7 @@ namespace Vistara.Core.Sync
                         break;
                     case Hold hold:
                         if (!Hold(peer.Number, hold.Part))
-                            peer.Send(new Held { Parts = Held });
+                            peer.Send(new Held { Parts = new Dictionary<string, int>(Held) });
                         break;
                     case Drag drag:
                         if (!drag.IsValid)
@@ -170,7 +170,7 @@ namespace Vistara.Core.Sync
             if (catchesUp)
                 foreach (var (edited, _) in logged.Skip(logged.Count - (int)behind))
                     peer.Send(edited);
-            peer.Send(new Held { Parts = Held });
+            peer.Send(new Held { Parts = new Dictionary<string, int>(Held) });
             foreach (var drag in Moving.Values)
                 peer.Send(drag);
         }
@@ -253,7 +253,7 @@ namespace Vistara.Core.Sync
             {
                 seen[part] = clock();
                 Held = With(Held, part, by);
-                Broadcast(new Held { Parts = Held });
+                Broadcast(new Held { Parts = new Dictionary<string, int>(Held) });
             }
             return true;
         }
@@ -277,7 +277,7 @@ namespace Vistara.Core.Sync
                 seen.Remove(part);
             Held = left;
             Moving = Without(Moving, part => !left.ContainsKey(part));
-            Broadcast(new Held { Parts = Held });
+            Broadcast(new Held { Parts = new Dictionary<string, int>(Held) });
         }
 
         void Broadcast(object message, int except = -1)

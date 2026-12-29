@@ -10,6 +10,7 @@ using UnityEditor.XR.Management;
 using UnityEditor.XR.Management.Metadata;
 using UnityEditor.XR.OpenXR.Features;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.XR.Management;
 using UnityEngine.XR.OpenXR;
 using UnityEngine.XR.OpenXR.Features;
@@ -20,29 +21,18 @@ namespace Vistara.Editor
     public static class Builds
     {
         public const string StartScene = "Assets/Headset/Start.unity";
-        public const string StudioScene = "Assets/Studio/Studio.unity", HeadsetScene = "Assets/Headset/Headset.unity";
+        public const string StudioScene = "Assets/Studio/Studio.unity", HeadsetScene = "Assets/Headset/Headset.unity", PhoneScene = "Assets/Phone/Phone.unity";
         const string OpenXr = "Assets/XR";
 
         /// Can also draw for a headset that is connected to the computer. With VISTARA_PRETENDED_HEADSET=1 it finds one that does not exist.
-        public static void Windows()
-        {
-            try
-            {
-                UseOpenXr(BuildTargetGroup.Standalone);
-                Studio(BuildTarget.StandaloneWindows64, "Windows/Vistara.exe", "win-x64");
-            }
-            finally
-            {
-                ForgetOpenXr();
-            }
-        }
-        public static void MacOS() => Studio(BuildTarget.StandaloneOSX, "macOS/Vistara.app", "osx-arm64");
-        public static void Linux() => Studio(BuildTarget.StandaloneLinux64, "Linux/Vistara.x86_64", "linux-x64");
+        public static void Windows() => Studio(BuildTarget.StandaloneWindows64, "Windows/Vistara.exe", "win-x64", true);
+        public static void MacOS() => Studio(BuildTarget.StandaloneOSX, "macOS/Vistara.app", "osx-arm64", false);
+        public static void Linux() => Studio(BuildTarget.StandaloneLinux64, "Linux/Vistara.x86_64", "linux-x64", false);
 
         /// With the photo program beside it: dotnet publish photos/src -c Release -r win-x64 --self-contained -o photos/bin/win-x64
-        static void Studio(BuildTarget target, string path, string system)
+        static void Studio(BuildTarget target, string path, string system, bool draws)
         {
-            Build(target, path, StartScene, StudioScene, HeadsetScene);
+            WithOpenXr(BuildTargetGroup.Standalone, draws, () => Build(target, path, StartScene, StudioScene, HeadsetScene));
             var from = "../photos/bin/" + system;
             if (Directory.Exists(from))
                 FileUtil.ReplaceDirectory(from, Path.Combine("Build", Path.GetDirectoryName(path)!, "Photos"));
@@ -50,25 +40,32 @@ namespace Vistara.Editor
                 Debug.LogWarning($"Build: without the photo program, as {from} is not there.");
         }
 
-        public static void Headset()
+        public static void Phone() => Android("org.vistara.app", "Phone/Vistara.apk", PhoneScene, false);
+
+        public static void Headset() => Android("org.vistara.headset", "Headset/Vistara.apk", HeadsetScene, true);
+
+        static void Android(string id, string path, string scene, bool isHeadset)
         {
             var before = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
+            var draws = PlayerSettings.GetGraphicsAPIs(BuildTarget.Android);
             try
             {
-                UseOpenXr(BuildTargetGroup.Android);
-                // Only the Studio unpacks models, and this is 20 MB.
+                // Vulkan does not work well on every phone.
+                if (!isHeadset)
+                    PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan, GraphicsDeviceType.OpenGLES3 });
+                PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, id);
+                // A headset gets no model that is packed, and this is 20 MB.
                 foreach (var plugin in PluginImporter.GetImporters(BuildTarget.Android).Where(p => p.assetPath.Contains("com.unity.cloud.draco")))
-                    plugin.SetIncludeInBuildDelegate(_ => false);
-                PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "org.vistara.headset");
+                    plugin.SetIncludeInBuildDelegate(_ => !isHeadset);
                 // A compiler needs up to 1 GB. One for every core fills the memory of a laptop and takes longer.
                 PlayerSettings.SetAdditionalIl2CppArgs("--jobs=" + Math.Max(1, Math.Min(SystemInfo.processorCount, SystemInfo.systemMemorySize / 2048)));
-                Build(BuildTarget.Android, "Headset/Vistara.apk", HeadsetScene);
+                WithOpenXr(BuildTargetGroup.Android, isHeadset, () => Build(BuildTarget.Android, path, scene));
             }
             finally
             {
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, before);
+                PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, draws);
                 PlayerSettings.SetAdditionalIl2CppArgs("");
-                ForgetOpenXr();
             }
         }
 
@@ -80,9 +77,23 @@ namespace Vistara.Editor
                 throw new BuildFailedException("Vistara was not built.");
         }
 
+        static void WithOpenXr(BuildTargetGroup group, bool isOn, Action build)
+        {
+            try
+            {
+                UseOpenXr(group, isOn);
+                build();
+            }
+            finally
+            {
+                ForgetOpenXr();
+            }
+        }
+
         /// Switches OpenXR on with every headset and controller the package knows. It writes a list of all of them,
         /// with settings of this computer, so that is made for each build and never committed.
-        static void UseOpenXr(BuildTargetGroup group)
+        /// Without a headset everything in the list is off: the package stops every build that does not have one.
+        static void UseOpenXr(BuildTargetGroup group, bool isOn)
         {
             Directory.CreateDirectory(OpenXr);
             var path = OpenXr + "/Management.asset";
@@ -92,11 +103,13 @@ namespace Vistara.Editor
             EditorBuildSettings.AddConfigObject(XRGeneralSettings.settingsKey, all, true);
             if (!all.HasManagerSettingsForBuildTarget(group))
                 all.CreateDefaultManagerSettingsForBuildTarget(group);
-            if (!XRPackageMetadataStore.AssignLoader(all.ManagerSettingsForBuildTarget(group), typeof(OpenXRLoader).FullName, group))
+            if (!isOn)
+                XRPackageMetadataStore.RemoveLoader(all.ManagerSettingsForBuildTarget(group), typeof(OpenXRLoader).FullName, group);
+            else if (!XRPackageMetadataStore.AssignLoader(all.ManagerSettingsForBuildTarget(group), typeof(OpenXRLoader).FullName, group))
                 throw new BuildFailedException("OpenXR cannot be switched on.");
 
             // On a computer only the VR app looks for a headset, not the Studio.
-            all.SettingsForBuildTarget(group).InitManagerOnStart = group == BuildTargetGroup.Android;
+            all.SettingsForBuildTarget(group).InitManagerOnStart = isOn && group == BuildTargetGroup.Android;
 
             FeatureHelpers.RefreshFeatures(group);
             var settings = OpenXRSettings.GetSettingsForBuildTargetGroup(group);
@@ -107,7 +120,7 @@ namespace Vistara.Editor
                 var type = feature.GetType();
                 var isObsolete = Attribute.IsDefined(type, typeof(ObsoleteAttribute));
                 // Controllers, and what a kind of headset needs in its manifest.
-                feature.enabled = !isObsolete && (type.Name.EndsWith("ControllerProfile") || Label(feature).EndsWith(" Support") || (pretends && type.Name == "MockRuntime"));
+                feature.enabled = isOn && !isObsolete && (type.Name.EndsWith("ControllerProfile") || Label(feature).EndsWith(" Support") || (pretends && type.Name == "MockRuntime"));
                 EditorUtility.SetDirty(feature);
             }
             EditorUtility.SetDirty(settings);
@@ -125,7 +138,8 @@ namespace Vistara.Editor
     }
 
     /// Android copies the files of an app to the account of the user, also the key of this device and the rooms.
-    public sealed class NoBackup : IPostGenerateGradleAndroidProject
+    /// The phone app is in the menu for sharing too.
+    public sealed class Manifest : IPostGenerateGradleAndroidProject
     {
         public int callbackOrder => 100;
 
@@ -134,7 +148,25 @@ namespace Vistara.Editor
             var file = Path.Combine(path, "src/main/AndroidManifest.xml");
             var manifest = XDocument.Load(file);
             XNamespace android = "http://schemas.android.com/apk/res/android";
-            manifest.Root!.Element("application")!.SetAttributeValue(android + "allowBackup", "false");
+            var app = manifest.Root!.Element("application")!;
+            app.SetAttributeValue(android + "allowBackup", "false");
+            if (PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android) == "org.vistara.app")
+            {
+                // OpenXR writes its settings also when it is off, and with them the keyboard of the phone does not open.
+                var boot = Path.Combine(path, "src/main/assets/bin/Data/boot.config");
+                File.WriteAllLines(boot, File.ReadAllLines(boot).Where(l => !l.StartsWith("xr-")).ToArray());
+                app.Add(new XElement("activity",
+                    new XAttribute(android + "name", "org.vistara.app.Door"),
+                    new XAttribute(android + "exported", "true"),
+                    new XAttribute(android + "excludeFromRecents", "true"),
+                    new XAttribute(android + "theme", "@android:style/Theme.DeviceDefault.Light.Dialog.NoActionBar"),
+                    new XAttribute(android + "configChanges", "orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density"),
+                    new XElement("intent-filter",
+                        new XElement("action", new XAttribute(android + "name", "android.intent.action.SEND")),
+                        new XElement("action", new XAttribute(android + "name", "android.intent.action.SEND_MULTIPLE")),
+                        new XElement("category", new XAttribute(android + "name", "android.intent.category.DEFAULT")),
+                        new[] { "image/*", "model/*", "application/octet-stream" }.Select(t => new XElement("data", new XAttribute(android + "mimeType", t))))));
+            }
             manifest.Save(file);
         }
     }

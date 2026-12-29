@@ -70,7 +70,8 @@ namespace Vistara.Core.Sync
     /// All held parts and who holds them.
     sealed record Held
     {
-        public IReadOnlyDictionary<string, int> Parts { get; init; } = new Dictionary<string, int>();
+        /// Not an interface: apps that are compiled ahead have nothing to fill it with, and the connection would end here.
+        public Dictionary<string, int> Parts { get; init; } = new Dictionary<string, int>();
     }
 
     /// Where a held piece is right now. May get lost, and is no part of the project.

@@ -1,10 +1,10 @@
 using System.Linq;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
-using Vistara.App;
 using Vistara.Core;
 
-namespace Vistara.Studio
+namespace Vistara.App
 {
     /// The camera: around the home from outside, or through it on foot.
     public sealed class Rig : MonoBehaviour
@@ -16,12 +16,13 @@ namespace Vistara.Studio
 
         Camera eye = null!;
         CharacterController body = null!;
-        StudioApp app = null!;
+        Workbench app = null!;
         Vector3 target;
         float distance = 10, yaw = 35, pitch = 50;
         Quaternion look = Quaternion.identity;
         /// Fills the picture until the user moves it.
         Plan? fit;
+        Bounds? whole;
 
         public Camera Camera => eye;
         public bool Walks { get; private set; }
@@ -31,7 +32,7 @@ namespace Vistara.Studio
 
         float EyeLevel => Height switch { EyeHeight.Sitting => 1.2f, EyeHeight.Child => 1.1f, _ => 1.65f };
 
-        public static Rig Create(StudioApp app)
+        public static Rig Create(Workbench app)
         {
             var rig = new GameObject("Rig").AddComponent<Rig>();
             rig.app = app;
@@ -47,6 +48,11 @@ namespace Vistara.Studio
             var data = rig.eye.gameObject.AddComponent<UniversalAdditionalCameraData>();
             (data.renderPostProcessing, data.antialiasing) = (true, AntialiasingMode.None);
             rig.Place();
+            // Bright light is rolled off, not cut off.
+            var curve = ScriptableObject.CreateInstance<VolumeProfile>();
+            curve.Add<Tonemapping>(true).mode.value = TonemappingMode.Neutral;
+            var volume = new GameObject("Look").AddComponent<Volume>();
+            (volume.isGlobal, volume.sharedProfile) = (true, curve);
             return rig;
         }
 
@@ -62,7 +68,7 @@ namespace Vistara.Studio
             foreach (var corner in corners)
                 bounds.Encapsulate(corner);
             target = bounds.center + Vector3.up * 0.8f;
-            distance = FarFrom(bounds, eye.aspect);
+            (whole, distance) = (bounds, FarFrom(bounds, eye.aspect));
             (yaw, pitch) = (35, 50);
             Place();
         }
@@ -80,7 +86,7 @@ namespace Vistara.Studio
 
         public void Lay(Plan plan)
         {
-            (Walks, IsFlat, fit) = (false, true, plan);
+            (Walks, IsFlat, fit, whole) = (false, true, plan, null);
             body.enabled = false;
             Fit();
         }
@@ -104,7 +110,7 @@ namespace Vistara.Studio
         /// The home got another scale, seen from the same place in it.
         public void Scale(float by)
         {
-            (target, distance, fit) = (target * by, distance * by, null);
+            (target, distance, fit, whole) = (target * by, distance * by, null, null);
             if (Walks)
             {
                 body.enabled = false;
@@ -117,6 +123,7 @@ namespace Vistara.Studio
         /// Near enough to see one piece and what is around it.
         public void LookAt(Vector3 place)
         {
+            whole = null;
             if (Walks)
                 look = Quaternion.LookRotation(place + Vector3.up * 0.5f - eye.transform.position);
             else
@@ -142,6 +149,7 @@ namespace Vistara.Studio
         {
             if (on == Walks)
                 return;
+            whole = null;
             if (!on)
             {
                 (target, yaw) = (transform.position + Vector3.up * 0.8f, look.eulerAngles.y);
@@ -152,9 +160,17 @@ namespace Vistara.Studio
             if (!(RoomInView() is { } room))
                 return;
             transform.position = RoomMesh.FreeSpot(room);
-            look = Quaternion.Euler(0, yaw, 0);
+            look = Quaternion.Euler(0, FreeView(), 0);
             Walks = body.enabled = true;
             Place();
+        }
+
+        /// Where most of the room can be seen, not the wall in front of the nose.
+        float FreeView()
+        {
+            var from = transform.position + Vector3.up * EyeLevel;
+            float Far(float turn) => Physics.Raycast(from, Quaternion.Euler(0, turn, 0) * Vector3.forward, out var hit, 30) ? hit.distance : 30;
+            return Enumerable.Range(0, 24).Select(i => i * 15f).OrderByDescending(t => Mathf.Min(Far(t - 15), Far(t), Far(t + 15))).First();
         }
 
         public void Turn(Vector2 pixels)
@@ -177,7 +193,7 @@ namespace Vistara.Studio
         {
             if (Walks)
                 return;
-            fit = pixels == Vector2.zero ? fit : null;
+            (fit, whole) = pixels == Vector2.zero ? (fit, whole) : (null, null);
             if (IsFlat)
             {
                 target -= Down * pixels * (eye.orthographicSize * 2 / eye.pixelHeight);
@@ -198,7 +214,7 @@ namespace Vistara.Studio
             distance = Mathf.Clamp(distance * Mathf.Pow(0.88f, steps), 1, IsFlat ? 180 : 80);
             if (IsFlat && pointer is { } at)
                 target += (target - Vector3.Scale(eye.ScreenPointToRay(at).origin, new Vector3(1, 0, 1)) - Vector3.up * target.y) * (distance / before - 1);
-            fit = null;
+            (fit, whole) = (null, null);
             Place();
         }
 
@@ -244,6 +260,11 @@ namespace Vistara.Studio
         {
             if (fit != null)
                 Fit();
+            if (whole is { } home && !Mathf.Approximately(distance, FarFrom(home, eye.aspect)))
+            {
+                distance = FarFrom(home, eye.aspect);
+                Place();
+            }
             eye.backgroundColor = Walks ? Sky(app.Project) : Calm;
         }
     }

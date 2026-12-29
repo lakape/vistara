@@ -3,8 +3,6 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using UnityEngine;
-using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
 using UnityEngine.UIElements;
 using Vistara.App;
 using Vistara.Core;
@@ -29,10 +27,6 @@ namespace Vistara.Studio
         public PlanTable Table { get; private set; } = null!;
         public StudioServer? Server => server;
         public string Path => folder?.Path ?? "";
-        /// What takes a while, as a key of the texts. Null if nothing does.
-        public string? Busy { get; private set; }
-        /// From 0 to 1, or less than 0 if nobody knows.
-        public float Progress { get; private set; }
         public bool CanCancel => photos != null;
         /// How the last photos went, until the user has read it.
         public PhotoReport? Report { get; set; }
@@ -259,10 +253,6 @@ namespace Vistara.Studio
                 LetAssistant(true);
             drop = new FileDrop();
 
-            var look = ScriptableObject.CreateInstance<VolumeProfile>();
-            look.Add<Tonemapping>(true).mode.value = TonemappingMode.Neutral;
-            var volume = new GameObject("Look").AddComponent<Volume>();
-            (volume.isGlobal, volume.sharedProfile) = (true, look);
 
             // Vistara <folder of a project>
             if (!Application.isEditor && Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(IsProject) is { } path)
@@ -437,9 +427,6 @@ namespace Vistara.Studio
             await Task.Run(() => Directory.Delete(scan, true));
             return true;
         }
-
-        /// A larger picture does not fit onto every graphics card.
-        const long MostPicture = 64L << 20;
 
         /// One page of a drawing, as the user looks at it before it is used.
         public sealed class Sheet
@@ -641,55 +628,6 @@ namespace Vistara.Studio
             }
         }
 
-        /// Covers the selected surface with a picture, for example of a wallpaper.
-        public bool CoverWith(string file)
-        {
-            if (!(SelectedRoom is { } room) || folder == null)
-                return false;
-            try
-            {
-                var picture = Read(ReadPicture(file));
-                // Small enough for a headset. Writing it again also leaves out where a photo was taken.
-                var by = Mathf.Min(1, 1024f / Mathf.Max(picture.width, picture.height));
-                var (width, height) = (Mathf.Max(1, (int)(picture.width * by)), Mathf.Max(1, (int)(picture.height * by)));
-                var canvas = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-                Graphics.Blit(picture, canvas);
-                var small = new Texture2D(width, height, TextureFormat.RGB24, false);
-                var before = RenderTexture.active;
-                RenderTexture.active = canvas;
-                small.ReadPixels(new Rect(0, 0, width, height), 0, 0);
-                RenderTexture.active = before;
-                RenderTexture.ReleaseTemporary(canvas);
-                var asset = folder.AddAsset(new MemoryStream(small.EncodeToJPG(90)), "jpg");
-                Destroy(picture);
-                Destroy(small);
-                Do(Cover(Selected!.Area, _ => new Core.Material { Texture = asset, TextureSize = new Vec2(1, (double)height / width) }));
-                return true;
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException)
-            {
-                ui.Say("photo_piece.failed");
-                return false;
-            }
-        }
-
-        static byte[] ReadPicture(string file) => new FileInfo(file).Length <= MostPicture ? File.ReadAllBytes(file) : throw new FormatException("Too big.");
-
-        static string TypeOf(byte[] picture) => picture[0] == 0x89 ? "png" : "jpg";
-
-        /// To show it before it is used. Null if it is not a picture.
-        public static Texture2D? Look(string file)
-        {
-            try
-            {
-                return Read(ReadPicture(file));
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException)
-            {
-                return null;
-            }
-        }
-
         /// A photo of a plan often lies on its side. Only before anything is drawn over it.
         public void TurnPlan()
         {
@@ -725,28 +663,6 @@ namespace Vistara.Studio
             }
         }
 
-        static Texture2D Read(byte[] bytes)
-        {
-            var isPicture = bytes.Length > 4 && (bytes[0] == 0x89 && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G' || bytes[0] == 0xFF && bytes[1] == 0xD8);
-            var picture = new Texture2D(2, 2, TextureFormat.RGBA32, true);
-            if (!isPicture || !picture.LoadImage(bytes))
-            {
-                Destroy(picture);
-                throw new FormatException("Not a picture.");
-            }
-            (picture.wrapMode, picture.anisoLevel, picture.filterMode) = (TextureWrapMode.Clamp, 1, FilterMode.Trilinear);
-            // A plan without a background is drawn on white paper.
-            var pixels = picture.GetPixels32();
-            if (pixels.Any(p => p.a < 255))
-            {
-                for (var i = 0; i < pixels.Length; i++)
-                    pixels[i] = Color32.Lerp(new Color32(255, 255, 255, 255), new Color32(pixels[i].r, pixels[i].g, pixels[i].b, 255), pixels[i].a / 255f);
-                picture.SetPixels32(pixels);
-                picture.Apply();
-            }
-            return picture;
-        }
-
         public void StopPhotos() => photos?.Cancel();
 
         /// A scan that a phone has sent becomes rooms and furniture beside what is there already.
@@ -773,147 +689,6 @@ namespace Vistara.Studio
             {
                 Busy = null;
             }
-        }
-
-        /// More than this does not go to other devices.
-        const long MostModel = 256L << 20;
-
-        /// Puts the model of a file into the room in view, in its real size.
-        public async Task<bool> Add(string file)
-        {
-            if (Busy != null || server == null)
-                return false;
-            var (into, to) = (server, folder!);
-            (Busy, Progress) = ("furniture.adding", -1);
-            try
-            {
-                if (new FileInfo(file).Length > MostModel)
-                    throw new FormatException("Too big.");
-                var bytes = await Task.Run(() => File.ReadAllBytes(file));
-                if (into != server)
-                    return false;
-                var (light, isLighter) = await ModelLightener.Run(bytes);
-                if (into != server || !await Put(light, new Furniture { Name = NameOf(file) }, into, to))
-                    return false;
-                if (isLighter)
-                    ui.Say("furniture.lightened");
-                return true;
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException)
-            {
-                ui.Say("furniture.add.failed");
-                return false;
-            }
-            finally
-            {
-                Busy = null;
-            }
-        }
-
-        public static string NameOf(string file) => System.IO.Path.GetFileNameWithoutExtension(file).Replace('_', ' ').Trim();
-
-        /// Puts a stand-in for a piece into the room in view: what the photo shows of it, in the size that the shop gives.
-        public async Task<bool> AddPhoto(string file, string name, Vec3 size)
-        {
-            if (Busy != null || server == null)
-                return false;
-            var (into, to) = (server, folder!);
-            (Busy, Progress) = ("photo_piece.adding", -1);
-            try
-            {
-                var (glb, photo) = await CutOut(file, size, to);
-                return into == server && await Put(glb, new Furniture { Name = name, Photo = photo, Size = size }, into, to);
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException)
-            {
-                ui.Say("photo_piece.failed");
-                return false;
-            }
-            finally
-            {
-                Busy = null;
-            }
-        }
-
-        static async Task<(byte[] Glb, string Photo)> CutOut(string file, Vec3 size, ProjectFolder to)
-        {
-            var bytes = ReadPicture(file);
-            var picture = Read(bytes);
-            var (width, height, pixels) = (picture.width, picture.height, picture.GetPixels32());
-            Destroy(picture);
-            return await Task.Run(() =>
-            {
-                var rgb = new byte[pixels.Length * 3];
-                for (var i = 0; i < pixels.Length; i++)
-                {
-                    // Rows start at the bottom.
-                    var at = ((height - 1 - i / width) * width + i % width) * 3;
-                    (rgb[at], rgb[at + 1], rgb[at + 2]) = (pixels[i].r, pixels[i].g, pixels[i].b);
-                }
-                var piece = new PhotoPiece(width, height, rgb);
-                using var model = new MemoryStream();
-                Glb.Write(model, piece.Mesh(size), piece.Png());
-                return (model.ToArray(), to.AddAsset(new MemoryStream(bytes), TypeOf(bytes)));
-            });
-        }
-
-        /// Null if another project is open by now.
-        async Task<(string Asset, Vector3 Size)?> Keep(byte[] glb, StudioServer into, ProjectFolder to)
-        {
-            var kept = await view.Keep(glb, () => to.AddAsset(new MemoryStream(glb), "glb"));
-            if (into != server)
-                return null;
-            if (!(kept is { } model) || !(model.Size.magnitude > 0 && model.Size.magnitude < 1e6f))
-                throw new FormatException("There is nothing to see in this model.");
-            return (model.Asset, Metres(model.Size));
-        }
-
-        static FormatException Gone => new FormatException("Another project is open now.");
-
-        /// For a piece that somebody else puts into the room.
-        public async Task<(string Asset, Vec3 Size)> KeepModel(byte[] glb)
-        {
-            var (into, to) = (server ?? throw Gone, folder!);
-            var (light, _) = await ModelLightener.Run(glb);
-            var (asset, size) = into == server ? await Keep(light, into, to) ?? throw Gone : throw Gone;
-            return (asset, new Vec3(Math.Round(size.x, 4), Math.Round(size.y, 4), Math.Round(size.z, 4)));
-        }
-
-        public async Task<(string Asset, string Photo)> KeepPhoto(string file, Vec3 size)
-        {
-            var (into, to) = (server ?? throw Gone, folder!);
-            var (glb, photo) = await CutOut(file, size, to);
-            var (asset, _) = into == server ? await Keep(glb, into, to) ?? throw Gone : throw Gone;
-            return (asset, photo);
-        }
-
-        /// Keeps the model and has the piece stand at a free place. Without a size it gets that of the model.
-        async Task<bool> Put(byte[] glb, Furniture like, StudioServer into, ProjectFolder to)
-        {
-            if (!(await Keep(glb, into, to) is { } model))
-                return false;
-            var size = like.Size.X > 0 ? like.Size.SizeToUnity() : model.Size;
-            var spot = RoomInView() is { } room ? RoomMesh.FreeSpot(room, size) : Vector3.zero;
-            var real = new Vec3(Math.Round(size.x, 4), Math.Round(size.y, 4), Math.Round(size.z, 4));
-            var piece = like with
-            {
-                Id = Part.NewId(),
-                Source = FurnitureSource.Added,
-                Model = model.Asset,
-                Position = (spot + Vector3.up * (size.y / 2)).ToVistara(),
-                Size = real,
-                OriginalSize = real,
-            };
-            Do(_ => Edit.Of(Change.Add(piece)));
-            Select(new Selection(piece.Id));
-            return true;
-        }
-
-        /// glTF counts in metres, but many files are in centimetres or millimetres. No piece is 20 m long.
-        static Vector3 Metres(Vector3 size)
-        {
-            var longest = Mathf.Max(size.x, size.y, size.z);
-            return Vector3.Max(size * (longest > 500 ? 0.001f : longest > 20 ? 0.01f : 1), Vector3.one * 0.01f);
         }
 
         static string Free(string path)
