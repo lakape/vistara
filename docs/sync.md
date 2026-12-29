@@ -19,7 +19,7 @@ The Studio listens and holds the valid state. Every other device connects to it.
 
 Every device has one X25519 key pair for good, created on the first start. The iPhone keeps it in the keychain.
 
-1. The device sends 9 bytes: `vistara`, the version `1`, then `p` to pair or `s` for a session. These 9 bytes are also the prologue of the handshake.
+1. The device sends 9 bytes: `vistara`, the version `2`, then `p` to pair or `s` for a session. These 9 bytes are also the prologue of the handshake.
 2. From here on everything is a frame: 2 bytes of length, then the content.
 3. `Noise_XX_25519_ChaChaPoly_SHA256` (noiseprotocol.org) with empty payloads:
 
@@ -70,11 +70,12 @@ The content of a frame is `00 | bytes`, or `01 | bytes` if the message goes on i
 | 11 | `Drag` | both | `part`, `by`, `position`, `rotation`, `size` |
 | 12 | `Ping` | both | after 3 s without another message. 10 s of silence end the connection |
 | 13 | `ScanOffer` | device | `id`, `files` with `name`, `size`, `hash` (SHA-256) |
-| 14 | `ScanResult` | Studio | `id`, `ok` |
+| 14 | `ScanResult` | Studio | `id`, `ok`, `reason` if not: `unfit` (too large, or files that do not belong to a scan), `taken`, `damaged`, `newer` |
 | 15 | `Get` | both | `scan` or none for an asset, `name`, `from`, `count` up to 61440 |
 | 16 | `Data` | both | binary: `from` (8 bytes), size of the whole file (8 bytes), content |
 | 17 | `Missing` | both | there is no such file |
 | 18 | `Unpaired` | Studio | this device is not paired any more |
+| 19 | `ScanWaits` | Studio | `id`: its disk cannot be written, and it goes on by itself later |
 
 A device that only sends scans leaves out `Join` and everything from 4 to 11.
 
@@ -103,9 +104,9 @@ A device that only sends scans leaves out `Join` and everything from 4 to 11.
 - Whoever needs a file asks for it piece by piece with `Get`, and each `Get` is answered in order by `Data` or `Missing`. Up to 16 can be open. A device asks for fewer when answers take longer than 50 ms, so edits do not wait behind files on a slow network. Pieces are only sent when no other message waits.
 - **Assets:** each side looks for assets its project names and its folder lacks. After `Missing` it asks again a second later.
 - **Scans:** the device offers a scan with all its files, and the Studio asks for what it lacks, `scan.json` last. A device offers it again after each connection until `ScanResult`.
-- A file is `<name>.part` until its hash is right. A scan is in `scans/<id>.part/` until all of it is there and `scan.json` is valid. What is already there is not sent again. A scan with the id of another one, whose `scan.json` has a different hash, gets `ScanResult` without `ok` and stays on the device.
+- A file is `<name>.part` until its hash is right. A scan is in `scans/<id>.part/` until all of it is there and `scan.json` is valid. What is already there is not sent again. A scan with the id of another one, whose `scan.json` has a different hash, is `taken` and stays on the device.
 - Names must pass `Rules.IsAsset`, `IsId` and `IsScanFile`. Limits: 256 MiB per asset, 4 GiB per file of a scan, 16 GiB and 10,000 files per scan.
-- If the disk cannot be written, the transfer stops, the app gets a notice, and it goes on 10 s later.
+- If the disk cannot be written, the transfer stops, the app gets a notice, the device gets `ScanWaits`, and it goes on 10 s later.
 
 ## Against misuse
 

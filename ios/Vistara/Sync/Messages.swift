@@ -10,6 +10,7 @@ enum Message: Equatable {
     case data(from: Int64, size: Int64, content: Data)
     case missing
     case unpaired
+    case scanWaits(ScanWaits)
 
     struct Open: Codable, Equatable { var project, log: String }
 
@@ -25,9 +26,15 @@ enum Message: Equatable {
     }
 
     struct ScanResult: Codable, Equatable {
+        /// Other ones may come with a newer Studio.
+        enum Reason: String { case unfit, taken, damaged, newer }
         var id: String
         var ok: Bool
+        var reason: String?
     }
+
+    /// The Studio cannot write to its disk. It goes on by itself as soon as it can.
+    struct ScanWaits: Codable, Equatable { var id: String }
 
     /// Without a scan it asks for an asset of the project, and this iPhone has none.
     struct Get: Codable, Equatable {
@@ -54,6 +61,7 @@ enum Message: Equatable {
             return data + content
         case .missing: return Data([17]) + Data("{}".utf8)
         case .unpaired: return Data([18]) + Data("{}".utf8)
+        case .scanWaits(let waits): return try json(19, waits)
         }
     }
 
@@ -72,11 +80,12 @@ enum Message: Equatable {
         case 12:
             _ = try json(Empty.self, [])
             self = .ping
-        case 14: self = .scanResult(try json(ScanResult.self, ["id", "ok"]))
+        case 14: self = .scanResult(try json(ScanResult.self, ["id", "ok", "reason"]))
         case 15: self = .get(try json(Get.self, ["scan", "name", "from", "count"]))
         case 18:
             _ = try json(Empty.self, [])
             self = .unpaired
+        case 19: self = .scanWaits(try json(ScanWaits.self, ["id"]))
         default: throw SyncError.broken
         }
     }

@@ -125,7 +125,7 @@ final class Frames: @unchecked Sendable {
 
     init(_ socket: Socket) { self.socket = socket }
 
-    static func prologue(pairs: Bool) -> Data { Data("vistara\u{1}\(pairs ? "p" : "s")".utf8) }
+    static func prologue(pairs: Bool) -> Data { Data("vistara\u{2}\(pairs ? "p" : "s")".utf8) }
 
     /// Knows is asked before this iPhone has said who it is.
     static func connect(_ socket: Socket, me: Handshake.Key, pairs: Bool, knows: (String) -> Bool) async throws -> Frames {

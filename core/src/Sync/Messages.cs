@@ -112,7 +112,18 @@ namespace Vistara.Core.Sync
     {
         public string Id { get; init; } = "";
         public bool Ok { get; init; }
+        /// Null if the scan has arrived, or the Studio just does not want more of them.
+        public ScanProblem? Reason { get; init; }
     }
+
+    /// The Studio cannot write to its disk. The scan goes on by itself as soon as it can.
+    sealed record ScanWaits
+    {
+        public string Id { get; init; } = "";
+    }
+
+    /// Unfit: too large, or with files that do not belong to a scan. Taken: another scan with this id is there. Damaged: its files do not fit together. Newer: from an app that is newer than the Studio.
+    enum ScanProblem { Unfit, Taken, Damaged, Newer }
 
     /// Asks for a piece of an asset, or of a file of an offered scan.
     sealed record Get
@@ -150,7 +161,7 @@ namespace Vistara.Core.Sync
         {
             (typeof(void), _ => throw new FormatException()),
             Kind<Open>(), Kind<Join>(), Kind<Welcome>(), Kind<Edit>(), Kind<Edited>(), Kind<Refused>(), Kind<Saved>(), Kind<Hold>(), Kind<Release>(),
-            Kind<Held>(), Kind<Drag>(), Kind<Ping>(), Kind<ScanOffer>(), Kind<ScanResult>(), Kind<Get>(), Kind<Data>(), Kind<Missing>(), Kind<Unpaired>(),
+            Kind<Held>(), Kind<Drag>(), Kind<Ping>(), Kind<ScanOffer>(), Kind<ScanResult>(), Kind<Get>(), Kind<Data>(), Kind<Missing>(), Kind<Unpaired>(), Kind<ScanWaits>(),
         };
 
         static (Type, Func<string, object>) Kind<T>() where T : class => (typeof(T), json => Json.Read<T>(json));

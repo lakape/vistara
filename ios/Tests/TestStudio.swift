@@ -84,10 +84,14 @@ final class TestStudio: @unchecked Sendable {
     }
 
     /// Asks for what is not in the folder yet, and leaves after so many pieces.
-    func fetch(_ frames: Frames, into folder: URL, pieces: Int = .max, result: Bool = true) async throws -> Int {
+    func fetch(_ frames: Frames, into folder: URL, pieces: Int = .max, waits: Bool = false, refuses: String? = nil) async throws -> Int {
         try await frames.send(.open(.init(project: "invented", log: "log-1")))
         let bytes = try await receiveOffer(frames)
         let offer = try JSONDecoder().decode(Message.ScanOffer.self, from: bytes)
+        if waits {
+            try await frames.send(.scanWaits(.init(id: offer.id)))
+            try await Task.sleep(for: .seconds(1))
+        }
         var got = 0
         for file in offer.files {
             let url = folder.appending(path: file.name)
@@ -114,7 +118,7 @@ final class TestStudio: @unchecked Sendable {
             }
             guard Data(SHA256.hash(data: content)).hex == file.hash else { throw SyncError.broken }
         }
-        try await frames.send(.scanResult(.init(id: offer.id, ok: result)))
+        try await frames.send(.scanResult(.init(id: offer.id, ok: refuses == nil, reason: refuses)))
         try await Task.sleep(for: .milliseconds(100))
         return got
     }
