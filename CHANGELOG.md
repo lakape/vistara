@@ -21,3 +21,4 @@ All notable user-visible changes to this project are documented here.
 - The Android app sends photos of rooms to the Studio, which builds the rooms from them. (#64)
 - The Studio builds the house from outside from drone photos and lays it around the rooms. It is what the windows show, also in VR. Not yet tried with real drone photos. (#67)
 - The Studio also runs on Linux. The build for macOS is there too, not yet tried on a Mac. (#69)
+- Pictures from web sites can be used as they are: WebP as a product photo, wallpaper or floor plan, and inside of 3D models. (#70)

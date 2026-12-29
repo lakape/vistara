@@ -12,6 +12,10 @@ const string Usage = """
 
       Draws a floor plan. The line at the end has the number of pages and the real width in metres, if the file says it.
 
+    vistara-photos --picture <file.webp> <picture.png>
+
+      Makes a PNG of it, without what the file says about the place and the camera.
+
     Prints one JSON object per line. The line "cancel" on the input or Ctrl+C stops it, and the next start goes on from there.
     """;
 
@@ -26,10 +30,11 @@ try
 {
     var (folders, options) = (new List<string>(), new Dictionary<string, string>());
     var isPlan = args.FirstOrDefault() == "--plan";
-    for (var i = isPlan ? 1 : 0; i < args.Length; i++)
+    var isPicture = args.FirstOrDefault() == "--picture";
+    for (var i = isPlan || isPicture ? 1 : 0; i < args.Length; i++)
         if (!args[i].StartsWith("--", StringComparison.Ordinal))
             folders.Add(args[i]);
-        else if ((isPlan ? args[i] is "--page" : args[i] is "--distance" or "--colmap" or "--depth-model") && i + 1 < args.Length)
+        else if ((isPlan ? args[i] is "--page" : !isPicture && args[i] is "--distance" or "--colmap" or "--depth-model") && i + 1 < args.Length)
             options[args[i]] = args[++i];
         else
             folders.Clear();
@@ -37,6 +42,12 @@ try
     {
         Console.Error.WriteLine(Usage);
         return 2;
+    }
+    if (isPicture)
+    {
+        WebPicture.Convert(folders[0], folders[1]);
+        report.Line(new { result = "done" });
+        return 0;
     }
     if (isPlan)
     {

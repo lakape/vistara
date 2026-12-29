@@ -246,6 +246,7 @@ namespace Vistara.Studio
         {
             main = System.Threading.SynchronizationContext.Current;
             Begin();
+            FromWebP = PhotoScan.FromWebP;
             Rig = Rig.Create(this);
             Table = new PlanTable(this, assets);
             var document = gameObject.AddComponent<UIDocument>();

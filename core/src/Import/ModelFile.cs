@@ -13,7 +13,7 @@ namespace Vistara.Core
     /// so every device can read it. Animations, cameras, lights and everything the apps do not draw are left out.
     public sealed class ModelFile
     {
-        const string Draco = "KHR_draco_mesh_compression", Packed = "EXT_meshopt_compression", Moved = "KHR_texture_transform";
+        const string Draco = "KHR_draco_mesh_compression", Packed = "EXT_meshopt_compression", Moved = "KHR_texture_transform", WebP = "EXT_texture_webp";
         /// Deeper than this is a circle or an attack.
         const int Deepest = 64;
 
@@ -91,8 +91,9 @@ namespace Vistara.Core
                 int Id(string name) => (int?)draco["attributes"]?[name] ?? -1;
                 packed[part] = new DracoMesh { Bytes = View((int)draco["bufferView"]!), Position = Id("POSITION"), Normal = Id("NORMAL"), Uv = Id(UvOf(part)) };
             }
-            var largest = Used().Select(i => ImageOf(i)).Where(b => b != null).Select(b => SizeOf(b!)).DefaultIfEmpty(0).Max();
-            return (isPacked, (int)Math.Min(int.MaxValue, triangles), used.Length, largest);
+            var pictures = Used().Select(i => ImageOf(i)).Where(b => b != null).ToArray();
+            var largest = pictures.Select(b => SizeOf(b!)).DefaultIfEmpty(0).Max();
+            return (isPacked || pictures.Any(b => IsWebP(b!)), (int)Math.Min(int.MaxValue, triangles), used.Length, largest);
         }
 
         long Count(JToken part)
@@ -256,9 +257,12 @@ namespace Vistara.Core
             .SelectMany(m => Pictures.Select(p => m["pbrMetallicRoughness"]?[p]).Append(m["normalTexture"]))
             .Where(t => t != null).Select(t => (int)t!["index"]!).Distinct();
 
+        /// The usual kind of picture on web sites. Unity cannot read it.
+        public static bool IsWebP(byte[] picture) => picture.Length > 12 && Encoding.ASCII.GetString(picture, 0, 4) == "RIFF" && Encoding.ASCII.GetString(picture, 8, 4) == "WEBP";
+
         byte[]? ImageOf(int texture)
         {
-            if (!((int?)List("textures")[texture]["source"] is { } source))
+            if (!(((int?)List("textures")[texture]["source"] ?? (int?)List("textures")[texture]["extensions"]?[WebP]?["source"]) is { } source))
                 return null;
             var image = List("images")[source];
             if (image["bufferView"] != null)
@@ -351,7 +355,7 @@ namespace Vistara.Core
         /// What a picture of the model shows.
         public enum Shows { Color, ColorWithHoles, Relief, Roughness }
 
-        /// PNG or JPEG files by the number of their texture. Replace them to make them smaller. Null is left out.
+        /// PNG, JPEG or WebP files by the number of their texture. Replace them to make them smaller, WebP always. Null is left out.
         public IEnumerable<(int Texture, byte[] Image, Shows Shows)> Pictures
         {
             get

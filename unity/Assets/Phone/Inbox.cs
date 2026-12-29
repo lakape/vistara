@@ -81,6 +81,19 @@ namespace Vistara.Phone
             return true;
         }
 
+        public static byte[]? FromWebP(byte[] picture)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            using var door = new AndroidJavaClass("org.vistara.app.Door");
+            // Java has no other bytes.
+            var signed = new sbyte[picture.Length];
+            Buffer.BlockCopy(picture, 0, signed, 0, signed.Length);
+            return (byte[]?)(Array?)door.CallStatic<sbyte[]>("fromWebP", signed);
+#else
+            return null;
+#endif
+        }
+
         /// In pixels of the screen.
         public static int UnderKeyboard()
         {
