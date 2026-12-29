@@ -56,6 +56,16 @@ public sealed class ImportTest(ITestOutputHelper output) : IDisposable
         Assert.Equal("image/png", (string?)json["images"]![0]!["mimeType"]);
     }
 
+    /// Scans from photos show more than the rooms that were found in them. Here the room ends in the middle of the sofa.
+    [Fact]
+    public void What_stands_mostly_outside_of_the_rooms_does_not_stop_the_import()
+    {
+        var invented = InventedScan.OneRoom(new(), cell: 0.03f);
+        var room = InventedScan.Room("part", (0, 0), (1, 0), (1, 5), (0, 5));
+        var result = Splitter.Split(invented.Scan with { Rooms = [room], Furniture = [] }, invented.Mesh);
+        Assert.Contains(result.Pieces, p => p != null);
+    }
+
     /// One room with every difficulty: found, missed, touching and overlapping furniture.
     [Fact]
     public void A_scan_becomes_a_project_with_every_piece_on_its_own()
