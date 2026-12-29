@@ -37,6 +37,8 @@ Planned features are in [plan.md](plan.md).
 
 **Colours.** A colour goes on the wall that was clicked, on all walls of the room, on the floor or on the ceiling. Other rooms with the same paint keep it.
 
+**Wood, tiles and wallpaper.** The same place has planks, herringbone, tiles, metro tiles, stripes, woodchip and concrete. Each one takes any colour, its width can be set, and it can be turned by a quarter. *Own picture* in the Studio puts a `.png` or `.jpg` there, for example of a wallpaper from a shop. Type how wide the picture is in reality. The picture has to repeat without a seam, otherwise its edges show.
+
 **Light.** With nothing selected, the panel has time, day, latitude and the direction of north. The sun stands where it really would and shines in through the windows only. The picture adapts to the brightness like an eye, but a night stays darker than a day.
 
 **Devices.** *Connect device* pairs a headset or phone with a code. A scan that arrives is imported at once. [sync.md](sync.md) has the details.

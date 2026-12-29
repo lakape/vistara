@@ -306,6 +306,38 @@ namespace Vistara.Studio
             }
         }
 
+        /// Covers the selected surface with a picture, for example of a wallpaper.
+        public bool CoverWith(string file)
+        {
+            if (!(SelectedRoom is { } room) || folder == null)
+                return false;
+            try
+            {
+                var picture = Read(ReadPicture(file));
+                // Small enough for a headset. Writing it again also leaves out where a photo was taken.
+                var by = Mathf.Min(1, 1024f / Mathf.Max(picture.width, picture.height));
+                var (width, height) = (Mathf.Max(1, (int)(picture.width * by)), Mathf.Max(1, (int)(picture.height * by)));
+                var canvas = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                Graphics.Blit(picture, canvas);
+                var small = new Texture2D(width, height, TextureFormat.RGB24, false);
+                var before = RenderTexture.active;
+                RenderTexture.active = canvas;
+                small.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                RenderTexture.active = before;
+                RenderTexture.ReleaseTemporary(canvas);
+                var asset = folder.AddAsset(new MemoryStream(small.EncodeToJPG(90)), "jpg");
+                Destroy(picture);
+                Destroy(small);
+                Do(Cover(Selected!.Area, _ => new Core.Material { Texture = asset, TextureSize = new Vec2(1, (double)height / width) }));
+                return true;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException)
+            {
+                ui.Say("photo_piece.failed");
+                return false;
+            }
+        }
+
         static byte[] ReadPicture(string file) => new FileInfo(file).Length <= MostPicture ? File.ReadAllBytes(file) : throw new FormatException("Too big.");
 
         static string TypeOf(byte[] picture) => picture[0] == 0x89 ? "png" : "jpg";

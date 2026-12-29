@@ -32,18 +32,19 @@ namespace Vistara.App
             var height = (float)room.Height;
             var build = new Builder();
             Vector3 At(float s, float y, float depth = 0) => start + along * s + Vector3.up * y - inward * depth;
-            void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal) =>
-                build.Quad(a, b, c, d, normal, p => new Vector2(Vector3.Dot(p - start, along), p.y));
+            // In a hole the pattern goes on around the corner.
+            void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal, float aside = 0, float up = 0) =>
+                build.Quad(a, b, c, d, normal, p => new Vector2(Vector3.Dot(p - start, along - inward * aside), p.y - Vector3.Dot(p - start, inward) * up));
 
             var holes = Holes(wall, length, height);
             foreach (var part in Around(holes, 0, length, 0, height))
                 Quad(At(part.xMin, part.yMin), At(part.xMax, part.yMin), At(part.xMax, part.yMax), At(part.xMin, part.yMax), inward);
             foreach (var h in holes)
             {
-                Quad(At(h.xMin, h.yMin), At(h.xMin, h.yMax), At(h.xMin, h.yMax, Depth), At(h.xMin, h.yMin, Depth), along);
-                Quad(At(h.xMax, h.yMin), At(h.xMax, h.yMax), At(h.xMax, h.yMax, Depth), At(h.xMax, h.yMin, Depth), -along);
-                Quad(At(h.xMin, h.yMin), At(h.xMax, h.yMin), At(h.xMax, h.yMin, Depth), At(h.xMin, h.yMin, Depth), Vector3.up);
-                Quad(At(h.xMin, h.yMax), At(h.xMax, h.yMax), At(h.xMax, h.yMax, Depth), At(h.xMin, h.yMax, Depth), Vector3.down);
+                Quad(At(h.xMin, h.yMin), At(h.xMin, h.yMax), At(h.xMin, h.yMax, Depth), At(h.xMin, h.yMin, Depth), along, 1);
+                Quad(At(h.xMax, h.yMin), At(h.xMax, h.yMax), At(h.xMax, h.yMax, Depth), At(h.xMax, h.yMin, Depth), -along, -1);
+                Quad(At(h.xMin, h.yMin), At(h.xMax, h.yMin), At(h.xMax, h.yMin, Depth), At(h.xMin, h.yMin, Depth), Vector3.up, 0, -1);
+                Quad(At(h.xMin, h.yMax), At(h.xMax, h.yMax), At(h.xMax, h.yMax, Depth), At(h.xMin, h.yMax, Depth), Vector3.down, 0, 1);
             }
             return build.Mesh();
         }
