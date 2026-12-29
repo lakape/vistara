@@ -19,12 +19,15 @@ namespace Vistara.Core
         List<int> corners = new List<int>();
         List<byte> classes = new List<byte>();
 
-        /// Null if nothing is left in front of the walls.
+        /// Null if nothing is left in front of the walls, or nothing of it is in a room.
         public static Splitter.Piece? Build(Surface surface, byte[] classes, int[] owner, int[] rooms, List<int> triangles,
             Shell shell, Splitter.Box? box)
         {
+            var room = triangles.Where(t => rooms[t] >= 0).GroupBy(t => rooms[t]).OrderByDescending(g => g.Count()).FirstOrDefault();
+            if (room == null)
+                return null;
             var piece = new Closing();
-            var space = shell.Spaces[triangles.GroupBy(t => rooms[t]).OrderByDescending(g => g.Count()).First().Key];
+            var space = shell.Spaces[room.Key];
             piece.Take(surface, classes, owner, triangles);
             piece.Attach(space);
             if (piece.classes.Count == 0)
