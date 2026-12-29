@@ -113,12 +113,19 @@ namespace Vistara.Core
             var arrives = new Vector3[nodes];
             var little = 0.01f * average;
             if (keepLight)
-                Array.Fill(arrives, average);
+                Array.Fill(arrives, Usual());
             else
                 Parallel.For(0, nodes, parallel, n => arrives[n] = light.At(atlas.Position[n], atlas.Normal[n]) + little);
             Soften(atlas, arrives);
             Finish(atlas, coarse, fine, arrives);
             return coarse;
+        }
+
+        /// What turns a pixel of most photos into light. Divided by it, the picture is as bright as they are.
+        Vector3 Usual()
+        {
+            float Middle(Func<Vector3, float> of) => views.Select(v => of(v.Gain)).OrderBy(g => g).ElementAt(views.Count / 2);
+            return new Vector3(Middle(g => g.X), Middle(g => g.Y), Middle(g => g.Z));
         }
 
         /// Next to the foot of a sofa the depth is right for both the sofa and the floor. The mesh tells them apart.
