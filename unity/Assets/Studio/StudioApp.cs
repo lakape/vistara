@@ -8,6 +8,7 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.UIElements;
 using Vistara.App;
 using Vistara.Core;
+using Vistara.Core.Agent;
 using Vistara.Core.Sync;
 
 namespace Vistara.Studio
@@ -144,6 +145,72 @@ namespace Vistara.Studio
                 base.Delete();
         }
 
+        // The assistant
+
+        /// Null if it is switched off.
+        public AgentDoor? Assistant { get; private set; }
+
+        /// It stays like this until the user changes it.
+        public void LetAssistant(bool isOn)
+        {
+            if (isOn == (Assistant != null))
+                return;
+            if (!IsPrivate)
+                PlayerPrefs.SetInt("assistant", isOn ? 1 : 0);
+            Assistant?.Dispose();
+            Assistant = null;
+            if (isOn)
+                try
+                {
+                    Assistant = new AgentDoor(this, assets, main, IsPrivate ? System.IO.Path.Combine(Application.temporaryCachePath, "identity") : Keys, IsPrivate ? McpServer.DefaultPort + 100 : McpServer.DefaultPort);
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is System.Net.HttpListenerException || e is System.Net.Sockets.SocketException)
+                {
+                    ui.Say("assistant.failed");
+                }
+        }
+
+        /// The last message to the user.
+        public string? Said { get => ui.Said; set => ui.Said = value; }
+
+        /// A step that the user did not make. What the user is moving stays in the hand, and new rooms come into the picture.
+        public bool Assist(Func<SharedProject, bool> step)
+        {
+            if (server == null)
+                return false;
+            var rooms = Project.Rooms.Count;
+            var worked = step(server.Shared);
+            Draw();
+            if (worked && Project.Rooms.Count != rooms)
+            {
+                if (View == StudioView.Overview)
+                    Rig.Frame(Project);
+                else if (Table.IsOn && Table.Plan == null)
+                    Rig.Lay(Table.Paper);
+            }
+            return worked;
+        }
+
+        /// A new home with nothing in it.
+        public bool Create(string name)
+        {
+            var isKnown = System.IO.Path.GetInvalidFileNameChars();
+            var clean = new string(name.Select(c => isKnown.Contains(c) || c == '/' || c == '\\' ? ' ' : c).ToArray()).Trim(' ', '.');
+            if (clean == "" || clean.Length > 80)
+                clean = DateTime.Now.ToString("yyyy-MM-dd");
+            try
+            {
+                var target = Free(System.IO.Path.Combine(Projects, clean));
+                ProjectFolder.Create(target, new Project { Name = System.IO.Path.GetFileName(target) });
+                return Open(target);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException)
+            {
+                ui.Say("studio.open.failed");
+                return false;
+            }
+        }
+
         public bool IsInHeadset => headset != null;
 
         /// Walks through the project with a headset that is connected to this computer.
@@ -175,8 +242,11 @@ namespace Vistara.Studio
         static string Keys => System.IO.Path.Combine(Application.persistentDataPath, "identity");
         public static string Projects => IsPrivate ? System.IO.Path.Combine(Application.temporaryCachePath, "projects") : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Vistara");
 
+        System.Threading.SynchronizationContext main = null!;
+
         void Awake()
         {
+            main = System.Threading.SynchronizationContext.Current;
             Begin();
             Rig = Rig.Create(this);
             Table = new PlanTable(this, assets);
@@ -185,6 +255,8 @@ namespace Vistara.Studio
             document.rootVisualElement.styleSheets.Add(style);
             ui = new Interface(this, document.rootVisualElement);
             gameObject.AddComponent<Hands>().Begin(this, ui, assets);
+            if (!IsPrivate && PlayerPrefs.GetInt("assistant", 0) != 0)
+                LetAssistant(true);
             drop = new FileDrop();
 
             var look = ScriptableObject.CreateInstance<VolumeProfile>();
@@ -200,6 +272,7 @@ namespace Vistara.Studio
         void OnDestroy()
         {
             headset?.Dispose();
+            Assistant?.Dispose();
             drop.Dispose();
             StopPhotos();
             End();
@@ -748,24 +821,7 @@ namespace Vistara.Studio
             (Busy, Progress) = ("photo_piece.adding", -1);
             try
             {
-                var bytes = ReadPicture(file);
-                var picture = Read(bytes);
-                var (width, height, pixels) = (picture.width, picture.height, picture.GetPixels32());
-                Destroy(picture);
-                var (glb, photo) = await Task.Run(() =>
-                {
-                    var rgb = new byte[pixels.Length * 3];
-                    for (var i = 0; i < pixels.Length; i++)
-                    {
-                        // Rows start at the bottom.
-                        var at = ((height - 1 - i / width) * width + i % width) * 3;
-                        (rgb[at], rgb[at + 1], rgb[at + 2]) = (pixels[i].r, pixels[i].g, pixels[i].b);
-                    }
-                    var piece = new PhotoPiece(width, height, rgb);
-                    using var model = new MemoryStream();
-                    Glb.Write(model, piece.Mesh(size), piece.Png());
-                    return (model.ToArray(), to.AddAsset(new MemoryStream(bytes), TypeOf(bytes)));
-                });
+                var (glb, photo) = await CutOut(file, size, to);
                 return into == server && await Put(glb, new Furniture { Name = name, Photo = photo, Size = size }, into, to);
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException)
@@ -779,15 +835,64 @@ namespace Vistara.Studio
             }
         }
 
-        /// Keeps the model and has the piece stand at a free place. Without a size it gets that of the model.
-        async Task<bool> Put(byte[] glb, Furniture like, StudioServer into, ProjectFolder to)
+        static async Task<(byte[] Glb, string Photo)> CutOut(string file, Vec3 size, ProjectFolder to)
+        {
+            var bytes = ReadPicture(file);
+            var picture = Read(bytes);
+            var (width, height, pixels) = (picture.width, picture.height, picture.GetPixels32());
+            Destroy(picture);
+            return await Task.Run(() =>
+            {
+                var rgb = new byte[pixels.Length * 3];
+                for (var i = 0; i < pixels.Length; i++)
+                {
+                    // Rows start at the bottom.
+                    var at = ((height - 1 - i / width) * width + i % width) * 3;
+                    (rgb[at], rgb[at + 1], rgb[at + 2]) = (pixels[i].r, pixels[i].g, pixels[i].b);
+                }
+                var piece = new PhotoPiece(width, height, rgb);
+                using var model = new MemoryStream();
+                Glb.Write(model, piece.Mesh(size), piece.Png());
+                return (model.ToArray(), to.AddAsset(new MemoryStream(bytes), TypeOf(bytes)));
+            });
+        }
+
+        /// Null if another project is open by now.
+        async Task<(string Asset, Vector3 Size)?> Keep(byte[] glb, StudioServer into, ProjectFolder to)
         {
             var kept = await view.Keep(glb, () => to.AddAsset(new MemoryStream(glb), "glb"));
             if (into != server)
-                return false;
+                return null;
             if (!(kept is { } model) || !(model.Size.magnitude > 0 && model.Size.magnitude < 1e6f))
-                throw new FormatException("Nothing to see.");
-            var size = like.Size.X > 0 ? like.Size.SizeToUnity() : Metres(model.Size);
+                throw new FormatException("There is nothing to see in this model.");
+            return (model.Asset, Metres(model.Size));
+        }
+
+        static FormatException Gone => new FormatException("Another project is open now.");
+
+        /// For a piece that somebody else puts into the room.
+        public async Task<(string Asset, Vec3 Size)> KeepModel(byte[] glb)
+        {
+            var (into, to) = (server ?? throw Gone, folder!);
+            var (light, _) = await ModelLightener.Run(glb);
+            var (asset, size) = into == server ? await Keep(light, into, to) ?? throw Gone : throw Gone;
+            return (asset, new Vec3(Math.Round(size.x, 4), Math.Round(size.y, 4), Math.Round(size.z, 4)));
+        }
+
+        public async Task<(string Asset, string Photo)> KeepPhoto(string file, Vec3 size)
+        {
+            var (into, to) = (server ?? throw Gone, folder!);
+            var (glb, photo) = await CutOut(file, size, to);
+            var (asset, _) = into == server ? await Keep(glb, into, to) ?? throw Gone : throw Gone;
+            return (asset, photo);
+        }
+
+        /// Keeps the model and has the piece stand at a free place. Without a size it gets that of the model.
+        async Task<bool> Put(byte[] glb, Furniture like, StudioServer into, ProjectFolder to)
+        {
+            if (!(await Keep(glb, into, to) is { } model))
+                return false;
+            var size = like.Size.X > 0 ? like.Size.SizeToUnity() : model.Size;
             var spot = RoomInView() is { } room ? RoomMesh.FreeSpot(room, size) : Vector3.zero;
             var real = new Vec3(Math.Round(size.x, 4), Math.Round(size.y, 4), Math.Round(size.z, 4));
             var piece = like with

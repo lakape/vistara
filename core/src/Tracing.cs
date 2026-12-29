@@ -93,7 +93,7 @@ namespace Vistara.Core
             }
         }
 
-        /// The corner in every room that has it. What is in the walls stays as far from their start as it fits. Null if a room would not be one any more.
+        /// The corner in every room that has it. What is in the walls stays where it is, as far as it fits. Null if a room would not be one any more.
         public static Edit? MoveCorner(Project project, Vec2 from, Vec2 to, double level)
         {
             var changes = new List<Change>();
@@ -103,9 +103,60 @@ namespace Vistara.Core
                 var floor = room.Floor.Select(Moved).ToArray();
                 if (!IsRoom(floor))
                     return null;
-                changes.Add(Change.Replace(room, room with { Floor = floor, Walls = room.Walls.Select(w => Fitted(w with { Start = Moved(w.Start), End = Moved(w.End) })).ToArray() }));
+                changes.Add(Change.Replace(room, room with { Floor = floor, Walls = room.Walls.Select(w => Between(w, Moved(w.Start), Moved(w.End))).ToArray() }));
             }
             return changes.Count == 0 ? null : new Edit { Changes = changes };
+        }
+
+        /// The room with other corners. Its walls keep what is in them if there are as many as before. Null if it would not be a room.
+        public static Room? Reshape(Room room, IReadOnlyList<Vec2> corners)
+        {
+            if (!IsRoom(corners))
+                return null;
+            var keeps = corners.Count == room.Floor.Count && room.Walls.Count == corners.Count;
+            return room with
+            {
+                Floor = corners.ToArray(),
+                Walls = corners.Select((c, i) => (Start: c, End: corners[(i + 1) % corners.Count])).Select((w, i) => keeps ? Between(room.Walls[i], w.Start, w.End)
+                    : new Wall { Start = w.Start, End = w.End, Material = room.Walls.Count > 0 ? room.Walls[0].Material : null }).ToArray(),
+            };
+        }
+
+        /// Moves a wall outwards, or inwards if by is negative. The walls of the rooms behind it move along, so the thickness between them stays. Null if a room would not be one any more.
+        public static Edit? MoveWall(Project project, Room room, int wall, double by, bool withNeighbours)
+        {
+            var own = room.Walls[wall];
+            var length = Distance(own.Start, own.End);
+            var (x, y) = ((own.End.Y - own.Start.Y) / length * by, -(own.End.X - own.Start.X) / length * by);
+            if (Contains(room, new Vec2((own.Start.X + own.End.X) / 2 + x / Math.Abs(by) * 0.01, (own.Start.Y + own.End.Y) / 2 + y / Math.Abs(by) * 0.01)) == by > 0)
+                (x, y) = (-x, -y);
+            var changes = new List<Change>();
+            foreach (var other in project.Rooms.Where(r => r.Id == room.Id || (withNeighbours && IsAt(r, room.Level))))
+            {
+                var moved = new List<Vec2>();
+                if (other.Id == room.Id)
+                    moved.AddRange(new[] { own.Start, own.End });
+                else
+                    foreach (var w in other.Walls.Where(w => Runs(own, w)))
+                    {
+                        var (a, b) = (Beside(own, w.Start), Beside(own, w.End));
+                        var shared = Math.Min(length, Math.Max(a.Along, b.Along)) - Math.Max(0, Math.Min(a.Along, b.Along));
+                        if (shared > SmallestOpening && Beside(own, Middle(own, w.Start, w.End)).Away < Same && Away(w) <= Thickest)
+                            moved.AddRange(new[] { w.Start, w.End });
+                    }
+                if (moved.Count == 0)
+                    continue;
+                bool Is(Vec2 c) => moved.Any(m => Distance(m, c) <= Same);
+                // A wall that goes past the one on the other side turns the room inside out.
+                if (!(Reshape(other, other.Floor.Select(c => Is(c) ? new Vec2(c.X + x, c.Y + y) : c).ToArray()) is { } after) || Signed(after.Floor) > 0 != Signed(other.Floor) > 0)
+                    return null;
+                changes.Add(Change.Replace(other, after));
+            }
+            return new Edit { Changes = changes };
+
+            static double Signed(IReadOnlyList<Vec2> c) => c.Select((a, i) => (A: a, B: c[(i + 1) % c.Count])).Sum(s => s.A.X * s.B.Y - s.B.X * s.A.Y);
+            // Between the lines of both walls.
+            double Away(Wall w) => Math.Abs((w.Start.X - own.Start.X) * (own.End.Y - own.Start.Y) - (w.Start.Y - own.Start.Y) * (own.End.X - own.Start.X)) / length;
         }
 
         public static bool IsAt(Room room, double level) => Math.Abs(room.Level - level) < 0.5;
@@ -116,6 +167,22 @@ namespace Vistara.Core
             Height = height,
             Walls = room.Walls.Select(w => w with { Openings = w.Openings.Where(o => o.Sill < height - 0.1).Select(o => o with { Height = Math.Min(o.Height, height - o.Sill) }).ToArray() }).ToArray(),
         };
+
+        /// The wall with other ends. A door stays at its place in the home, or its 2 sides would part when the other room measures from the other end.
+        static Wall Between(Wall wall, Vec2 start, Vec2 end)
+        {
+            var length = Distance(start, end);
+            return Fitted(wall with
+            {
+                Start = start,
+                End = end,
+                Openings = length < SmallestOpening ? wall.Openings : wall.Openings.Select(o =>
+                {
+                    var middle = At(wall, o.Offset + o.Width / 2);
+                    return o with { Offset = ((middle.X - start.X) * (end.X - start.X) + (middle.Y - start.Y) * (end.Y - start.Y)) / length - o.Width / 2 };
+                }).ToArray(),
+            });
+        }
 
         static Wall Fitted(Wall wall)
         {

@@ -1,4 +1,13 @@
 {
+  "assistant.copied": "Copied. It contains your key, so give it only to programs you trust.",
+  "assistant.copy.claude": "Copy command for Claude Code",
+  "assistant.copy.other": "Copy settings for other programs",
+  "assistant.failed": "The AI assistant could not be switched on.",
+  "assistant.help": "Claude Code and other AI programs on this computer can build and change the open home. Copy the command and run it once in a terminal. Then tell the assistant what you want. What it reads and sees of your home goes to the company behind it.",
+  "assistant.off": "Off",
+  "assistant.on": "On",
+  "assistant.title": "AI assistant",
+  "assistant.works": "An AI assistant is working in this home.",
   "check.closed": "{furniture} blocks the way",
   "check.door": "Door hits {furniture} and only opens to {angle}°",
   "check.none": "Everything fits.",

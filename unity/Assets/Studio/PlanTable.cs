@@ -32,9 +32,10 @@ namespace Vistara.Studio
         readonly GameObject root;
         readonly Transform picture;
         readonly UnityEngine.Material paper;
-        readonly Ink floor, chosenFloor, other, walls, doors, windows, passages, live;
-        readonly List<Sign> signs = new List<Sign>();
+        readonly Ink floor, chosenFloor, other, walls, doors, windows, passages, live, grid, pieces;
+        readonly List<Sign> signs = new List<Sign>(), numbers = new List<Sign>(), names = new List<Sign>();
         readonly AppAssets assets;
+        readonly UnityEngine.Material grey;
         readonly List<Vec2> corners = new List<Vec2>();
         string? shownImage;
         PlanTool tool;
@@ -51,6 +52,7 @@ namespace Vistara.Studio
             paper = new UnityEngine.Material(assets.line);
             paper.SetColor("_BaseColor", Color.white);
             picture = Sign.Shape(PrimitiveType.Quad, root.transform, paper);
+            grey = Sign.Plain(assets, new Color(0.35f, 0.38f, 0.42f));
             floor = new Ink(root.transform, assets.highlight, new Color(0.29f, 0.56f, 0.85f, 0.2f), 0.01f);
             chosenFloor = new Ink(root.transform, assets.highlight, new Color(0.1f, 0.45f, 0.95f, 0.35f), 0.012f);
             other = new Ink(root.transform, assets.highlight, new Color(0.85f, 0.35f, 0.05f, 0.6f), 0.015f);
@@ -59,6 +61,9 @@ namespace Vistara.Studio
             doors = new Ink(root.transform, assets.line, new Color(0.8f, 0.36f, 0.05f), 0.03f);
             windows = new Ink(root.transform, assets.line, new Color(0.1f, 0.65f, 0.75f), 0.03f);
             live = new Ink(root.transform, assets.line, new Color(0.15f, 0.5f, 1f), 0.04f);
+            grid = new Ink(root.transform, assets.highlight, new Color(0, 0, 0, 0.16f), 0.005f);
+            pieces = new Ink(root.transform, assets.line, new Color(0.45f, 0.25f, 0.6f), 0.035f);
+            root.transform.SetParent(app.Signs, false);
             root.SetActive(false);
         }
 
@@ -354,7 +359,7 @@ namespace Vistara.Studio
             ShowPicture(Paper);
             var pixel = MetresPerPixel;
             used = 0;
-            foreach (var ink in new[] { floor, chosenFloor, other, walls, doors, windows, passages, live })
+            foreach (var ink in Inks)
                 ink.Begin(pixel, (float)Level);
             // The storey below shines through, or the one above a basement.
             var beside = Storey > 0 ? Storey - 1 : 1;
@@ -382,9 +387,93 @@ namespace Vistara.Studio
             DrawPointer(eye);
             for (var i = used; i < signs.Count; i++)
                 signs[i].Hide();
-            foreach (var ink in new[] { floor, chosenFloor, other, walls, doors, windows, passages, live })
+            foreach (var ink in Inks)
                 ink.End();
         }
+
+        Ink[] Inks => new[] { floor, chosenFloor, other, walls, doors, windows, passages, live, grid, pieces };
+
+        /// One storey for somebody who has to read places from the picture: a grid in metres, the indexes of the walls, and the furniture. Eye looks at all of it afterwards. Only for a table that the user does not see.
+        public void Picture(Camera eye, int storey)
+        {
+            root.transform.SetParent(null, false);
+            root.SetActive(true);
+            level = app.Levels[storey];
+            var paper = Paper;
+            ShowPicture(paper);
+            var pieces = app.Project.Furniture.Where(f => Storeys.At(app.Levels, f.Position.Y - f.Size.Y / 2) == storey).ToArray();
+            var all = Rooms.SelectMany(r => r.Floor).Concat(pieces.SelectMany(Corners)).Append(paper.Corner).Append(new Vec2(paper.Corner.X + paper.Size.X, paper.Corner.Y + paper.Size.Y)).ToArray();
+            var (left, top, right, bottom) = (Math.Floor(all.Min(c => c.X)), Math.Floor(all.Min(c => c.Y)), Math.Ceiling(all.Max(c => c.X)), Math.Ceiling(all.Max(c => c.Y)));
+            var size = Math.Max(right - left, bottom - top);
+            var (margin, step) = (size * 0.05, size > 60 ? 10 : size > 25 ? 5 : size > 12 ? 2 : 1);
+
+            eye.orthographic = true;
+            eye.orthographicSize = (float)Math.Max((bottom - top) / 2 + margin * 1.5, ((right - left) / 2 + margin * 1.5) / eye.aspect);
+            eye.fieldOfView = 40;
+            eye.transform.SetPositionAndRotation(new Vec2((left + right - margin) / 2, (top + bottom - margin) / 2).ToUnity(level + eye.orthographicSize / Mathf.Tan(20 * Mathf.Deg2Rad)), Rig.Down);
+            var pixel = eye.orthographicSize * 2 / eye.pixelHeight;
+            foreach (var ink in Inks)
+                ink.Begin(pixel, (float)level);
+            var (usedNumbers, usedNames, usedSigns) = (0, 0, 0);
+
+            for (var x = left; x <= right; x += size > 60 ? 10 : 1)
+                grid.Line(new Vec2(x, top), new Vec2(x, bottom), (int)Math.Round(x) % 5 == 0 ? 3 : 1);
+            for (var z = top; z <= bottom; z += size > 60 ? 10 : 1)
+                grid.Line(new Vec2(left, z), new Vec2(right, z), (int)Math.Round(z) % 5 == 0 ? 3 : 1);
+            for (var x = Math.Ceiling(left / step) * step; x <= right; x += step)
+                Tag(numbers, ref usedNumbers, grey, new Vec2(x, top - margin * 0.7), $"{x:0}", 0.6f);
+            for (var z = Math.Ceiling(top / step) * step; z <= bottom; z += step)
+                Tag(numbers, ref usedNumbers, grey, new Vec2(left - margin * 0.7, z), $"{z:0}", 0.6f);
+
+            foreach (var piece in pieces)
+            {
+                var c = Corners(piece);
+                for (var i = 0; i < 4; i++)
+                    this.pieces.Line(c[i], c[(i + 1) % 4], i == 0 ? 6 : 2);
+                Tag(names, ref usedNames, this.pieces.Material, new Vec2(piece.Position.X, piece.Position.Z), Short(piece.Name != "" ? piece.Name : piece.Category), 0.45f);
+            }
+            foreach (var lamp in app.Project.Lights.Where(l => l.Furniture == null && Storeys.At(app.Levels, l.Position.Y) == storey))
+                live.Dot(new Vec2(lamp.Position.X, lamp.Position.Z), 7);
+            foreach (var room in Rooms)
+            {
+                floor.Fill(room);
+                for (var i = 0; i < room.Walls.Count; i++)
+                {
+                    var wall = room.Walls[i];
+                    walls.Line(wall.Start, wall.End, 3);
+                    foreach (var opening in wall.Openings)
+                        DrawOpening(room, wall, opening, false);
+                    var length = Tracing.Distance(wall.Start, wall.End);
+                    if (length < margin * 0.5)
+                        continue;
+                    // On the inner side, beside the middle, where a door often is.
+                    var at = Tracing.At(wall, length * 0.3);
+                    var (x, y) = ((wall.End.Y - wall.Start.Y) / length, -(wall.End.X - wall.Start.X) / length);
+                    var inside = Tracing.Contains(room, new Vec2(at.X + x * 0.02, at.Y + y * 0.02)) ? 1 : -1;
+                    Tag(numbers, ref usedNumbers, grey, new Vec2(at.X + x * inside * margin * 0.35, at.Y + y * inside * margin * 0.35), i.ToString(), 0.45f);
+                }
+                Tag(signs, ref usedSigns, walls.Material, new Vec2(room.Floor.Average(c => c.X), room.Floor.Average(c => c.Y)), Short(room.Name != "" ? room.Name : room.Id), 0.7f);
+            }
+            foreach (var (pool, count) in new[] { (numbers, usedNumbers), (names, usedNames), (signs, usedSigns) })
+                for (var i = count; i < pool.Count; i++)
+                    pool[i].Hide();
+            foreach (var ink in Inks)
+                ink.End();
+
+            void Tag(List<Sign> pool, ref int count, UnityEngine.Material ground, Vec2 at, string text, float by)
+            {
+                if (count == pool.Count)
+                    pool.Add(new Sign("Sign", root.transform, assets, ground));
+                pool[count++].Show(at.ToUnity(level + 0.3), text, eye, by);
+            }
+
+            // The front first.
+            static Vec2[] Corners(Furniture f) => new[] { (-0.5f, 0.5f), (0.5f, 0.5f), (0.5f, -0.5f), (-0.5f, -0.5f) }
+                .Select(c => (f.Position.ToUnity() + f.Rotation.ToUnity() * new Vector3(c.Item1 * (float)f.Size.X, 0, c.Item2 * (float)f.Size.Z)).ToVistara()).Select(c => new Vec2(c.X, c.Z)).ToArray();
+            static string Short(string text) => text.Length > 18 ? text.Substring(0, 17) + "." : text;
+        }
+
+        public void Hide() => root.SetActive(false);
 
         void DrawOpening(Room room, Wall wall, Opening opening, bool isChosen)
         {

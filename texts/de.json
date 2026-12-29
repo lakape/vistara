@@ -1,4 +1,13 @@
 {
+  "assistant.copied": "Kopiert. Dein Schlüssel ist dabei, gib ihn also nur Programmen, denen du vertraust.",
+  "assistant.copy.claude": "Befehl für Claude Code kopieren",
+  "assistant.copy.other": "Einstellungen für andere Programme kopieren",
+  "assistant.failed": "Der KI-Assistent konnte nicht eingeschaltet werden.",
+  "assistant.help": "Claude Code und andere KI-Programme auf diesem Computer können das offene Zuhause bauen und ändern. Kopiere den Befehl und führe ihn einmal in einem Terminal aus. Sag dem Assistenten danach, was du haben willst. Was er von deinem Zuhause liest und sieht, geht an die Firma dahinter.",
+  "assistant.off": "Aus",
+  "assistant.on": "An",
+  "assistant.title": "KI-Assistent",
+  "assistant.works": "Ein KI-Assistent arbeitet an diesem Zuhause.",
   "check.closed": "{furniture} versperrt den Weg",
   "check.door": "Tür stößt an {furniture} und öffnet nur bis {angle}°",
   "check.none": "Alles passt.",

@@ -54,6 +54,16 @@ Planned features are in [plan.md](plan.md).
 
 **Devices.** *Connect device* pairs a headset or phone with a code. A scan that arrives is imported at once. [sync.md](sync.md) has the details.
 
+**AI assistant.** An AI program on the same computer can build and change the open home while you watch: "draw this plan", "make the bath 50 cm wider", "put a round table with 4 chairs here". It is off until you switch it on under *Settings*.
+
+1. Under *Settings*, set *AI assistant* to *On* and choose *Copy command for Claude Code*. Other programs that know MCP over HTTP take what *Copy settings for other programs* gives.
+2. Run the command once in a terminal. The address and the key stay the same after that.
+3. Start the AI program while the Studio is open, and say what you want. It can also open your projects or start a new one.
+
+It can do what you can: create rooms or bring them in from a PDF, DXF, picture or IFC file, move walls, set doors and windows, add, resize, move and delete furniture, paint, set lamps and daylight, and leave notes. The room behind a wall that moves gives way. Furniture comes from a `.glb` file, from a product photo, or the assistant builds it from simple bodies. After each step the Studio tells it what does not fit any more, and it can look at the home from above, from outside or from inside a room. Each step is one *Undo* for you. It says which sizes it has guessed, so check those.
+
+Only programs on this computer that have the key get in. The Studio itself sends nothing to the internet, but the AI program does: what it reads about the home, with the pictures it takes, goes to the company behind it. Switch it off if you do not want that.
+
 ## iPhone app
 
 **Send a scan to the Studio.** Open a scan and tap *Send to Studio*. The first time, choose *Connect device* in the Studio, compare the 6 digits on both devices and confirm on both. If the digits differ, say no: someone else may have answered. If the app does not find the Studio, type its address as `host` or `host:port`.

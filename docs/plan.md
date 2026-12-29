@@ -50,6 +50,10 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [x] Original size: a hint when an object differs from it, one click back to it, one click to make the current size the original (#18)
 - [x] Walk through the rooms in first person, with the eye height standing, sitting and as a child (#18)
 
+**AI assistant**
+
+- [x] An AI program on the same computer builds and changes the open home over MCP: rooms, openings, furniture, looks, light, and pictures to check its work (#58)
+
 **VR**
 
 - [x] Walk from room to room, by real steps, teleport or stick (#20)

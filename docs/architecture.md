@@ -77,7 +77,7 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 
 - Everything stays on the user's devices. No account, no telemetry, no silent upload.
 - Devices pair with a code and talk encrypted over the local network.
-- An outside service is only ever opt-in and never receives a scan.
+- An outside service is only ever opt-in and never receives a scan. An AI assistant that the user connects can read the open home, and the settings of the Studio say how it is connected.
 - Locations are removed from photos in every export. Logs contain no paths and no device names.
 - Tests and screenshots use invented rooms only. `scripts/privacy` guards the repository before each commit and in CI.
 
@@ -89,6 +89,7 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 - **A floor plan is only a picture below the home.** What is drawn over it are ordinary rooms and ordinary edits, so a home from a plan can do all that a scanned one can. `core/src/Tracing.cs` holds the rules for it. PDF and DXF are turned into that picture by the photo program: PDFium (Apache-2.0) is native code, and a broken file must not take the Studio with it. DXF has an own reader for lines, arcs and blocks. Texts and hatches are left out, DWG and binary DXF are not read.
 - **The Unity project is not linked to an account.** No cloud project, no analytics. `scripts/privacy` refuses a link.
 - **IFC has an own reader** (`core/src/Import/StepFile.cs`, `IfcHome.cs`). The usual libraries for it are native and large, and rooms need only a small part of the format: extrusions, faces and placements. What cannot be read costs that one room, and the Studio says so.
+- **An AI assistant works through the Studio, not on the files.** The Studio is an MCP server (`core/src/Agent/`), so every step is an edit like any other: checked, live on all devices, with undo. The tools speak in rooms, walls and metres and leave the geometry to the core. It listens on 127.0.0.1 only, asks for a key, refuses calls from web pages and is off by default. The Studio has no AI of its own and calls none.
 - **The iPhone app is native.** It uses RoomPlan, ARKit and Metal directly.
 - **Rooms and furniture are meshes.** They can be split, relit and drawn on a standalone headset.
 - **Headsets are reached through OpenXR.** The build switches on every headset and controller that the OpenXR package knows. That list is written for each build and never committed. On Windows the same program is the Studio, and with `--vr <port>` the VR app: a second process that the Studio starts, pairs with itself and serves over the same protocol as a headset in the network, so there is only one way for changes. It uses Direct3D 11. `VISTARA_PRETENDED_HEADSET=1` builds it with the mock runtime of the OpenXR package, to try it without a headset.
