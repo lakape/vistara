@@ -66,7 +66,7 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 - `mesh.ply` is binary little endian: vertices as float x, y, z, faces as a list of int with a uchar `class` (0 none, 1 wall, 2 floor, 3 ceiling, 4 table, 5 seat, 6 window, 7 door).
 - A file with a newer `format` is refused, so an older app never drops what it does not know.
 - Files always store metres. Metric or imperial is a display setting, so a project looks the same to everyone who opens it.
-- Models are glTF.
+- Models are glTF. In a project they are never packed and at most 40,000 triangles each: the Studio unpacks and simplifies them once when they are added, so that headsets and phones need no decoder and get little to load. Meshopt is unpacked and models are simplified by own code in `core/src/Import`, Draco by the Unity package for it.
 - Every object keeps its original size next to its current one.
 - An edit holds the changed parts before and after. Undo and sync use the same edits, and undo leaves what someone else changed since.
 - The Studio holds the valid state. When two devices change the same object, the last change wins, and an object someone is holding is locked for the others.

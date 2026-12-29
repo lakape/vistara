@@ -43,6 +43,9 @@ namespace Vistara.Editor
             try
             {
                 UseOpenXr();
+                // Only the Studio unpacks models, and this is 20 MB.
+                foreach (var plugin in PluginImporter.GetImporters(BuildTarget.Android).Where(p => p.assetPath.Contains("com.unity.cloud.draco")))
+                    plugin.SetIncludeInBuildDelegate(_ => false);
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "org.vistara.headset");
                 // A compiler needs up to 1 GB. One for every core fills the memory of a laptop and takes longer.
                 PlayerSettings.SetAdditionalIl2CppArgs("--jobs=" + Math.Max(1, Math.Min(SystemInfo.processorCount, SystemInfo.systemMemorySize / 2048)));

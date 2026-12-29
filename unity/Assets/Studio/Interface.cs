@@ -408,6 +408,55 @@ namespace Vistara.Studio
             });
         }
 
+        /// Files or folders that were dropped on the window: whatever they are, as if they were chosen in the dialog for it.
+        public async void Drop(string[] paths)
+        {
+            if (paths.Length == 0)
+                return;
+            if (app.Busy != null)
+            {
+                Say("drop.busy");
+                return;
+            }
+            var pieces = paths.Where(p => Ends(p, ".glb")).ToArray();
+            if (app.IsOpen && pieces.Length > 0)
+            {
+                window = Window.None;
+                foreach (var piece in pieces)
+                    await app.Add(piece);
+                return;
+            }
+            // The file that makes a folder a project or a scan stands for it.
+            var path = Path.GetFileName(paths[0]) is "project.json" or "scan.json" ? Path.GetDirectoryName(paths[0])! : paths[0];
+            if (StudioApp.IsProject(path))
+            {
+                window = Window.None;
+                app.Open(path);
+            }
+            else if (StudioApp.IsScan(path) && !app.IsOpen)
+            {
+                window = Window.None;
+                _ = app.New(path);
+            }
+            else if (Directory.Exists(path) && !app.IsOpen)
+                // Rooms from photos take long, so this asks first.
+                Browse(Window.Photos, path);
+            else if (PictureEndings.Any(e => Ends(path, e)))
+            {
+                window = Window.None;
+                if (!app.IsOpen)
+                    app.FromPlan(path);
+                else if (app.SelectedRoom != null)
+                    app.CoverWith(path);
+                else
+                    BeginPiece(path);
+            }
+            else
+                Say(app.IsOpen ? "drop.unknown" : "drop.closed");
+
+            static bool Ends(string path, string ending) => path.EndsWith(ending, StringComparison.OrdinalIgnoreCase);
+        }
+
         static string Pictures => Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
         static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 

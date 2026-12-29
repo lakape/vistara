@@ -21,6 +21,7 @@ namespace Vistara.Studio
         ProjectFolder? folder;
         StudioServer? server;
         PhotoScan? photos;
+        FileDrop drop = null!;
 
         public Rig Rig { get; private set; } = null!;
         public PlanTable Table { get; private set; } = null!;
@@ -92,6 +93,8 @@ namespace Vistara.Studio
                 base.Delete();
         }
 
+        public void Drop(string[] paths) => ui.Drop(paths);
+
         /// A key of the texts.
         public void Tell(string key) => ui.Say(key);
 
@@ -110,6 +113,7 @@ namespace Vistara.Studio
             document.rootVisualElement.styleSheets.Add(style);
             ui = new Interface(this, document.rootVisualElement);
             gameObject.AddComponent<Hands>().Begin(this, ui, assets);
+            drop = new FileDrop();
 
             var look = ScriptableObject.CreateInstance<VolumeProfile>();
             look.Add<Tonemapping>(true).mode.value = TonemappingMode.Neutral;
@@ -123,6 +127,7 @@ namespace Vistara.Studio
 
         void OnDestroy()
         {
+            drop.Dispose();
             StopPhotos();
             End();
         }
@@ -140,6 +145,7 @@ namespace Vistara.Studio
                         Tell(notice);
                 Draw();
             }
+            Drop(drop.Take());
             ui.Update();
         }
 
@@ -458,9 +464,12 @@ namespace Vistara.Studio
                 var bytes = await Task.Run(() => File.ReadAllBytes(file));
                 if (into != server)
                     return false;
-                if (bytes.Length < 12 || BitConverter.ToUInt32(bytes, 0) != 0x46546C67) // glTF
-                    throw new FormatException("Not a binary glTF.");
-                return await Put(bytes, new Furniture { Name = NameOf(file) }, into, to);
+                var (light, isLighter) = await ModelLightener.Run(bytes);
+                if (into != server || !await Put(light, new Furniture { Name = NameOf(file) }, into, to))
+                    return false;
+                if (isLighter)
+                    ui.Say("furniture.lightened");
+                return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException)
             {
@@ -539,6 +548,7 @@ namespace Vistara.Studio
             Select(new Selection(piece.Id));
             return true;
         }
+
         /// glTF counts in metres, but many files are in centimetres or millimetres. No piece is 20 m long.
         static Vector3 Metres(Vector3 size)
         {

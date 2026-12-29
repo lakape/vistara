@@ -89,6 +89,27 @@ namespace Vistara.App.Tests
             Directory.Delete(dir, true);
         }
 
+        /// It says nothing of a main scene, as it may, and its mesh is packed.
+        [UnityTest]
+        public IEnumerator A_packed_model_is_kept_unpacked()
+        {
+            StudioApp.IsPrivate = true;
+            var dir = Path.Combine(Application.temporaryCachePath, Part.NewId());
+            var folder = ProjectFolder.Create(dir, new Project { Name = "Invented" });
+            yield return SceneManager.LoadSceneAsync("Studio");
+            var studio = Object.FindAnyObjectByType<StudioApp>();
+            Assert.IsTrue(studio.Open(dir));
+            studio.Drop(new[] { Path.Combine(Application.dataPath, "../../fixtures/invented/models/chair-draco.glb") });
+            while (studio.Busy != null)
+                yield return null;
+            var piece = studio.SelectedFurniture!;
+            Assert.AreEqual(1.08, piece.Size.X, 0.01);
+            Assert.AreEqual(0.93, piece.Size.Y, 0.01);
+            Assert.IsFalse(new ModelFile(File.ReadAllBytes(folder.Asset(piece.Model!))).IsPacked);
+            studio.Close();
+            Directory.Delete(dir, true);
+        }
+
         /// A box whose picture is another file.
         static byte[] Table(string picture)
         {

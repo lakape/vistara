@@ -1,5 +1,5 @@
 {
   "name": "Vistara.Studio",
   "rootNamespace": "Vistara.Studio",
-  "references": ["Vistara.Core", "Vistara.App", "Unity.InputSystem", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Universal.Runtime"]
+  "references": ["Vistara.Core", "Vistara.App", "Draco", "Unity.InputSystem", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Universal.Runtime"]
 }
