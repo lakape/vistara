@@ -77,11 +77,23 @@ namespace Vistara.App
                 Commit();
         }
 
+        /// Goes to the Studio as soon as there is one, and goes on after interruptions.
+        protected Task Send(string scan) => Task.Run(() => link!.SendScan(scan));
+
+        /// From 0 to 1. Null if it is not on its way.
+        protected double? Sent(string id) => link!.ScanProgress(id);
+
+        /// The Studio has checked a scan. If it does not take it, it never will.
+        protected virtual void Arrived(string id, bool isTaken) { }
+
         /// Once for each picture.
         protected void Follow()
         {
             while (link!.Notices.TryTake(out var notice))
-                Tell(notice);
+                if (notice.Kind == NoticeKind.ScanArrived || notice.Kind == NoticeKind.ScanRefused)
+                    Arrived(notice.Id!, notice.Kind == NoticeKind.ScanArrived);
+                else
+                    Tell(notice);
             Connect();
             Draw();
         }

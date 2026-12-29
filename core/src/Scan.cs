@@ -17,6 +17,8 @@ namespace Vistara.Core
         /// mesh.ply lies beside this file.
         public bool HasMesh { get; init; }
         public IReadOnlyList<Frame> Frames { get; init; } = Array.Empty<Frame>();
+        /// Ordinary photos of rooms, photos/<name>.jpg, and nobody knows yet where they were taken. The photo program makes another scan from them. They keep what the camera wrote into them, as it helps with that.
+        public IReadOnlyList<string>? Loose { get; init; }
     }
 
     public sealed record FoundFurniture : Part

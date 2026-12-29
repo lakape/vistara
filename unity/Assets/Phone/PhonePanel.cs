@@ -14,8 +14,11 @@ namespace Vistara.Phone
         readonly VisualElement root, bar, drawer, head, foot, stick, knob, front, message;
         object? drawn;
         Selection? last;
-        bool settings, isOpen, asks;
+        bool settings, isOpen, asks, sends;
         float messageUntil;
+        /// The part of the screen under the keyboard, and what was written in last.
+        int covered;
+        TextField? written;
 
         public PhonePanel(PhoneApp app, VisualElement root) : base(app, true)
         {
@@ -34,6 +37,7 @@ namespace Vistara.Phone
             foot = Add(drawer, "foot");
             front = Add(root, "front");
             front.AddToClassList("open");
+            Hold(front);
             message = Add(root, "message");
             message.pickingMode = PickingMode.Ignore;
             message.style.display = DisplayStyle.None;
@@ -86,12 +90,11 @@ namespace Vistara.Phone
         /// Closes what lies in front. False if nothing does.
         public bool Close()
         {
-            var closes = asks || settings;
-            (asks, settings, changed) = (false, false, true);
+            var closes = asks || settings || sends;
+            (asks, settings, sends, changed) = (false, false, false, true);
             return closes;
         }
 
-        protected override Action AddFurniture => () => Inbox.Choose(Inbox.Piece);
         protected override Action AddPicture => () => Inbox.Choose(Inbox.Cover);
 
         public void Update()
@@ -103,12 +106,18 @@ namespace Vistara.Phone
             }
             if (app.Selected != last)
                 (last, isOpen, settings) = (app.Selected, app.Selected != null, false);
+            var writing = Writing(root);
+            var covers = writing != null ? Inbox.UnderKeyboard() : 0;
+            var isHidden = writing != null && (covers != covered || writing != written);
+            (covered, written) = (covers, writing);
             Arrange();
-            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, app.Storey, (settings, isOpen, asks), app.Busy, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, Typing, app.Typed);
+            if (isHidden)
+                Reveal(writing!);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, app.Storey, (settings, isOpen, asks, sends), app.Shipping is { } way ? (way.Count, (int)(way.Done * 100)) : (0, 0), app.Busy, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, Typing, app.Typed);
             if (IsUsed || (!changed && state.Equals(drawn)))
                 return;
             (drawn, changed) = (state, false);
-            var scroll = panel.scrollOffset;
+            var (scroll, field) = (panel.scrollOffset, writing?.name);
             foreach (var part in new[] { bar, head, panel, foot, front })
                 part.Clear();
             var finds = DrawWay();
@@ -121,11 +130,20 @@ namespace Vistara.Phone
             Show(panel, shows);
             Show(foot, foot.childCount > 0);
             Show(stick, !finds && app.Rig.Walks && !settings);
-            Show(front, asks || app.Busy != null);
-            if (asks || app.Busy != null)
+            Show(front, asks || sends || app.Busy != null);
+            if (asks || sends || app.Busy != null)
                 DrawFront();
             panel.scrollOffset = scroll;
+            WriteOn(root, field);
         }
+
+        /// Once everything has moved above the keyboard.
+        static void Reveal(TextField field) => field.schedule.Execute(() =>
+        {
+            for (var part = field.parent; part != null; part = part.parent)
+                if (part is ScrollView list)
+                    list.ScrollTo(field);
+        }).StartingIn(100);
 
         static void Show(VisualElement part, bool on) => part.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
 
@@ -133,6 +151,11 @@ namespace Vistara.Phone
         {
             Choice(bar, new[] { "studio.view.overview", "studio.view.walk" }, app.Rig.Walks ? 1 : 0, i => app.Walk(i == 1));
             Add(bar, "space");
+            if (app.Shipping is { } way)
+            {
+                foot.Add(new Label(Texts.Get("phone.photos.sending", ("count", way.Count.ToString(Texts.Culture)))));
+                foot.Add(new ProgressBar { value = (float)way.Done * 100 });
+            }
             Button(bar, settings ? "settings.done" : "settings.title", () => settings = !settings);
             Button(head, "studio.undo", app.Undo);
             Button(head, "studio.redo", app.Redo);
@@ -164,7 +187,8 @@ namespace Vistara.Phone
                             app.Rig.Place();
                         });
                     }
-                    Buttons(("measure.title", ToggleTape));
+                    Button(panel, "furniture.add", () => Inbox.Choose(Inbox.Piece)).AddToClassList("main");
+                    Buttons(("measure.title", ToggleTape), ("photos.start", () => sends = true));
                 }
                 DrawSelection(app.Rig.Walks ? "phone.help.walk" : "phone.help.overview");
             }
@@ -179,6 +203,22 @@ namespace Vistara.Phone
             front.Add(card);
             if (app.Busy != null)
                 card.Add(new Label(Texts.Get(app.Busy)));
+            else if (sends)
+            {
+                card.Add(Heading(Texts.Get("photos.start")));
+                card.Add(new Label(Texts.Get("phone.photos.hint")));
+                Button(card, "phone.photos.camera", () =>
+                {
+                    if (!Inbox.OpenCamera())
+                        Say("phone.photos.no_camera");
+                });
+                Button(card, "phone.photos.choose", () =>
+                {
+                    sends = false;
+                    Inbox.Choose(Inbox.Photos);
+                }).AddToClassList("main");
+                Button(card, "scan.close", () => sends = false);
+            }
             else
             {
                 card.Add(Heading(Texts.Get("furniture.add")));
@@ -195,13 +235,14 @@ namespace Vistara.Phone
             var unit = all.width / Screen.width;
             var safe = Screen.safeArea;
             var (left, right, up, down) = (safe.xMin * unit, (Screen.width - safe.xMax) * unit, (Screen.height - safe.yMax) * unit, safe.yMin * unit);
+            down = Mathf.Max(down, covered * unit);
             var isWide = all.width > all.height;
             root.EnableInClassList("wide", isWide);
             (bar.style.paddingTop, bar.style.height, bar.style.paddingLeft, bar.style.paddingRight) = (up, 56 + up, 8 + left, 8 + right);
             (drawer.style.paddingBottom, drawer.style.paddingRight, drawer.style.paddingLeft) = (down, right, isWide ? 0 : left);
             var isWhole = drawer.ClassListContains("whole");
             drawer.style.top = isWhole ? (bar.resolvedStyle.display == DisplayStyle.None ? up : 56 + up) : isWide ? 56 + up : StyleKeyword.Auto;
-            drawer.style.maxHeight = isWhole || isWide ? StyleKeyword.None : new StyleLength(all.height * 0.48f);
+            drawer.style.maxHeight = isWhole || isWide ? StyleKeyword.None : new StyleLength(covered > 0 ? down + (all.height - down - bar.layout.height) * 0.7f : all.height * 0.48f);
             (front.style.paddingTop, front.style.paddingBottom) = (up, down);
             // Lying on its side, a drawer with nothing in it leaves the height to the rooms.
             var isShut = isWide && !isWhole && panel.style.display == DisplayStyle.None;

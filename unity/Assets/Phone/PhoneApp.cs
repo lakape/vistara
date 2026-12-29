@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
@@ -18,6 +19,9 @@ namespace Vistara.Phone
         /// The highest storey that is shown from outside.
         double top = double.MaxValue;
         float lookAgain;
+        /// Photos on their way to the Studio, each lot in a folder that is called like its scan.
+        string outbox = "";
+        readonly Dictionary<string, int> shipped = new Dictionary<string, int>();
 
         public Rig Rig { get; private set; } = null!;
         public PhonePanel Panel => ui;
@@ -76,7 +80,12 @@ namespace Vistara.Phone
             ui = new PhonePanel(this, document.rootVisualElement);
             marker = new Marker(this, assets);
             gameObject.AddComponent<Fingers>().Begin(this, ui, settings.scale);
-            Inbox.Begin(Home ?? Private("phone"));
+            var home = Home ?? Private("phone");
+            Inbox.Begin(home);
+            outbox = Path.Combine(home, "outbox");
+            if (Directory.Exists(outbox))
+                foreach (var lot in Directory.GetDirectories(outbox))
+                    Ship(lot);
         }
 
         void Update()
@@ -85,6 +94,8 @@ namespace Vistara.Phone
             if (IsOpen && Busy == null && !ui.IsAsking && Time.unscaledTime > lookAgain)
             {
                 lookAgain = Time.unscaledTime + 0.5f;
+                if (Inbox.TakePhotos() is { } photos)
+                    Pack(photos);
                 if (Inbox.Take() is { } next)
                     Take(next.File, next.Purpose);
             }
@@ -93,6 +104,8 @@ namespace Vistara.Phone
                 Back();
             if (ui.Stick != Vector2.zero && Rig.Walks)
                 Rig.Step(ui.Stick, false, Time.deltaTime);
+            // A phone that sleeps sends nothing.
+            UnityEngine.Screen.sleepTimeout = shipped.Count > 0 && Link == LinkState.Connected ? SleepTimeout.NeverSleep : SleepTimeout.SystemSetting;
             ui.Update();
             marker.Update();
         }
@@ -110,6 +123,54 @@ namespace Vistara.Phone
                 CoverWith(file);
             else
                 ui.Ask(file);
+        }
+
+        // Photos for the Studio
+
+        /// How many photos are on their way, and how much of them is there, from 0 to 1. Null if there are none.
+        public (int Count, double Done)? Shipping =>
+            shipped.Count == 0 ? ((int, double)?)null : (shipped.Values.Sum(), shipped.Average(s => Sent(s.Key) ?? 0));
+
+        void Pack(string photos)
+        {
+            foreach (var file in Directory.GetFiles(photos).Where(f => !f.EndsWith(".jpg")))
+                File.Delete(file);
+            if (Directory.GetFiles(photos).Length == 0)
+            {
+                Directory.Delete(photos);
+                Say("phone.photos.unknown");
+                return;
+            }
+            var lot = Path.Combine(outbox, Part.NewId());
+            Directory.CreateDirectory(lot);
+            Directory.Move(photos, Path.Combine(lot, "photos"));
+            Ship(lot);
+        }
+
+        async void Ship(string lot)
+        {
+            var id = Path.GetFileName(lot);
+            try
+            {
+                shipped[id] = Directory.GetFiles(Path.Combine(lot, "photos")).Length;
+                if (!File.Exists(Path.Combine(lot, "scan.json")))
+                    ProjectFolder.WritePhotos(lot, id);
+                await Send(lot);
+            }
+            catch (Exception e) when (e is IOException || e is FormatException)
+            {
+                // The app was stopped before all of it was there.
+                Arrived(id, false);
+            }
+        }
+
+        /// The photos are still where the user has taken them.
+        protected override void Arrived(string id, bool isTaken)
+        {
+            if (!shipped.Remove(id))
+                return;
+            Directory.Delete(Path.Combine(outbox, id), true);
+            Say(isTaken ? "phone.photos.arrived" : "phone.photos.refused");
         }
 
         void Back()

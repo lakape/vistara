@@ -83,4 +83,4 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 
 - [x] See the rooms, walk through them and change them (#63)
 - [x] Furniture from the share menu: 3D files and product photos (#63)
-- [ ] Send photos to the Studio for rooms (#64)
+- [x] Send photos to the Studio for rooms (#64)

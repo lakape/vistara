@@ -35,6 +35,8 @@ namespace Vistara.App
         bool keepsShape = true;
         /// The note whose text is being typed.
         string? writes;
+        /// Enter was pressed, so nothing more is written.
+        bool leaves;
 
         /// The photo of a piece that is being added, and what the shop says about it: width, height, depth.
         (string File, Texture2D Look) photo;
@@ -108,13 +110,18 @@ namespace Vistara.App
             Button(row, "scan.close", close);
             var add = Button(row, "photo_piece.add", () =>
             {
+                var missing = new[] { ("size.width", 0), ("size.depth", 2), ("size.height", 1) }.FirstOrDefault(s => pieceSize[s.Item2] == null).Item1;
+                if (missing != null)
+                {
+                    card.Q<TextField>(missing)?.Focus();
+                    return;
+                }
                 close();
                 _ = work.AddPhoto(photo.File, pieceName, new Vec3(pieceSize[0]!.Value, pieceSize[1]!.Value, pieceSize[2]!.Value));
             });
             add.AddToClassList("main");
-            add.SetEnabled(pieceSize.All(s => s != null));
 
-            void Size(string key, int axis) => Entered(Field(card, key, pieceSize[axis] is { } metres ? Texts.Show(metres) : ""), text =>
+            void Size(string key, int axis) => Entered(Digits(Field(card, key, pieceSize[axis] is { } metres ? Texts.Show(metres) : "")), text =>
             {
                 if (!Core.Length.TryRead(text, Texts.Units, out var wanted) || !Fits(wanted))
                     return false;
@@ -178,7 +185,7 @@ namespace Vistara.App
         }
 
         protected void DrawRealLength() =>
-            Entered(Field(panel, "measure.real", Texts.Show(work.Tape.Metres!.Value)), text => Core.Length.TryRead(text, Texts.Units, out var real) && work.SetLength(real));
+            Entered(Digits(Field(panel, "measure.real", Texts.Show(work.Tape.Metres!.Value))), text => Core.Length.TryRead(text, Texts.Units, out var real) && work.SetLength(real));
 
         protected void ToggleTape() => work.Measure(!work.Tape.IsOn);
 
@@ -262,7 +269,7 @@ namespace Vistara.App
                     return Math.Abs(k - 1) < 1e-6 ? f : f.Resize(keepsShape ? new Vec3(f.Size.X * k, f.Size.Y * k, f.Size.Z * k) : with(f.Size, wanted));
                 });
                 if (hasKeyboard)
-                    Entered(Field(panel, key, Texts.Show(metres)), text =>
+                    Entered(Digits(Field(panel, key, Texts.Show(metres))), text =>
                     {
                         if (!Core.Length.TryRead(text, Texts.Units, out var wanted) || !Fits(wanted))
                             return false;
@@ -350,7 +357,7 @@ namespace Vistara.App
                 Func<Project, Edit?> To(double wanted) => work.Cover(s.Area, m => Patterns.WithPiece(m, wanted));
                 var key = material.Pattern == null ? "cover.picture.width" : "cover.width";
                 if (hasKeyboard)
-                    Entered(Field(panel, key, Texts.Show(width)), text =>
+                    Entered(Digits(Field(panel, key, Texts.Show(width))), text =>
                     {
                         if (!Core.Length.TryRead(text, Texts.Units, out var wanted) || !Fits(wanted))
                             return false;
@@ -546,11 +553,32 @@ namespace Vistara.App
             return field;
         }
 
+        /// The keyboard of a phone opens with the digits then. Those have no signs for feet and inches.
+        static TextField Digits(TextField field)
+        {
+            if (Texts.Units == Units.Metric)
+                field.keyboardType = TouchScreenKeyboardType.NumbersAndPunctuation;
+            return field;
+        }
+
+        /// The field that is being written in.
+        protected static TextField? Writing(VisualElement root) =>
+            root.panel?.focusController.focusedElement is VisualElement e ? e as TextField ?? e.GetFirstAncestorOfType<TextField>() : null;
+
+        /// Everything was drawn again, so there is a new field in the place of the one that is being written in.
+        protected void WriteOn(VisualElement root, string? name)
+        {
+            if (!string.IsNullOrEmpty(name) && !leaves)
+                root.Q<TextField>(name)?.Focus();
+        }
+
         /// Takes the text on Enter and when the field is left. What cannot be read goes back to the last value.
         protected void Entered(TextField field, Func<string, bool> take)
         {
             field.isDelayed = true;
             field.selectAllOnFocus = true;
+            field.RegisterCallback<KeyDownEvent>(e => leaves = e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter, TrickleDown.TrickleDown);
+            field.RegisterCallback<FocusInEvent>(_ => leaves = false);
             field.RegisterValueChangedCallback(e =>
             {
                 if (!take(e.newValue))

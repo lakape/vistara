@@ -125,6 +125,7 @@ namespace Vistara.Core.Sync
             (scan.HasMesh ? new[] { Scan.Mesh } : Array.Empty<string>())
                 .Concat(scan.Frames.Select(f => f.Photo))
                 .Concat(scan.Frames.Select(f => f.Depth).OfType<string>().Distinct())
+                .Concat(scan.Loose ?? Array.Empty<string>())
                 .Append("scan.json");
 
         /// Assets the project uses and the folder does not have.

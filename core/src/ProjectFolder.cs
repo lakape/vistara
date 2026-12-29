@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 
 namespace Vistara.Core
@@ -96,6 +97,13 @@ namespace Vistara.Core
             Directory.CreateDirectory(folder);
             Replace(System.IO.Path.Combine(folder, "scan.json"), Json.Write(scan), null);
         }
+
+        /// Makes a scan of a folder with nothing but photos/<name>.jpg in it.
+        public static void WritePhotos(string folder, string id) => WriteScan(folder, new Scan
+        {
+            Id = id,
+            Loose = Directory.GetFiles(System.IO.Path.Combine(folder, "photos")).Select(f => "photos/" + System.IO.Path.GetFileName(f)).OrderBy(f => f, StringComparer.Ordinal).ToArray(),
+        });
 
         // A newer file has fields this version does not know. Say "newer", not "malformed".
         static void CheckNotNewer(string json, int current)

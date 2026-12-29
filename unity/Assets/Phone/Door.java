@@ -1,13 +1,18 @@
 package org.vistara.app;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.ImageDecoder;
+import android.media.ExifInterface;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.view.WindowInsets;
 import android.widget.ProgressBar;
 import java.io.File;
 import java.io.FileInputStream;
@@ -16,12 +21,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 /** Copies files that another app shares or that the user chooses to a folder of Vistara, where Inbox.cs finds them. */
 public final class Door extends Activity {
     private static final long MOST_BYTES = 256L << 20;
-    private static final int MOST_FILES = 50, LARGEST = 2048;
+    /** So many pictures at once are no furniture. */
+    private static final int MANY = 10, MOST_FILES = 500, LARGEST = 2048, LARGEST_PHOTO = 4096;
 
     private String purpose = "share";
 
@@ -32,17 +40,24 @@ public final class Door extends Activity {
         Intent asked = getIntent();
         boolean isShared = Intent.ACTION_SEND.equals(asked.getAction()) || Intent.ACTION_SEND_MULTIPLE.equals(asked.getAction());
         if (!isShared)
-            purpose = "cover".equals(asked.getStringExtra("purpose")) ? "cover" : "piece";
+            purpose = Arrays.asList("cover", "photos").contains(asked.getStringExtra("purpose")) ? asked.getStringExtra("purpose") : "piece";
         // The system can have ended the app while the dialog was open. The answer still comes.
         if (state != null)
             return;
         if (isShared) {
-            take(filesOf(asked));
+            List<Uri> files = filesOf(asked);
+            if (files.size() >= MANY && String.valueOf(asked.getType()).startsWith("image/"))
+                purpose = "photos";
+            take(files);
             return;
         }
-        Intent choose = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
-        // Most apps do not know the type of a 3D file.
-        choose.setType(purpose.equals("cover") ? "image/*" : "*/*");
+        Intent choose;
+        if (purpose.equals("photos") && Build.VERSION.SDK_INT >= 33)
+            choose = new Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*").putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, Math.min(MOST_FILES, MediaStore.getPickImagesMaxLimit()));
+        else
+            choose = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                // Most apps do not know the type of a 3D file.
+                .setType(purpose.equals("piece") ? "*/*" : "image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, purpose.equals("photos"));
         startActivityForResult(choose, 1);
     }
 
@@ -55,20 +70,37 @@ public final class Door extends Activity {
             finish();
     }
 
+    /** So many pixels of the screen lie under the keyboard. */
+    static int underKeyboard(Activity app) {
+        WindowInsets insets = app.getWindow().getDecorView().getRootWindowInsets();
+        if (insets == null)
+            return 0;
+        if (Build.VERSION.SDK_INT >= 30)
+            return insets.getInsets(WindowInsets.Type.ime()).bottom;
+        // More than a bar with buttons.
+        int all = insets.getSystemWindowInsetBottom(), bar = insets.getStableInsetBottom();
+        return all > bar ? all : 0;
+    }
+
     private static List<Uri> filesOf(Intent from) {
         List<Uri> all = new ArrayList<>();
-        if (from.getData() != null)
+        ClipData several = from.getClipData();
+        if (several != null && several.getItemCount() > 1)
+            for (int i = 0; i < Math.min(several.getItemCount(), MOST_FILES); i++)
+                all.add(several.getItemAt(i).getUri());
+        else if (from.getData() != null)
             all.add(from.getData());
         else if (Intent.ACTION_SEND_MULTIPLE.equals(from.getAction())) {
-            List<Uri> several = from.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
-            if (several != null)
-                all.addAll(several.subList(0, Math.min(several.size(), MOST_FILES)));
+            List<Uri> streams = from.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (streams != null)
+                all.addAll(streams.subList(0, Math.min(streams.size(), MOST_FILES)));
         } else if (from.getParcelableExtra(Intent.EXTRA_STREAM) instanceof Uri)
             all.add((Uri) from.getParcelableExtra(Intent.EXTRA_STREAM));
         return all;
     }
 
     private void take(List<Uri> files) {
+        boolean opensApp = getIntent().getAction() != null && getIntent().getAction().startsWith(Intent.ACTION_SEND);
         new Thread(() -> {
             String name = System.currentTimeMillis() + "-" + purpose;
             File inbox = new File(getFilesDir(), "inbox"), part = new File(inbox, name + ".part");
@@ -85,7 +117,7 @@ public final class Door extends Activity {
                 }
             part.renameTo(new File(inbox, name));
             runOnUiThread(() -> {
-                if (purpose.equals("share"))
+                if (opensApp)
                     startActivity(getPackageManager().getLaunchIntentForPackage(getPackageName()));
                 finish();
             });
@@ -107,25 +139,62 @@ public final class Door extends Activity {
                     if ((all += read) > MOST_BYTES)
                         throw new IOException("Too large.");
             }
+            if (purpose.equals("photos")) {
+                keepPhoto(raw, into);
+                return;
+            }
             String name = nameOf(file);
             if (isModel(raw)) {
                 if (!raw.renameTo(free(into, name, ".glb")))
                     throw new IOException("Cannot be kept.");
                 return;
             }
-            // Upright, not too large, and without the place where it was taken.
-            Bitmap picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(raw), (decoder, info, source) -> {
-                decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-                int width = info.getSize().getWidth(), height = info.getSize().getHeight();
-                float by = Math.min(1, LARGEST / (float) Math.max(width, height));
-                decoder.setTargetSize(Math.max(1, Math.round(width * by)), Math.max(1, Math.round(height * by)));
-            });
+            // Not too large, and without the place where it was taken.
+            Bitmap picture = decode(raw, LARGEST);
             boolean isClear = picture.hasAlpha();
             try (OutputStream to = new FileOutputStream(free(into, name, isClear ? ".png" : ".jpg"))) {
                 picture.compress(isClear ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 92, to);
             }
         } finally {
             raw.delete();
+        }
+    }
+
+    /** The program that finds out where a photo was taken needs its size and what the camera wrote about its lens. */
+    private static void keepPhoto(File raw, File into) throws IOException {
+        ExifInterface about = new ExifInterface(raw.getPath());
+        String time = String.valueOf(about.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)).replaceAll("[^0-9]", "");
+        // In the order in which they were taken.
+        File photo = free(into, (time.length() == 14 ? time : "0") + "-", ".jpg");
+        if (isJpeg(raw)) {
+            if (!raw.renameTo(photo))
+                throw new IOException("Cannot be kept.");
+            return;
+        }
+        Bitmap picture = decode(raw, LARGEST_PHOTO);
+        try (OutputStream to = new FileOutputStream(photo)) {
+            picture.compress(Bitmap.CompressFormat.JPEG, 95, to);
+        }
+        ExifInterface kept = new ExifInterface(photo.getPath());
+        for (String tag : new String[] {ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM})
+            if (about.getAttribute(tag) != null)
+                kept.setAttribute(tag, about.getAttribute(tag));
+        kept.saveAttributes();
+    }
+
+    /** Upright. */
+    private static Bitmap decode(File file, int largest) throws IOException {
+        return ImageDecoder.decodeBitmap(ImageDecoder.createSource(file), (decoder, info, source) -> {
+            decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+            int width = info.getSize().getWidth(), height = info.getSize().getHeight();
+            float by = Math.min(1, largest / (float) Math.max(width, height));
+            decoder.setTargetSize(Math.max(1, Math.round(width * by)), Math.max(1, Math.round(height * by)));
+        });
+    }
+
+    private static boolean isJpeg(File file) throws IOException {
+        try (InputStream from = new FileInputStream(file)) {
+            return from.read() == 0xFF && from.read() == 0xD8;
         }
     }
 
@@ -149,9 +218,11 @@ public final class Door extends Activity {
     }
 
     private static File free(File into, String name, String type) {
-        File file = new File(into, name + type);
+        // The names of photos have no blanks, and stay in order.
+        boolean isPhoto = name.endsWith("-");
+        File file = new File(into, name + (isPhoto ? "001" : "") + type);
         for (int i = 2; file.exists(); i++)
-            file = new File(into, name + " " + i + type);
+            file = new File(into, name + (isPhoto ? String.format(Locale.ROOT, "%03d", i) : " " + i) + type);
         return file;
     }
 }

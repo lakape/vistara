@@ -17,3 +17,4 @@ All notable user-visible changes to this project are documented here.
 - Doors and windows stay where they are when a corner of a room moves. (#58)
 - The iPhone says when the disk of the Studio is full, and why the Studio does not take a scan. (#61)
 - App for Android phones: see, walk through and change the home, and turn 3D files and product photos from the share menu into furniture. Not yet tried on a real phone. (#63)
+- The Android app sends photos of rooms to the Studio, which builds the rooms from them. (#64)

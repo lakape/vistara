@@ -23,6 +23,9 @@ namespace Vistara.Studio
         public int Photos, Placed;
         public (string Photo, string Reason, string Near)[] Left = Array.Empty<(string, string, string)>();
         public string[] Advice = Array.Empty<string>();
+
+        /// The photos themselves are the reason, not something that is missing on this computer.
+        public static bool IsFinal(string? failed) => failed is "few_photos" or "no_overlap" or "no_surface";
     }
 
     /// The program that turns a folder of photos into a scan. It lies beside the Studio, because it needs libraries that Unity cannot load.

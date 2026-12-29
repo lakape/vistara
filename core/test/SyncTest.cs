@@ -873,6 +873,29 @@ public sealed class SyncTest(ITestOutputHelper output) : IDisposable
         Assert.Equal(0, again.Bytes);
     }
 
+    [Fact]
+    public void Photos_without_a_place_arrive_as_they_are()
+    {
+        var (studio, device) = Folders();
+        var photos = Path.Combine(dir, "photos-only");
+        Directory.CreateDirectory(Path.Combine(photos, "photos"));
+        for (var i = 0; i < 30; i++)
+            File.WriteAllBytes(Path.Combine(photos, "photos", $"{i:0000}.jpg"), Noise(100_000, i));
+        ProjectFolder.WritePhotos(photos, "loose");
+        var arrived = studio.ScanFolder("loose");
+        for (var tries = 0; !Directory.Exists(arrived); tries++)
+        {
+            Assert.True(tries < 100);
+            using var wires = new Wires(studio, device, photos);
+            wires.Run(cut: 5);
+        }
+        AssertSame(photos, arrived);
+        Assert.Equal(30, studio.LoadScan("loose").Loose!.Count);
+
+        File.WriteAllBytes(Path.Combine(photos, "photos", "a photo.jpg"), Noise(1, 1));
+        Assert.Throws<FormatException>(() => ProjectFolder.WritePhotos(photos, "loose"));
+    }
+
     /// The phone may delete a scan that has arrived.
     [Fact]
     public void Another_scan_with_a_taken_id_has_not_arrived()
