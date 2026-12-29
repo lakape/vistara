@@ -132,6 +132,10 @@ namespace Vistara.Studio
 
         public Task<(string Asset, string Photo)> KeepPhoto(string file, Vec3 size) => app.KeepPhoto(file, size);
 
+        public bool CanShape => Shapes.IsReady;
+
+        public void Shape(string id) => _ = app.Shape(id);
+
         public async Task<byte[]> Look(Sight sight, int storey, Vec3 from, Vec3 to)
         {
             // The last change has to be drawn first, with its models.

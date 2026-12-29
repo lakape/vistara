@@ -269,6 +269,7 @@ namespace Vistara.App
                 return;
             }
             Buttons(("furniture.duplicate", work.Duplicate), ("scan.delete", work.Delete));
+            DrawShape(piece);
             if (work.SelectedLight is { } lamp)
             {
                 Subtitle("light.title");
@@ -294,6 +295,9 @@ namespace Vistara.App
                     Steps(key, metres, To, isOutside);
             }
         }
+
+        /// For a piece from a photo, where a 3D model can be made of it.
+        protected virtual void DrawShape(Furniture piece) { }
 
         /// A garden is larger than any piece of furniture.
         protected static bool Fits(double metres, bool isOutside = false) => isOutside ? metres >= 1 && metres <= 500 : metres >= 0.01 && metres <= 20;

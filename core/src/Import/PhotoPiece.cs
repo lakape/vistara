@@ -14,6 +14,7 @@ namespace Vistara.Core
 
         readonly Picture picture;
         readonly bool[] covered;
+        readonly bool[] inside;
         readonly int columns, rows;
 
         /// 8 bit per channel, red first, rows from the top.
@@ -23,11 +24,40 @@ namespace Vistara.Core
                 throw new ArgumentException("Not a picture.");
             var small = Shrink(width, height, rgb);
             var piece = Piece(small);
+            HasGround = piece.Contains(false);
             (picture, piece) = Crop(small, piece);
+            inside = piece;
             Bleed(picture, piece);
             var cell = Math.Max(1, Math.Max(picture.Width, picture.Height) / (double)MostCells);
             (columns, rows) = ((int)Math.Ceiling(picture.Width / cell), (int)Math.Ceiling(picture.Height / cell));
             covered = Cells(piece);
+        }
+
+        /// Whether the piece stands out from an even background.
+        public bool HasGround { get; }
+
+        /// The piece in the middle of a square with this many pixels per side, of which its longer side fills a share.
+        /// Red, green and blue from 0 to 1 for each pixel, and how much of the pixel belongs to the piece.
+        public (float[] Rgb, float[] Share) Framed(int side, double fills)
+        {
+            var (rgb, share) = (new float[side * side * 3], new float[side * side]);
+            var step = Math.Max(picture.Width, picture.Height) / (side * fills);
+            for (var y = 0; y < side; y++)
+                for (var x = 0; x < side; x++)
+                {
+                    // The mean of 4 x 4 places in the pixel.
+                    for (var k = 0; k < 16; k++)
+                    {
+                        var u = (int)Math.Floor((x + (k % 4 + 0.5) / 4 - side / 2.0) * step + picture.Width / 2.0);
+                        var v = (int)Math.Floor((y + (k / 4 + 0.5) / 4 - side / 2.0) * step + picture.Height / 2.0);
+                        var i = Math.Clamp(v, 0, picture.Height - 1) * picture.Width + Math.Clamp(u, 0, picture.Width - 1);
+                        if (u >= 0 && v >= 0 && u < picture.Width && v < picture.Height && inside[i])
+                            share[y * side + x] += 1 / 16f;
+                        for (var c = 0; c < 3; c++)
+                            rgb[(y * side + x) * 3 + c] += picture.Rgb[i * 3 + c] / (16 * 255f);
+                    }
+                }
+            return (rgb, share);
         }
 
         /// Width by height of what is left without the empty border.

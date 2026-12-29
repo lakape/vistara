@@ -1,3 +1,5 @@
+using System.Globalization;
+using Vistara.Core;
 using Vistara.Photos;
 
 const string Usage = """
@@ -16,6 +18,10 @@ const string Usage = """
 
       Makes a PNG of it, without what the file says about the place and the camera.
 
+    vistara-photos --piece <photo.png|photo.jpg> <model.glb> --size <width,height,depth> --shape-model <folder>
+
+      Guesses the whole shape of a piece of furniture. The size is in metres, and the folder has the two parts of TripoSR as ONNX.
+
     Prints one JSON object per line. The line "cancel" on the input or Ctrl+C stops it, and the next start goes on from there.
     """;
 
@@ -31,14 +37,16 @@ try
     var (folders, options) = (new List<string>(), new Dictionary<string, string>());
     var isPlan = args.FirstOrDefault() == "--plan";
     var isPicture = args.FirstOrDefault() == "--picture";
-    for (var i = isPlan || isPicture ? 1 : 0; i < args.Length; i++)
+    var isPiece = args.FirstOrDefault() == "--piece";
+    for (var i = isPlan || isPicture || isPiece ? 1 : 0; i < args.Length; i++)
         if (!args[i].StartsWith("--", StringComparison.Ordinal))
             folders.Add(args[i]);
-        else if ((isPlan ? args[i] is "--page" : !isPicture && args[i] is "--distance" or "--colmap" or "--depth-model") && i + 1 < args.Length)
+        else if ((isPlan ? args[i] is "--page" : isPiece ? args[i] is "--size" or "--shape-model" : !isPicture && args[i] is "--distance" or "--colmap" or "--depth-model") && i + 1 < args.Length)
             options[args[i]] = args[++i];
         else
             folders.Clear();
-    if (folders.Count != 2)
+    double[] size = [.. options.GetValueOrDefault("--size", "").Split(',').Select(n => double.TryParse(n, CultureInfo.InvariantCulture, out var metres) ? metres : 0)];
+    if (folders.Count != 2 || isPiece && (size.Length != 3 || size.Any(n => !(n > 0)) || !options.ContainsKey("--shape-model")))
     {
         Console.Error.WriteLine(Usage);
         return 2;
@@ -64,6 +72,12 @@ try
     })
     { IsBackground = true }.Start();
 
+    if (isPiece)
+    {
+        File.WriteAllBytes(folders[1], PieceShape.Make(Image.OnWhite(File.ReadAllBytes(folders[0])), new Vec3(size[0], size[1], size[2]), options["--shape-model"], stop.Token));
+        report.Line(new { result = "done" });
+        return 0;
+    }
     var folder = Path.GetFullPath(folders[1]);
     var order = new Order(Path.GetFullPath(folders[0]), folder)
     {

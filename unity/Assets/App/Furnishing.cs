@@ -104,7 +104,11 @@ namespace Vistara.App
             try
             {
                 var (glb, photo) = await CutOut(file, size, to);
-                return into == Shared && await Put(glb, new Furniture { Name = name, Photo = photo, Size = size }, into, to);
+                if (into != Shared || !await Put(glb, new Furniture { Name = name, Photo = photo, Size = size }, into, to))
+                    return false;
+                Busy = null;
+                CutOutAdded(SelectedFurniture!);
+                return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException)
             {
@@ -116,6 +120,9 @@ namespace Vistara.App
                 Busy = null;
             }
         }
+
+        /// A stand-in from a photo is in the room now.
+        protected virtual void CutOutAdded(Furniture piece) { }
 
         static async Task<(byte[] Glb, string Photo)> CutOut(string file, Vec3 size, ProjectFolder to)
         {

@@ -22,6 +22,18 @@ sealed record Image(int Width, int Height, byte[] Pixels)
         return new Image(read.Width, read.Height, read.Data);
     }
 
+    /// The same, with white behind what is clear.
+    public static Image OnWhite(byte[] file)
+    {
+        var picture = Decode(file);
+        if (file[0] != 0x89)
+            return picture;
+        var clear = ImageResult.FromMemory(file, StbImageSharp.ColorComponents.RedGreenBlueAlpha).Data;
+        for (var i = 0; i < picture.Pixels.Length; i++)
+            picture.Pixels[i] = (byte)((clear[i / 3 * 4 + i % 3] * clear[i / 3 * 4 + 3] + 255 * (255 - clear[i / 3 * 4 + 3])) / 255);
+        return picture;
+    }
+
     public void SaveJpeg(string file)
     {
         using var stream = File.Create(file);

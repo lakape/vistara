@@ -30,6 +30,10 @@ namespace Vistara.Core.Agent
         Task<(string Asset, Vec3 Size)> KeepModel(byte[] glb);
         /// The model of a piece in this size as the photo shows it.
         Task<(string Asset, string Photo)> KeepPhoto(string file, Vec3 size);
+        /// Whether a 3D model can be made of a piece from a photo. The user loads what it needs.
+        bool CanShape { get; }
+        /// Starts to make it. It takes the place of the outline a little later.
+        void Shape(string id);
         /// Of a storey from above, of the home up to a storey, or from one point to another.
         Task<byte[]> Look(Sight sight, int storey, Vec3 from, Vec3 to);
     }
@@ -633,7 +637,13 @@ namespace Vistara.Core.Agent
                 size = Sized(size, v);
             }
             piece = piece with { Model = asset, Photo = photo, Size = size, OriginalSize = size };
-            return Do(p => p with { Furniture = p.Furniture.Append(Place(p, piece, v, true)).ToArray() }, "The piece is there.", piece.Id);
+            var said = photo == null ? "The piece is there." : studio.CanShape
+                ? "The piece is there as an outline. Its 3D model takes the place of that in about half a minute."
+                : "The piece is there as an outline. The user can select it and choose '3D model from the photo'.";
+            var answer = Do(p => p with { Furniture = p.Furniture.Append(Place(p, piece, v, true)).ToArray() }, said, piece.Id);
+            if (photo != null && studio.CanShape)
+                studio.Shape(piece.Id);
+            return answer;
         }
 
         /// One size alone takes the others along.

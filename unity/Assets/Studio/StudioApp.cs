@@ -30,7 +30,7 @@ namespace Vistara.Studio
         public PlanTable Table { get; private set; } = null!;
         public StudioServer? Server => server;
         public string Path => folder?.Path ?? "";
-        public bool CanCancel => photos != null || IsLoadingLink;
+        public bool CanCancel => photos != null || IsLoadingLink || loadingShapes != null;
         /// How the last photos went, until the user has read it.
         public PhotoReport? Report { get; set; }
         protected override SharedProject? Shared => server?.Shared;
@@ -349,6 +349,7 @@ namespace Vistara.Studio
             arrived.Clear();
             if (server != null)
                 StopPhotos();
+            StopShapes();
             server?.Dispose();
             (server, folder) = (null, null);
             Draw();
@@ -438,6 +439,112 @@ namespace Vistara.Studio
             }
             // The app can be closed by now.
             return this == null || report?.Failed != null ? null : scan;
+        }
+
+        // The 3D model of a piece from a photo
+
+        readonly HashSet<string> shaping = new HashSet<string>();
+        readonly System.Threading.SemaphoreSlim shaper = new System.Threading.SemaphoreSlim(1);
+        System.Threading.CancellationTokenSource shapes = new System.Threading.CancellationTokenSource();
+
+        /// Changes with every piece that starts or ends.
+        public int Shaped { get; private set; }
+        public bool IsShaping(string id) => shaping.Contains(id);
+
+        /// What is flat in reality, like a picture on the wall, is right as it is.
+        static bool IsSolid(Vec3 size) => Math.Min(size.X, Math.Min(size.Y, size.Z)) >= 0.08;
+
+        protected override void CutOutAdded(Furniture piece)
+        {
+            if (Shapes.IsReady && IsSolid(piece.Size))
+                _ = Shape(piece.Id);
+        }
+
+        /// Works out the 3D model of a piece while the user goes on, then puts it in the place of the outline. Loads the network if it is not there yet.
+        public async Task<bool> Shape(string id)
+        {
+            var (into, from, cancel) = (server, folder, shapes.Token);
+            if (into == null || from == null || !Shapes.IsPossible || (!Shapes.IsReady && !await LoadShapes()) || into != server || !shaping.Add(id))
+                return false;
+            Shaped++;
+            try
+            {
+                // One of them needs all the cores.
+                await shaper.WaitAsync(cancel);
+                byte[]? glb;
+                string? failed;
+                try
+                {
+                    if (!(Project.Furniture.FirstOrDefault(f => f.Id == id) is { Photo: { } photo } piece))
+                        return false;
+                    (glb, failed) = await Shapes.Make(from.Asset(photo), piece.Size, cancel);
+                }
+                finally
+                {
+                    shaper.Release();
+                }
+                if (into != server)
+                    return false;
+                if (glb == null)
+                {
+                    Say(failed is "no_ground" or "no_shape" ? "shape.failed." + failed : "shape.failed.internal");
+                    return false;
+                }
+                var (asset, _) = await KeepModel(glb);
+                if (into != server || Project.Furniture.All(f => f.Id != id))
+                    return false;
+                Do(Piece(id, f => f with { Model = asset }));
+                Say("shape.done");
+                return true;
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException)
+            {
+                Say("shape.failed.internal");
+                return false;
+            }
+            finally
+            {
+                shaping.Remove(id);
+                Shaped++;
+            }
+        }
+
+        async Task<bool> LoadShapes()
+        {
+            if (Busy != null)
+                return false;
+            (Busy, Progress) = ("shape.loading", 0);
+            using var stop = loadingShapes = new System.Threading.CancellationTokenSource();
+            try
+            {
+                await Shapes.Load(p => Progress = p, stop.Token);
+                return this != null;
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+            catch (Exception e) when (e is System.Net.Http.HttpRequestException || e is IOException || e is UnauthorizedAccessException || e is System.Net.WebException)
+            {
+                Say("shape.failed.load");
+                return false;
+            }
+            finally
+            {
+                (Busy, loadingShapes) = (null, null);
+            }
+        }
+
+        System.Threading.CancellationTokenSource? loadingShapes;
+
+        void StopShapes()
+        {
+            shapes.Cancel();
+            shapes = new System.Threading.CancellationTokenSource();
         }
 
         /// A new project from ordinary photos. They stay as they are.
@@ -748,6 +855,7 @@ namespace Vistara.Studio
         {
             photos?.Cancel();
             StopLink();
+            loadingShapes?.Cancel();
         }
 
         /// A scan that a phone has sent becomes rooms and furniture beside what is there already.

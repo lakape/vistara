@@ -16,7 +16,7 @@ namespace Vistara.Studio
     /// The bar, the panel on the right and what lies in front of them. It is built again when something has changed.
     public sealed class Interface : Forms
     {
-        enum Window { None, Project, Scan, Photos, Outside, Plan, Above, Below, Model, Piece, Picture, Colmap, DepthModel, Connect, Settings }
+        enum Window { None, Project, Scan, Photos, Outside, Plan, Above, Below, Model, Piece, Picture, Colmap, DepthModel, Connect, Settings, Shape }
 
         readonly StudioApp app;
         readonly VisualElement root, bar, front, message;
@@ -80,7 +80,7 @@ namespace Vistara.Studio
                 app.Rig.Camera.rect = new Rect(0, 0, 1 - right / all.width, 1 - top / all.height);
 
             var pairing = app.Server?.Pairing;
-            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Report, app.Shown, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, app.View, app.Storey, app.Table.Tool, app.Table.Choice, app.Table.Corners, app.ShowsOutside);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Report, app.Shown, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, app.View, app.Storey, app.Table.Tool, app.Table.Choice, app.Table.Corners, app.ShowsOutside, app.Shaped);
             if (IsUsed || (!changed && state.Equals(drawn)))
             {
                 if (app.Busy != null && front.Q<ProgressBar>() is { } progress)
@@ -275,6 +275,18 @@ namespace Vistara.Studio
                 DrawTools(all);
                 Button(card, "settings.done", () => window = Window.None);
             }
+            else if (window == Window.Shape && app.SelectedFurniture is { } flat)
+            {
+                var card = Card("shape.make");
+                card.Add(new Label(Texts.Get("shape.ask", ("size", Shapes.Megabytes))));
+                var row = Add(card, "row");
+                Button(row, "scan.close", () => window = Window.None);
+                Button(row, "shape.load", () =>
+                {
+                    window = Window.None;
+                    _ = app.Shape(flat.Id);
+                }).AddToClassList("main");
+            }
             else if (window == Window.Connect && app.IsOpen)
                 DrawConnect(pairing);
             else if (IsBrowsing)
@@ -295,6 +307,22 @@ namespace Vistara.Studio
             }
             front.pickingMode = front.childCount > 0 ? PickingMode.Position : PickingMode.Ignore;
             front.EnableInClassList("open", front.childCount > 0);
+        }
+
+        protected override void DrawShape(Furniture piece)
+        {
+            if (piece.Photo == null || !Shapes.IsPossible)
+                return;
+            if (app.IsShaping(piece.Id))
+                Help("shape.working");
+            else
+                Button(panel, "shape.make", () =>
+                {
+                    if (Shapes.IsReady)
+                        _ = app.Shape(piece.Id);
+                    else
+                        window = Window.Shape;
+                });
         }
 
         void DrawConnect(Pairing? pairing)
