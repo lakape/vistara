@@ -51,6 +51,7 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
   1. **Positions:** COLMAP (BSD) finds where each photo was taken.
   2. **Depth:** COLMAP compares neighbouring photos, which needs CUDA and leaves plain walls empty. A network, Depth Anything 3 Metric (Apache-2.0, code and weights), guesses the depth of every pixel on the processor. The guess is bent towards what COLMAP measured, and gives way where both agree.
   3. **Surface:** all depth images are merged into one mesh, turned upright with the main walls along the axes.
+- The house from outside is one piece of furniture of the kind `outside`: moving, undo, saving and sync need nothing else for it. It has no collider and no shadow, and checks, plans and storeys leave it out.
 - Photos carry no scale. One measured distance sets it, otherwise the places in drone photos. Without both, the network guesses it.
 - Networks whose weights exclude commercial use, such as MoGe-2 or the larger multi-view models of Depth Anything 3, are not used.
 

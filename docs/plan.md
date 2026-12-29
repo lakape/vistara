@@ -65,7 +65,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 **More sources**
 
 - [x] Rooms from ordinary photos, taken with any phone or camera (#11, #36)
-- [ ] Outdoor model from drone photos, aligned with the rooms inside
+- [x] Outdoor model from drone photos, aligned with the rooms inside (#67)
 - [x] Floor plans: draw the rooms over a picture of the plan (#39)
 - [x] Floor plans as PDF and DXF, in their real size where the file knows it (#53)
 - [x] Floor plans with several storeys (#55)
