@@ -10,6 +10,7 @@ using UnityEditor.XR.Management;
 using UnityEditor.XR.Management.Metadata;
 using UnityEditor.XR.OpenXR.Features;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.XR.Management;
 using UnityEngine.XR.OpenXR;
 using UnityEngine.XR.OpenXR.Features;
@@ -46,8 +47,12 @@ namespace Vistara.Editor
         static void Android(string id, string path, string scene, bool isHeadset)
         {
             var before = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
+            var draws = PlayerSettings.GetGraphicsAPIs(BuildTarget.Android);
             try
             {
+                // Vulkan does not work well on every phone.
+                if (!isHeadset)
+                    PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan, GraphicsDeviceType.OpenGLES3 });
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, id);
                 // A headset gets no model that is packed, and this is 20 MB.
                 foreach (var plugin in PluginImporter.GetImporters(BuildTarget.Android).Where(p => p.assetPath.Contains("com.unity.cloud.draco")))
@@ -59,6 +64,7 @@ namespace Vistara.Editor
             finally
             {
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, before);
+                PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, draws);
                 PlayerSettings.SetAdditionalIl2CppArgs("");
             }
         }
@@ -145,6 +151,10 @@ namespace Vistara.Editor
             var app = manifest.Root!.Element("application")!;
             app.SetAttributeValue(android + "allowBackup", "false");
             if (PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android) == "org.vistara.app")
+            {
+                // OpenXR writes its settings also when it is off, and with them the keyboard of the phone does not open.
+                var boot = Path.Combine(path, "src/main/assets/bin/Data/boot.config");
+                File.WriteAllLines(boot, File.ReadAllLines(boot).Where(l => !l.StartsWith("xr-")).ToArray());
                 app.Add(new XElement("activity",
                     new XAttribute(android + "name", "org.vistara.app.Door"),
                     new XAttribute(android + "exported", "true"),
@@ -156,6 +166,7 @@ namespace Vistara.Editor
                         new XElement("action", new XAttribute(android + "name", "android.intent.action.SEND_MULTIPLE")),
                         new XElement("category", new XAttribute(android + "name", "android.intent.category.DEFAULT")),
                         new[] { "image/*", "model/*", "application/octet-stream" }.Select(t => new XElement("data", new XAttribute(android + "mimeType", t))))));
+            }
             manifest.Save(file);
         }
     }
