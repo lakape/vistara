@@ -43,6 +43,11 @@ namespace Vistara.App
             if (work.Tape.IsOn)
             {
                 Title(Texts.Get("measure.title"));
+                if (work.Tape.IsDone && hasKeyboard)
+                {
+                    Entered(Field(panel, "measure.real", Texts.Show(work.Tape.Metres!.Value)), text => Core.Length.TryRead(text, Texts.Units, out var real) && work.SetLength(real));
+                    Help("measure.real.help");
+                }
                 Help("measure.help");
                 Buttons(("measure.end", ToggleTape));
             }

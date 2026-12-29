@@ -36,6 +36,7 @@ namespace Vistara.Studio
         protected override Room? RoomInView() => Rig.RoomInView(Project);
         protected override void Opened() => Rig.Frame(Project);
         protected override void LookAt(Vector3 place) => Rig.LookAt(place);
+        protected override void Scaled(float by) => Rig.Scale(by);
 
         /// For tests: no port in the network and an own folder for the keys.
         public static bool IsPrivate { get; set; }

@@ -48,6 +48,9 @@ Button:focus { border-color: var(--accent); }
 .unity-base-slider__tracker { background-color: var(--line); border-width: 0; height: 4px; }
 .unity-base-slider__dragger { background-color: var(--text); border-width: 0; border-radius: 9px; width: 18px; height: 18px; top: 50%; margin-top: -9px; }
 
+.unity-progress-bar__background { background-color: var(--line); border-width: 0; border-radius: 4px; height: 8px; }
+.unity-progress-bar__progress { background-color: var(--accent); border-width: 0; border-radius: 4px; }
+
 .unity-scroller--vertical { width: 8px; min-width: 8px; border-width: 0; background-color: rgba(0, 0, 0, 0); }
 .unity-scroller--vertical .unity-scroller__low-button, .unity-scroller--vertical .unity-scroller__high-button { display: none; }
 .unity-scroller--vertical .unity-scroller__slider { margin: 0; width: 8px; }
@@ -67,7 +70,7 @@ Button:focus { border-color: var(--accent); }
 .code { font-size: 44px; -unity-font-style: bold; -unity-text-align: middle-center; letter-spacing: 6px; margin: 8px 0 16px 0; }
 .folders { width: 620px; height: 70%; }
 .list { flex-grow: 1; margin: 8px 0; border-width: 1px; border-color: var(--line); border-radius: 6px; }
-.path { flex-grow: 4; margin: 3px; }
+.path { flex-grow: 4; flex-basis: 0; margin: 3px; }
 .folders > Label { white-space: normal; }
 .left { max-height: 160px; margin: 8px 0; padding: 8px; border-width: 1px; border-color: var(--line); border-radius: 6px; }
 .left Label { white-space: normal; margin-bottom: 4px; color: var(--quiet); }

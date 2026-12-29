@@ -94,6 +94,8 @@
   "link.version": "The Studio and this app do not fit together. Update both.",
   "measure.end": "Stop measuring",
   "measure.help": "Choose two points. Nearly straight across the room becomes exactly straight. The next point starts again.",
+  "measure.real": "Real length",
+  "measure.real.help": "If the real length is different, type it. The whole home then gets this scale. Furniture that you have added keeps its size.",
   "measure.title": "Measure",
   "notice.held": "Someone else is moving this right now.",
   "notice.overwritten": "Another device had changed the same thing. Undo brings that version back.",

@@ -94,6 +94,8 @@
   "link.version": "Das Studio und diese App passen nicht zusammen. Aktualisiere beide.",
   "measure.end": "Messen beenden",
   "measure.help": "Wähle zwei Punkte. Fast gerade durch den Raum wird genau gerade. Der nächste Punkt fängt neu an.",
+  "measure.real": "Echte Länge",
+  "measure.real.help": "Falls die echte Länge anders ist, gib sie ein. Das ganze Zuhause bekommt dann diesen Maßstab. Möbel, die du hinzugefügt hast, behalten ihre Größe.",
   "measure.title": "Messen",
   "notice.held": "Das bewegt gerade jemand anderes.",
   "notice.overwritten": "Ein anderes Gerät hatte dasselbe geändert. Rückgängig holt diese Version zurück.",

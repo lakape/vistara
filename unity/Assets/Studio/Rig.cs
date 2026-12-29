@@ -62,6 +62,19 @@ namespace Vistara.Studio
             Place();
         }
 
+        /// The home got another scale, seen from the same place in it.
+        public void Scale(float by)
+        {
+            (target, distance) = (target * by, distance * by);
+            if (Walks)
+            {
+                body.enabled = false;
+                transform.position *= by;
+                body.enabled = true;
+            }
+            Place();
+        }
+
         /// Near enough to see one piece and what is around it.
         public void LookAt(Vector3 place)
         {
