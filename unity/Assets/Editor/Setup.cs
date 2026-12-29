@@ -11,6 +11,7 @@ using UnityEngine.TextCore.Text;
 using UnityEngine.UIElements;
 using Vistara.App;
 using Vistara.Headset;
+using Vistara.Phone;
 using Vistara.Studio;
 
 namespace Vistara.Editor
@@ -44,9 +45,10 @@ namespace Vistara.Editor
             // The profiles of docs/architecture.md, from weak to strong.
             var basic = Profile("Basic", shadows: 1024, distance: 6, cascades: 1, lights: 2, hdr: false, lampShadows: false);
             var comfort = Profile("Comfort", shadows: 2048, distance: 8, cascades: 1, lights: 4, hdr: false, lampShadows: false);
+            var phone = Profile("Phone", shadows: 2048, distance: 20, cascades: 1, lights: 4, hdr: true, lampShadows: false);
             var pc = Profile("PC", shadows: 4096, distance: 25, cascades: 4, lights: 8, hdr: true, lampShadows: true);
             GraphicsSettings.defaultRenderPipeline = pc;
-            Levels(("Basic", basic), ("Comfort", comfort), ("PC", pc));
+            Levels(("Basic", basic), ("Comfort", comfort), ("Phone", phone), ("PC", pc));
             Contact(pc);
             Letters();
             Scenes();
@@ -137,10 +139,11 @@ namespace Vistara.Editor
 
             Scene<HeadsetApp>(Builds.HeadsetScene, assets, panel);
             Scene<StudioApp>(Builds.StudioScene, assets, panel);
+            Scene<PhoneApp>(Builds.PhoneScene, assets, panel);
             var first = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             new GameObject("Starter").AddComponent<Starter>();
             EditorSceneManager.SaveScene(first, Builds.StartScene);
-            EditorBuildSettings.scenes = new[] { Builds.StartScene, Builds.StudioScene, Builds.HeadsetScene }.Select(s => new EditorBuildSettingsScene(s, true)).ToArray();
+            EditorBuildSettings.scenes = new[] { Builds.StartScene, Builds.StudioScene, Builds.HeadsetScene, Builds.PhoneScene }.Select(s => new EditorBuildSettingsScene(s, true)).ToArray();
             PlayerSettings.runInBackground = true;
             PlayerSettings.resizableWindow = true;
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;

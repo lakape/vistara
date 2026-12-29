@@ -1,0 +1,79 @@
+using System;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+
+namespace Vistara.Phone
+{
+    /// Copies of files that another app has shared or that the user has chosen. Door.java puts each lot into a folder "<time>-<purpose>".
+    static class Inbox
+    {
+        public const string Piece = "piece", Cover = "cover";
+
+        static string arrived = "", taken = "";
+
+        public static void Begin(string home)
+        {
+            (arrived, taken) = (Path.Combine(home, "inbox"), Path.Combine(home, "taken"));
+            // Whatever ended the app while this was being read must not end it again.
+            Forget();
+        }
+
+        static void Forget()
+        {
+            if (Directory.Exists(taken))
+                Directory.Delete(taken, true);
+        }
+
+        /// The next file. It is there until the one after it is taken.
+        public static (string File, string Purpose)? Take()
+        {
+            if (!Directory.Exists(arrived))
+                return null;
+            foreach (var lot in Directory.GetDirectories(arrived).Where(d => !d.EndsWith(".part")).OrderBy(d => d, StringComparer.Ordinal))
+            {
+                var file = Directory.GetFiles(lot).OrderBy(f => f, StringComparer.Ordinal).FirstOrDefault();
+                if (file == null)
+                {
+                    Directory.Delete(lot);
+                    continue;
+                }
+                Forget();
+                Directory.CreateDirectory(taken);
+                var to = Path.Combine(taken, Path.GetFileName(file));
+                File.Move(file, to);
+                return (to, lot.Substring(lot.LastIndexOf('-') + 1));
+            }
+            return null;
+        }
+
+        /// Opens the dialog of the system for files.
+        public static void Choose(string purpose)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            using var activity = Activity();
+            using var intent = new AndroidJavaObject("android.content.Intent", "org.vistara.app.CHOOSE");
+            intent.Call<AndroidJavaObject>("setClassName", Application.identifier, "org.vistara.app.Door").Dispose();
+            intent.Call<AndroidJavaObject>("putExtra", "purpose", purpose).Dispose();
+            activity.Call("startActivity", intent);
+#endif
+        }
+
+        /// Like the home button: the app stays as it is.
+        public static void Leave()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            using var activity = Activity();
+            activity.Call<bool>("moveTaskToBack", true);
+#endif
+        }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        static AndroidJavaObject Activity()
+        {
+            using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+            return player.GetStatic<AndroidJavaObject>("currentActivity");
+        }
+#endif
+    }
+}

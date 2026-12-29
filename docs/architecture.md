@@ -1,6 +1,6 @@
 # Architecture
 
-The core, the iPhone app, a first Studio and a first VR app exist. The rest is the intended structure. Items marked *unproven* depend on the trials in [plan.md](plan.md).
+The core, the iPhone app, a first Studio, a first VR app and a first Android app exist. The rest is the intended structure. Items marked *unproven* depend on the trials in [plan.md](plan.md).
 
 ## Parts
 
@@ -84,7 +84,7 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 ## Decisions
 
 - **Unity** drives the Studio, the VR app and the Android app from one code base. It needs a licence for CI and does not build in the Nix shell, so shared logic lives in plain C# that is tested without Unity. `unity/` uses `core/src` as a local package, so there is no copy to keep in step.
-- **The view is a function of the project.** `ProjectView` in `unity/Assets/App/` gets a project and builds again what is another object than before. A change that is still being made is an edit that is only applied to what is shown. `Workbench` holds what a user can do with a project and `Forms` the panel for it. The Studio and the VR app are built on these three and add their own way to look and point.
+- **The view is a function of the project.** `ProjectView` in `unity/Assets/App/` gets a project and builds again what is another object than before. A change that is still being made is an edit that is only applied to what is shown. `Workbench` holds what a user can do with a project and `Forms` the panel for it. The Studio, the VR app and the Android app are built on these three and add their own way to look and point. `Follower` is the part of an app that follows a Studio: pairing, the copy, the address.
 - **A storey is not kept in the project.** Rooms and plans have a level, and levels less than 50 cm apart are one storey (`core/src/Storeys.cs`). So a scan of two floors and a home drawn over two plans are the same thing, and no edit can leave a room without a storey.
 - **A floor plan is only a picture below the home.** What is drawn over it are ordinary rooms and ordinary edits, so a home from a plan can do all that a scanned one can. `core/src/Tracing.cs` holds the rules for it. PDF and DXF are turned into that picture by the photo program: PDFium (Apache-2.0) is native code, and a broken file must not take the Studio with it. DXF has an own reader for lines, arcs and blocks. Texts and hatches are left out, DWG and binary DXF are not read.
 - **The Unity project is not linked to an account.** No cloud project, no analytics. `scripts/privacy` refuses a link.
@@ -94,4 +94,5 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 - **Rooms and furniture are meshes.** They can be split, relit and drawn on a standalone headset.
 - **Headsets are reached through OpenXR.** The build switches on every headset and controller that the OpenXR package knows. That list is written for each build and never committed. On Windows the same program is the Studio, and with `--vr <port>` the VR app: a second process that the Studio starts, pairs with itself and serves over the same protocol as a headset in the network, so there is only one way for changes. It uses Direct3D 11. `VISTARA_PRETENDED_HEADSET=1` builds it with the mock runtime of the OpenXR package, to try it without a headset.
 - **Photos are read with LibJpeg.NET** (BSD), which is C# only, so nothing native ships and a broken photo cannot reach memory. Every release has to mention it and the Independent JPEG Group.
-- **Performance profiles** set the limits: basic (entry-level standalone headsets, 72 fps), comfort (faster standalone headsets, 90 fps) and PC. Models are simplified once for all of them when they are added.
+- **The Android app takes files through a door of its own.** `Door.java` copies what another app shares or the user chooses into a private folder, and `Inbox.cs` picks it up there. So Unity never opens the file of another app itself, pictures arrive upright and without their metadata, and a broken file cannot stop the app twice.
+- **Performance profiles** set the limits: basic (entry-level standalone headsets, 72 fps), comfort (faster standalone headsets, 90 fps), phone (60 fps) and PC. Models are simplified once for all of them when they are added.

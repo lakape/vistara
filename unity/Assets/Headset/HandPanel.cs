@@ -1,22 +1,18 @@
 using System;
-using System.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
 using Vistara.App;
-using Vistara.Core.Sync;
 
 namespace Vistara.Headset
 {
     /// What the screen shows: the way to the Studio, or what can be changed. Built again when something has changed.
-    public sealed class HandPanel : Forms
+    public sealed class HandPanel : FollowerForms
     {
         readonly HeadsetApp app;
         readonly VisualElement bar, foot, message;
         readonly Label speed;
         object? drawn;
         bool settings, measures;
-        /// The address of the Studio while it is being typed.
-        string? typing;
         float messageUntil, measuredFrom, longest;
         int frames;
 
@@ -32,7 +28,7 @@ namespace Vistara.Headset
             message.style.display = DisplayStyle.None;
         }
 
-        public void Say(string key)
+        public override void Say(string key)
         {
             message.Clear();
             message.Add(new Label(Texts.Get(key)));
@@ -50,7 +46,7 @@ namespace Vistara.Headset
                 messageUntil = 0;
             }
             Measure();
-            var state = (app.IsOpen, app.Selected, app.Project, app.Body.Height, app.Storey, settings, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.PlacesNote, typing, app.Typed);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Body.Height, app.Storey, settings, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.PlacesNote, Typing, app.Typed);
             if (IsUsed || (!changed && state.Equals(drawn)))
                 return;
             (drawn, changed) = (state, false);
@@ -58,17 +54,7 @@ namespace Vistara.Headset
             bar.Clear();
             panel.Clear();
             foot.Clear();
-            if (typing != null && app.Pairing == null)
-                DrawAddress(typing);
-            else if (app.NeedsPairing)
-                DrawPairing();
-            else if (!app.IsOpen)
-            {
-                Title(Texts.Get("headset.looking"));
-                panel.Add(new Label(Texts.Get("headset.looking.open")));
-                AddAddress();
-            }
-            else
+            if (!DrawWay())
                 DrawProject();
             foreach (var part in new[] { bar, foot })
                 part.style.display = part.childCount > 0 ? DisplayStyle.Flex : DisplayStyle.None;
@@ -91,7 +77,7 @@ namespace Vistara.Headset
                 var show = new Toggle(Texts.Get("headset.speed")) { value = measures };
                 show.RegisterValueChangedCallback(e => (measures, changed) = (e.newValue, true));
                 panel.Add(show);
-                Buttons(("headset.pair", app.Pair), ("headset.address", Type));
+                Buttons(("headset.pair", app.Pair), ("headset.address", TypeAddress));
             }
             else
             {
@@ -99,86 +85,9 @@ namespace Vistara.Headset
                     DrawStoreys();
                 DrawSelection("headset.help");
             }
-            foot.Add(new Label(app.Link switch
-            {
-                LinkState.Connected => Texts.Get("headset.connected"),
-                LinkState.NotPaired => Texts.Get("headset.removed"),
-                LinkState.OtherVersion => Texts.Get("headset.other_version"),
-                _ => Texts.Get("headset.alone", ("count", app.Waiting.ToString(Texts.Culture))),
-            }));
+            foot.Add(DrawLink());
             if (measures)
                 foot.Add(speed);
-        }
-
-        void DrawPairing()
-        {
-            Title(Texts.Get("studio.connect"));
-            var pairing = app.Pairing;
-            if (pairing == null)
-            {
-                panel.Add(new Label(Texts.Get("headset.looking")));
-                panel.Add(new Label(Texts.Get("headset.looking.pair")));
-                AddAddress();
-            }
-            else
-            {
-                panel.Add(new Label(Texts.Get("studio.connect.compare")));
-                var code = new Label(pairing.Code) { name = "code" };
-                code.AddToClassList("code");
-                panel.Add(code);
-                if (pairing.State == PairingState.Comparing)
-                {
-                    Button(panel, "studio.connect.yes", () => pairing.Answer(true)).AddToClassList("main");
-                    Button(panel, "studio.connect.no", () => pairing.Answer(false));
-                }
-                else
-                    panel.Add(new Label(Texts.Get("headset.waiting")));
-            }
-            if (app.IsOpen)
-                Button(panel, "scan.close", app.StopPairing);
-        }
-
-        void Type() => typing = app.Typed ?? "";
-
-        void AddAddress()
-        {
-            if (app.Typed != null)
-                panel.Add(new Label(Texts.Get("headset.looking.address", ("address", app.Typed))));
-            Buttons(("headset.address", Type));
-        }
-
-        /// A number pad, as a headset has no keyboard.
-        void DrawAddress(string address)
-        {
-            Title(Texts.Get("headset.address"));
-            panel.Add(new Label(Texts.Get("headset.address.hint")));
-            var shown = new Label(address == "" ? "…" : address) { name = "address" };
-            shown.AddToClassList("address");
-            panel.Add(shown);
-            foreach (var line in new[] { "123", "456", "789", ".0:" })
-            {
-                var row = Add(panel, "keys");
-                foreach (var key in line)
-                    row.Add(new Button(() => typing = address.Length < 21 ? address + key : address) { name = "key" + key, text = key.ToString() });
-            }
-            Buttons(("headset.address.back", () => typing = address.Length > 0 ? address[..^1] : ""), ("scan.close", () => typing = null));
-            var use = Button(panel, address == "" ? "headset.address.none" : "headset.address.use", () => (app.Typed, typing) = (address == "" ? null : address, null));
-            use.AddToClassList("main");
-            use.SetEnabled(address == "" ? app.Typed != null : IsAddress(address));
-        }
-
-        /// Four numbers, and a port if it is another one than usual.
-        static bool IsAddress(string text)
-        {
-            try
-            {
-                var host = StudioLink.Split(text).Host.Split('.');
-                return host.Length == 4 && host.All(n => byte.TryParse(n, out _));
-            }
-            catch (FormatException)
-            {
-                return false;
-            }
         }
 
         /// Frames per second and the longest frame, once a second.

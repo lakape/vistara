@@ -1,0 +1,5 @@
+{
+  "name": "Vistara.Phone",
+  "rootNamespace": "Vistara.Phone",
+  "references": ["Vistara.Core", "Vistara.App", "Unity.InputSystem"]
+}

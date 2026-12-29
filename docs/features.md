@@ -74,6 +74,22 @@ Only programs on this computer that have the key get in. The Studio itself sends
 - Only complete scans can be sent, one after the other.
 - Settings lists the paired Studios by day, because devices never exchange names. Removing one there does not remove the iPhone from the Studio.
 
+## Android app
+
+**Connecting.** Open a project in the Studio and choose *Connect device* there. The phone finds it and both show the same code. If it does not, choose *Type the address of the Studio* on the phone. The phone keeps a copy, which also works away from home. What is changed there is sent as soon as the Studio is found again.
+
+**Looking and changing.** *Overview* shows the home from outside, *Walk* goes through the rooms at eye height. Tap something to change it: sizes, colours, wallpaper, light and notes are the same as in the Studio.
+
+| Fingers | |
+| --- | --- |
+| Tap | Choose. Tap the same wall or floor again to choose nothing |
+| One, on the chosen piece | Move it |
+| One, anywhere else | Look around |
+| Two | Move the picture and zoom, in the overview |
+| Round button at the lower left | Walk. Furniture and walls stop you |
+
+**Furniture from other apps.** In a browser, a shop or the gallery, choose *Share* and then *Vistara*. A `.glb` file becomes a piece in its real size, a picture asks for the size that the shop gives. *Add furniture* in the app opens files on the phone. The copy of a picture has no place and no camera data in it. A link alone cannot be shared: save the picture or the file first.
+
 ## VR
 
 **Connecting.** Open a project in the Studio and choose *Connect device* there. The headset finds it and both show the same code. Where a network does not let devices find each other, choose *Type the address of the Studio* and enter what the Studio shows. From then on the headset opens whatever is open in the Studio, and every change shows on both sides. Without the Studio the last project stays usable, and its changes are sent later.

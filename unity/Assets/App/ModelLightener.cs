@@ -8,7 +8,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using Vistara.Core;
 
-namespace Vistara.Studio
+namespace Vistara.App
 {
     /// Turns a model that was found somewhere into one that every device can read and a headset can draw.
     static class ModelLightener

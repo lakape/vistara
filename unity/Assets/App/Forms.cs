@@ -36,6 +36,11 @@ namespace Vistara.App
         /// The note whose text is being typed.
         string? writes;
 
+        /// The photo of a piece that is being added, and what the shop says about it: width, height, depth.
+        (string File, Texture2D Look) photo;
+        string pieceName = "";
+        readonly double?[] pieceSize = new double?[3];
+
         protected Forms(Workbench work, bool hasKeyboard)
         {
             (this.work, this.hasKeyboard) = (work, hasKeyboard);
@@ -62,6 +67,61 @@ namespace Vistara.App
         protected virtual Action? AddFurniture => null;
         /// Covers a surface with an own picture. Null where files cannot be chosen.
         protected virtual Action? AddPicture => null;
+
+        /// A key of the texts.
+        public abstract void Say(string key);
+
+        // A piece from a photo
+
+        /// False if this is not a picture.
+        protected bool BeginPiece(string file)
+        {
+            var look = Workbench.Look(file);
+            if (look == null)
+            {
+                Say("photo_piece.failed");
+                return false;
+            }
+            if (photo.Look != null)
+                UnityEngine.Object.Destroy(photo.Look);
+            (photo, pieceName, changed) = ((file, look), Workbench.NameOf(file), true);
+            Array.Clear(pieceSize, 0, 3);
+            return true;
+        }
+
+        /// What cannot be seen in the photo.
+        protected void DrawPiece(VisualElement card, Action close)
+        {
+            var picture = new Image { image = photo.Look, scaleMode = ScaleMode.ScaleToFit };
+            picture.AddToClassList("photo");
+            card.Add(picture);
+            Entered(Field(card, "plan.name", pieceName), text =>
+            {
+                pieceName = text.Trim();
+                return true;
+            });
+            Size("size.width", 0);
+            Size("size.depth", 2);
+            Size("size.height", 1);
+            card.Add(new Label(Texts.Get("photo_piece.help")));
+            var row = Add(card, "row");
+            Button(row, "scan.close", close);
+            var add = Button(row, "photo_piece.add", () =>
+            {
+                close();
+                _ = work.AddPhoto(photo.File, pieceName, new Vec3(pieceSize[0]!.Value, pieceSize[1]!.Value, pieceSize[2]!.Value));
+            });
+            add.AddToClassList("main");
+            add.SetEnabled(pieceSize.All(s => s != null));
+
+            void Size(string key, int axis) => Entered(Field(card, key, pieceSize[axis] is { } metres ? Texts.Show(metres) : ""), text =>
+            {
+                if (!Core.Length.TryRead(text, Texts.Units, out var wanted) || !Fits(wanted))
+                    return false;
+                pieceSize[axis] = wanted;
+                return true;
+            });
+        }
 
         // For what is selected
 

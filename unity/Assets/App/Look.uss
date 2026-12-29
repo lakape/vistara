@@ -112,6 +112,29 @@ Button:focus { border-color: var(--accent); }
 .headset .panel Slider .unity-base-slider__dragger { width: 26px; height: 26px; border-radius: 13px; margin-top: -13px; }
 .headset .help { font-size: 15px; }
 .headset .message { right: 0; }
+/* On a phone the drawer takes only the height it needs, so that the rooms stay in view. */
+.phone { font-size: 16px; }
+.phone Button { min-height: 44px; }
+.phone > .bar > .choice { margin: 0; }
+.drawer { position: absolute; left: 0; right: 0; bottom: 0; background-color: var(--ground); border-top-width: 1px; border-color: var(--line); }
+.wide > .drawer { left: auto; width: 340px; border-top-width: 0; border-left-width: 1px; }
+.phone > .whole { left: 0; width: auto; border-left-width: 0; border-top-width: 0; }
+.head { flex-direction: row; flex-shrink: 0; padding: 4px 8px; }
+.phone .panel { position: relative; top: 0; width: auto; flex-shrink: 1; padding: 4px 16px 12px 16px; border-left-width: 0; }
+.phone .whole > .panel { flex-grow: 1; flex-basis: 0; }
+.phone .panel Label { white-space: normal; }
+.phone .cover { width: 76px; }
+.phone .cover > .sample { height: 44px; }
+.phone .cover > Label { font-size: 11px; }
+.phone .swatch { width: 48px; height: 48px; min-height: 48px; border-radius: 24px; }
+.phone .help { font-size: 14px; margin-top: 12px; }
+.phone .card { width: 94%; max-width: 460px; padding: 16px; flex-shrink: 1; }
+.phone .card Label { white-space: normal; }
+.phone .panel Slider > .unity-base-field__input { height: 36px; }
+.phone .panel Slider .unity-base-slider__dragger { width: 26px; height: 26px; border-radius: 13px; margin-top: -13px; }
+.phone .message > Label { margin: 0 12px; }
+.stick { position: absolute; width: 120px; height: 120px; border-radius: 60px; background-color: rgba(28, 30, 35, 0.55); border-width: 1px; border-color: rgba(236, 237, 240, 0.35); }
+.knob { position: absolute; left: 32px; top: 32px; width: 54px; height: 54px; border-radius: 27px; background-color: rgba(236, 237, 240, 0.8); }
 .address { font-size: 28px; -unity-font-style: bold; -unity-text-align: middle-center; margin: 12px 0; }
 .keys { flex-direction: row; }
 .keys > Button { flex-grow: 1; flex-basis: 0; min-height: 52px; font-size: 22px; }
