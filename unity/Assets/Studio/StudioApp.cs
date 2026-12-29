@@ -395,7 +395,7 @@ namespace Vistara.Studio
         }
 
         /// The folder of the scan that a folder of photos becomes, which nobody else uses. Null if it does not work, and the user knows why.
-        async Task<string?> Rebuild(string folder)
+        async Task<string?> Rebuild(string folder, bool isOutside = false)
         {
             if (Busy != null)
                 return null;
@@ -430,7 +430,11 @@ namespace Vistara.Studio
             if (report?.Failed == "cancelled")
                 ui.Say("photos.cancelled");
             else
+            {
+                if (report != null && isOutside)
+                    report.Advice = report.Advice.Where(a => a != "ceiling").ToArray();
                 Report = report;
+            }
             // The app can be closed by now.
             return this == null || report?.Failed != null ? null : scan;
         }
@@ -452,7 +456,7 @@ namespace Vistara.Studio
             if (into == null || from == null || Busy != null)
                 return false;
             var isScan = IsScan(photosOrScan);
-            if (!((isScan ? photosOrScan : await Rebuild(photosOrScan)) is { } scan) || into != server)
+            if (!((isScan ? photosOrScan : await Rebuild(photosOrScan, true)) is { } scan) || into != server)
                 return false;
             (Busy, Progress) = ("outside.importing", 0);
             try
