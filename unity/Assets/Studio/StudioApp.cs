@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -20,6 +21,8 @@ namespace Vistara.Studio
         ProjectFolder? folder;
         StudioServer? server;
         PhotoScan? photos;
+        /// Scans that wait until nothing else is going on.
+        readonly Queue<string> arrived = new Queue<string>();
         FileDrop drop = null!;
         OwnHeadset? headset;
 
@@ -276,10 +279,12 @@ namespace Vistara.Studio
             {
                 while (server.Notices.TryTake(out var notice))
                     if (notice.Kind == NoticeKind.ScanArrived)
-                        Take(notice.Id!);
+                        arrived.Enqueue(notice.Id!);
                     else
                         Tell(notice);
                 Draw();
+                if (Busy == null && arrived.Count > 0)
+                    Take(arrived.Dequeue());
             }
             if (headset is { HasEnded: true })
             {
@@ -313,6 +318,8 @@ namespace Vistara.Studio
                 Close();
                 server = new StudioServer(next, Identity.Open(IsPrivate ? System.IO.Path.Combine(path, "cache", "identity") : Keys), IsPrivate ? 0 : StudioServer.DefaultPort, !IsPrivate);
                 folder = next;
+                foreach (var scan in Unfinished(next))
+                    arrived.Enqueue(scan);
                 Draw();
                 return true;
             }
@@ -337,6 +344,9 @@ namespace Vistara.Studio
 
         void End()
         {
+            arrived.Clear();
+            if (server != null)
+                StopPhotos();
             server?.Dispose();
             (server, folder) = (null, null);
             Draw();
@@ -669,9 +679,15 @@ namespace Vistara.Studio
         async void Take(string scan)
         {
             var (into, from) = (server!, folder!);
-            Busy ??= "studio.importing";
+            (Busy, Progress) = ("studio.importing", 0);
             try
             {
+                if (await Task.Run(() => from.LoadScan(scan).Loose != null))
+                {
+                    if (!await Build(from, scan))
+                        return;
+                    (scan, Busy, Progress) = (RoomsOf(scan), "studio.importing", 0);
+                }
                 var progress = new Progress<double>(p => Progress = (float)p);
                 var edit = await Task.Run(() => Import.Run(from, scan, progress));
                 if (into == server)
@@ -681,14 +697,73 @@ namespace Vistara.Studio
                     Rig.Frame(Project);
                 }
             }
-            catch (Exception e) when (e is IOException || e is FormatException || e is NewerFormatException)
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is NewerFormatException || e is System.ComponentModel.Win32Exception)
             {
                 ui.Say("studio.import.failed");
             }
             finally
             {
-                Busy = null;
+                (photos, Busy) = (null, null);
             }
+        }
+
+        // Photos from a phone. They arrive as a scan of which nobody knows where its photos were taken, and become another one.
+
+        static string RoomsOf(string photos) => photos + "-rooms";
+        /// With this file, the same photos do not fail again each time the project is opened.
+        static string Hopeless(ProjectFolder from, string photos) => System.IO.Path.Combine(from.Cache, "photos", photos + ".failed");
+
+        /// Photos that were not finished when the project was closed.
+        static string[] Unfinished(ProjectFolder from)
+        {
+            var scans = System.IO.Path.Combine(from.Path, "scans");
+            if (!Directory.Exists(scans))
+                return Array.Empty<string>();
+            return Directory.GetDirectories(scans).Where(IsScan).Select(System.IO.Path.GetFileName)
+                .Where(id => Rules.IsId(id) && !Directory.Exists(from.ScanFolder(id) + "-rooms") && !File.Exists(Hopeless(from, id)) && IsLoose(from, id)).ToArray();
+        }
+
+        static bool IsLoose(ProjectFolder from, string scan)
+        {
+            try
+            {
+                return from.LoadScan(scan).Loose != null;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is NewerFormatException)
+            {
+                return false;
+            }
+        }
+
+        /// False if there are no rooms. The user knows why by then.
+        async Task<bool> Build(ProjectFolder from, string scan)
+        {
+            if (!(PhotoScan.Program is { } program))
+            {
+                ui.Say("photos.no_program");
+                return false;
+            }
+            var work = System.IO.Path.Combine(from.Cache, "photos", RoomsOf(scan));
+            if (!IsScan(work))
+            {
+                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(work)!);
+                photos = new PhotoScan(program, System.IO.Path.Combine(from.ScanFolder(scan), "photos"), work);
+                var report = await photos.End();
+                photos = null;
+                // The project can be closed by now. The next time it goes on from here.
+                if (this == null || from != folder)
+                    return false;
+                if (report.Failed == "cancelled")
+                    ui.Say("photos.cancelled");
+                else
+                    Report = report;
+                if (PhotoReport.IsFinal(report.Failed))
+                    File.WriteAllText(Hopeless(from, scan), report.Failed);
+                if (report.Failed != null)
+                    return false;
+            }
+            Directory.Move(work, from.ScanFolder(RoomsOf(scan)));
+            return true;
         }
 
         static string Free(string path)

@@ -14,7 +14,7 @@ namespace Vistara.Phone
         readonly VisualElement root, bar, drawer, head, foot, stick, knob, front, message;
         object? drawn;
         Selection? last;
-        bool settings, isOpen, asks;
+        bool settings, isOpen, asks, sends;
         float messageUntil;
 
         public PhonePanel(PhoneApp app, VisualElement root) : base(app, true)
@@ -86,8 +86,8 @@ namespace Vistara.Phone
         /// Closes what lies in front. False if nothing does.
         public bool Close()
         {
-            var closes = asks || settings;
-            (asks, settings, changed) = (false, false, true);
+            var closes = asks || settings || sends;
+            (asks, settings, sends, changed) = (false, false, false, true);
             return closes;
         }
 
@@ -104,7 +104,7 @@ namespace Vistara.Phone
             if (app.Selected != last)
                 (last, isOpen, settings) = (app.Selected, app.Selected != null, false);
             Arrange();
-            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, app.Storey, (settings, isOpen, asks), app.Busy, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, Typing, app.Typed);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, app.Storey, (settings, isOpen, asks, sends), app.Shipping is { } way ? (way.Count, (int)(way.Done * 100)) : (0, 0), app.Busy, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, Typing, app.Typed);
             if (IsUsed || (!changed && state.Equals(drawn)))
                 return;
             (drawn, changed) = (state, false);
@@ -121,8 +121,8 @@ namespace Vistara.Phone
             Show(panel, shows);
             Show(foot, foot.childCount > 0);
             Show(stick, !finds && app.Rig.Walks && !settings);
-            Show(front, asks || app.Busy != null);
-            if (asks || app.Busy != null)
+            Show(front, asks || sends || app.Busy != null);
+            if (asks || sends || app.Busy != null)
                 DrawFront();
             panel.scrollOffset = scroll;
         }
@@ -133,6 +133,11 @@ namespace Vistara.Phone
         {
             Choice(bar, new[] { "studio.view.overview", "studio.view.walk" }, app.Rig.Walks ? 1 : 0, i => app.Walk(i == 1));
             Add(bar, "space");
+            if (app.Shipping is { } way)
+            {
+                foot.Add(new Label(Texts.Get("phone.photos.sending", ("count", way.Count.ToString(Texts.Culture)))));
+                foot.Add(new ProgressBar { value = (float)way.Done * 100 });
+            }
             Button(bar, settings ? "settings.done" : "settings.title", () => settings = !settings);
             Button(head, "studio.undo", app.Undo);
             Button(head, "studio.redo", app.Redo);
@@ -164,7 +169,7 @@ namespace Vistara.Phone
                             app.Rig.Place();
                         });
                     }
-                    Buttons(("measure.title", ToggleTape));
+                    Buttons(("measure.title", ToggleTape), ("photos.start", () => sends = true));
                 }
                 DrawSelection(app.Rig.Walks ? "phone.help.walk" : "phone.help.overview");
             }
@@ -179,6 +184,22 @@ namespace Vistara.Phone
             front.Add(card);
             if (app.Busy != null)
                 card.Add(new Label(Texts.Get(app.Busy)));
+            else if (sends)
+            {
+                card.Add(Heading(Texts.Get("photos.start")));
+                card.Add(new Label(Texts.Get("phone.photos.hint")));
+                Button(card, "phone.photos.camera", () =>
+                {
+                    if (!Inbox.OpenCamera())
+                        Say("phone.photos.no_camera");
+                });
+                Button(card, "phone.photos.choose", () =>
+                {
+                    sends = false;
+                    Inbox.Choose(Inbox.Photos);
+                }).AddToClassList("main");
+                Button(card, "scan.close", () => sends = false);
+            }
             else
             {
                 card.Add(Heading(Texts.Get("furniture.add")));
