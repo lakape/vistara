@@ -64,3 +64,4 @@ One JSON object per line:
 - The texts are in `texts/` as `photos.step.*`, `photos.scale.*`, `photos.left.*`, `photos.advice.*` and `photos.failed.*`. `{photo}` is `near` or `detail`.
 - The line `cancel` on its input stops it. `work/` in the scan folder keeps what is done, and the same command goes on from there. It has no metadata of the photos.
 - Exit codes: 0 done, 1 failed, 2 wrong arguments, 3 cancelled
+- `vistara-photos --plan <file.pdf|file.dxf> <picture.png> [--page 2]` draws a floor plan instead and ends with `{"result":"done","pages":2,"metres":12.3,"exact":true}`. `metres` is the width of the picture in the home, 0 if nobody knows it, and a guess without `exact`.

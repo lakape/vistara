@@ -146,6 +146,27 @@ namespace Vistara.Studio
                 return report;
         });
 
+        /// Draws a page of a PDF or a DXF. Failed is a code, the key of its text is "photos.failed." and this. Metres is 0 if the size is not known.
+        public static Task<(string? Failed, int Pages, double Metres, bool Exact)> DrawPlan(string program, string file, string picture, int page) => Task.Run(() =>
+        {
+            using var process = Process.Start(new ProcessStartInfo(program, $"--plan {Quoted(file)} {Quoted(picture)} --page {page}")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+            })!;
+            var line = process.StandardOutput.ReadToEndAsync();
+            if (!process.WaitForExit(60_000))
+            {
+                process.Kill();
+                return ("plan_large", 0, 0, false);
+            }
+            if (!line.Result.StartsWith("{"))
+                return ("internal", 0, 0, false);
+            var said = JObject.Parse(line.Result);
+            return ((string?)said["result"] == "done" ? null : (string?)said["reason"] ?? "internal", (int?)said["pages"] ?? 0, (double?)said["metres"] ?? 0, (bool?)said["exact"] ?? false);
+        });
+
         /// What is done by then is kept.
         public void Cancel()
         {

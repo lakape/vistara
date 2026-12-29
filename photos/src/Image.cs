@@ -28,6 +28,12 @@ sealed record Image(int Width, int Height, byte[] Pixels)
         new ImageWriter().WriteJpg(Pixels, Width, Height, StbImageWriteSharp.ColorComponents.RedGreenBlue, stream, 95);
     }
 
+    public void SavePng(string file)
+    {
+        using var stream = File.Create(file);
+        new ImageWriter().WritePng(Pixels, Width, Height, StbImageWriteSharp.ColorComponents.RedGreenBlue, stream);
+    }
+
     /// Turns the picture upright. Orientation is that of Exif.
     public Image Upright(int orientation)
     {

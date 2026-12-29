@@ -8,6 +8,10 @@ const string Usage = """
       --colmap       otherwise VISTARA_COLMAP, then PATH
       --depth-model  Depth Anything 3 Metric as ONNX, otherwise VISTARA_DEPTH_MODEL
 
+    vistara-photos --plan <file.pdf|file.dxf> <picture.png> [--page <number>]
+
+      Draws a floor plan. The line at the end has the number of pages and the real width in metres, if the file says it.
+
     Prints one JSON object per line. The line "cancel" on the input or Ctrl+C stops it, and the next start goes on from there.
     """;
 
@@ -21,10 +25,11 @@ Console.CancelKeyPress += (_, e) =>
 try
 {
     var (folders, options) = (new List<string>(), new Dictionary<string, string>());
-    for (var i = 0; i < args.Length; i++)
+    var isPlan = args.FirstOrDefault() == "--plan";
+    for (var i = isPlan ? 1 : 0; i < args.Length; i++)
         if (!args[i].StartsWith("--", StringComparison.Ordinal))
             folders.Add(args[i]);
-        else if (args[i] is "--distance" or "--colmap" or "--depth-model" && i + 1 < args.Length)
+        else if ((isPlan ? args[i] is "--page" : args[i] is "--distance" or "--colmap" or "--depth-model") && i + 1 < args.Length)
             options[args[i]] = args[++i];
         else
             folders.Clear();
@@ -32,6 +37,13 @@ try
     {
         Console.Error.WriteLine(Usage);
         return 2;
+    }
+    if (isPlan)
+    {
+        var page = PlanPage.Read(folders[0], int.TryParse(options.GetValueOrDefault("--page", "1"), out var number) ? number : 1);
+        page.Picture.SavePng(folders[1]);
+        report.Line(new { result = "done", pages = page.Pages, metres = page.Metres, exact = page.Exact });
+        return 0;
     }
     new Thread(() =>
     {
