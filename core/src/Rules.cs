@@ -16,6 +16,8 @@ namespace Vistara.Core
         static readonly Regex Photo = new Regex(@"^photos/[0-9a-z-]{1,64}\.jpg\z");
         static readonly Regex Depth = new Regex(@"^depth/[0-9a-z-]{1,64}\.png\z");
 
+        public const int LongestNote = 1000;
+
         public static bool IsAsset(string name) => Asset.IsMatch(name);
         public static bool IsId(string id) => Id.IsMatch(id);
 
@@ -67,6 +69,12 @@ namespace Vistara.Core
                 Require(IsAsset(p.Image) && !p.Image.EndsWith(".glb"), p, "image is not a picture");
                 Require(Finite(p.Corner.X, p.Corner.Y, p.Level) && Positive(p.Size.X, p.Size.Y), p, "place or size is not valid");
             }
+            foreach (var n in project.Notes)
+            {
+                Require(Finite(n.Position.X, n.Position.Y, n.Position.Z), n, "position is not valid");
+                Require(n.Text.Length <= LongestNote, n, "text is too long");
+                Require(n.Furniture == null || IsId(n.Furniture), n, "furniture is not an id");
+            }
             var day = project.Daylight;
             Require(DateTime.TryParseExact(day.Time, "yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _), day, "time is not yyyy-MM-ddTHH:mm");
             Require(Between(day.Latitude, -90, 90) && Between(day.Longitude, -180, 180), day, "place is not on earth");
@@ -98,7 +106,7 @@ namespace Vistara.Core
         }
 
         internal static IEnumerable<Part> Parts(Project p) =>
-            p.Rooms.Cast<Part>().Concat(p.Materials).Concat(p.Furniture).Concat(p.Lights).Concat(p.Plans).Append(p.Daylight);
+            p.Rooms.Cast<Part>().Concat(p.Materials).Concat(p.Furniture).Concat(p.Lights).Concat(p.Plans).Concat(p.Notes).Append(p.Daylight);
 
         static void CheckFormat(int format, int current)
         {

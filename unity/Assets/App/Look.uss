@@ -23,6 +23,10 @@
 .hint > Label:last-child { margin-bottom: 0; }
 .problem { -unity-text-align: middle-left; border-left-width: 3px; border-left-color: rgb(217, 164, 74); }
 
+.note { -unity-text-align: middle-left; border-left-width: 3px; border-left-color: rgb(132, 104, 204); }
+.done { color: var(--quiet); border-left-color: var(--line); }
+.writing > .unity-base-text-field__input { min-height: 96px; white-space: normal; -unity-text-align: upper-left; }
+
 Label { padding: 0; }
 Button { min-height: 32px; margin: 3px; padding: 4px 12px; border-width: 1px; border-color: var(--line); border-radius: 6px; background-color: var(--raised); color: var(--text); white-space: normal; transition-property: background-color; transition-duration: 0.1s; }
 Button:hover { background-color: rgb(58, 62, 71); }

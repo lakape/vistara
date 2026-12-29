@@ -67,7 +67,7 @@ namespace Vistara.Studio
             var from = View;
             if (from == StudioView.Plan || next == StudioView.Plan)
             {
-                Tape.IsOn = false;
+                Measure(false);
                 Table.IsOn = next == StudioView.Plan;
                 view.gameObject.SetActive(!Table.IsOn);
                 if (Table.IsOn)

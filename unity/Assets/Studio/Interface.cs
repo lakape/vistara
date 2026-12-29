@@ -37,6 +37,7 @@ namespace Vistara.Studio
             root.AddToClassList("root");
             root.pickingMode = PickingMode.Ignore;
             bar = Add(root, "bar");
+            Hold(bar);
             root.Add(panel);
             front = Add(root, "front");
             message = Add(root, "message");
@@ -78,7 +79,7 @@ namespace Vistara.Studio
                 app.Rig.Camera.rect = new Rect(0, 0, 1 - right / all.width, 1 - top / all.height);
 
             var pairing = app.Server?.Pairing;
-            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Report, app.Problems, app.Tape.IsOn, app.Tape.IsDone ? app.Tape.Metres : null, app.View, app.Table.Tool, app.Table.Choice, app.Table.Corners);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Report, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, app.View, app.Table.Tool, app.Table.Choice, app.Table.Corners);
             if (IsUsed || (!changed && state.Equals(drawn)))
             {
                 if (app.Busy != null && front.Q<ProgressBar>() is { } progress)
@@ -144,7 +145,7 @@ namespace Vistara.Studio
                 DrawPlan();
                 return;
             }
-            if (app.Rig.Walks && app.Selected == null && !app.Tape.IsOn)
+            if (app.Rig.Walks && app.Selected == null && !app.Tape.IsOn && !app.PlacesNote)
             {
                 Title(Texts.Get("headset.eye"));
                 Choice(panel, new[] { "studio.eye.standing", "studio.eye.sitting", "studio.eye.child" }, (int)app.Rig.Height, i =>

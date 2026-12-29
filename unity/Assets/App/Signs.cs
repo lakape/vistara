@@ -53,6 +53,15 @@ namespace Vistara.App
 
         public void Hide() => root.gameObject.SetActive(false);
 
+        /// Where the ray meets it, or null.
+        public float? Hit(Ray ray)
+        {
+            if (!root.gameObject.activeInHierarchy || !new Plane(root.forward, root.position).Raycast(ray, out var far))
+                return null;
+            var at = root.InverseTransformPoint(ray.GetPoint(far));
+            return Mathf.Abs(at.x) < back.localScale.x / 2 && Mathf.Abs(at.y) < 0.5f ? far : (float?)null;
+        }
+
         /// Without a collider and a shadow.
         public static Transform Shape(PrimitiveType type, Transform parent, UnityEngine.Material material)
         {
@@ -125,6 +134,69 @@ namespace Vistara.App
                 _ when finding.Other == null => Texts.Get("check.wall", ("furniture", Name(finding.Furniture)), ("depth", Texts.Show(finding.Metres))),
                 _ => Texts.Get("check.overlap", ("first", Name(finding.Furniture)), ("second", Name(finding.Other)), ("depth", Texts.Show(finding.Metres))),
             };
+        }
+    }
+
+    /// The open notes where they are. What is done is only in the list.
+    sealed class Pins
+    {
+        /// Of the text in the room. The panel shows all of it.
+        const int Longest = 28;
+
+        readonly Workbench work;
+        readonly AppAssets assets;
+        readonly Transform root;
+        readonly UnityEngine.Material color;
+        readonly List<(Transform Pin, Sign Sign)> marks = new List<(Transform, Sign)>();
+        Note[] open = Array.Empty<Note>();
+
+        public Pins(Workbench work, AppAssets assets)
+        {
+            (this.work, this.assets) = (work, assets);
+            root = new GameObject("Notes").transform;
+            color = Sign.Plain(assets, new Color(0.36f, 0.24f, 0.62f));
+        }
+
+        public void Update(Camera eye, bool isOn)
+        {
+            open = isOn ? work.Project.Notes.Where(n => !n.Done).ToArray() : Array.Empty<Note>();
+            while (marks.Count < open.Length)
+                marks.Add((Sign.Shape(PrimitiveType.Sphere, root, color), new Sign("Note", root, assets, color)));
+            var seen = eye.transform.position;
+            for (var i = 0; i < marks.Count; i++)
+            {
+                var (pin, sign) = marks[i];
+                var place = i < open.Length ? Arranging.PlaceOf(work.Project, open[i])?.ToUnity() : null;
+                pin.gameObject.SetActive(place != null);
+                sign.Hide();
+                if (!(place is { } at))
+                    continue;
+                var far = Vector3.Distance(at, seen);
+                (pin.position, pin.localScale) = (at, Vector3.one * Mathf.Clamp(far * 0.02f, 0.02f, 0.2f));
+                // Not through a wall or a cupboard.
+                if (Physics.Linecast(seen, at, out var hit) && Vector3.Distance(hit.point, at) > 0.1f)
+                    continue;
+                // Nearer to the eyes, or the wall behind it would cut through the text.
+                var up = eye.stereoEnabled ? Vector3.up : eye.transform.up;
+                sign.Show(Vector3.Lerp(at + up * (far * 0.045f), seen, 0.3f), Short(open[i]), eye);
+            }
+        }
+
+        /// The note under a ray and how far away it is.
+        public (string Id, float Far)? Find(Ray ray)
+        {
+            (string, float)? found = null;
+            var nearest = float.MaxValue;
+            for (var i = 0; i < Mathf.Min(marks.Count, open.Length); i++)
+                if (marks[i].Sign.Hit(ray) is { } far && far < nearest)
+                    (found, nearest) = ((open[i].Id, far), far);
+            return found;
+        }
+
+        public static string Short(Note note)
+        {
+            var text = string.Join(" ", note.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            return text == "" ? Texts.Get("note.title") : text.Length <= Longest ? text : text.Substring(0, Longest - 1).TrimEnd() + "…";
         }
     }
 

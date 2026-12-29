@@ -8,7 +8,7 @@ using Vistara.Core.Sync;
 
 namespace Vistara.App
 {
-    /// What the user has chosen: a piece, a lamp or a surface of a room.
+    /// What the user has chosen: a piece, a lamp, a note or a surface of a room.
     public sealed record Selection(string Id, bool IsSurface = false, PaintArea Area = PaintArea.Wall, int Wall = 0);
 
     public enum EyeHeight { Standing, Sitting, Child }
@@ -27,6 +27,7 @@ namespace Vistara.App
         (Project Project, Edit? Pending, IReadOnlyDictionary<string, Drag> Moving) drawn;
         Project shown = new Project();
         Warnings warnings = null!;
+        Pins pins = null!;
         (Project? Project, float At, IReadOnlyList<Finding> Found) problems = (null, 0, Array.Empty<Finding>());
 
         public Selection? Selected { get; private set; }
@@ -36,6 +37,8 @@ namespace Vistara.App
         public bool HasPreview => pending != null;
         public bool IsOpen => Shared != null;
         public Tape Tape { get; private set; } = null!;
+        /// The next point that is chosen gets a note.
+        public bool PlacesNote { get; private set; }
 
         public bool ShowsProblems
         {
@@ -74,13 +77,14 @@ namespace Vistara.App
         {
             Texts.Load(assets);
             view = ProjectView.Create(assets);
-            (warnings, Tape) = (new Warnings(this, assets), new Tape(assets));
+            (warnings, pins, Tape) = (new Warnings(this, assets), new Pins(this, assets), new Tape(assets));
         }
 
         /// Signs turn to the camera, so they come after it has moved.
         protected void DrawSigns(Camera eye, bool warns = true)
         {
             warnings.Update(eye, warns);
+            pins.Update(eye, warns);
             Tape.Update(eye);
         }
 
@@ -104,6 +108,7 @@ namespace Vistara.App
             (open, pending, Selected, drawn, shown) = (null, null, null, default, new Project());
             if (view != null)
                 view.Clear();
+            PlacesNote = false;
             if (Tape != null)
                 Tape.IsOn = false;
         }
@@ -135,7 +140,7 @@ namespace Vistara.App
         }
 
         bool Exists(Selection s) => s.IsSurface ? shown.Rooms.Any(r => r.Id == s.Id && s.Wall < Math.Max(1, r.Walls.Count))
-            : shown.Furniture.Any(f => f.Id == s.Id) || shown.Lights.Any(l => l.Id == s.Id);
+            : shown.Furniture.Any(f => f.Id == s.Id) || shown.Lights.Any(l => l.Id == s.Id) || shown.Notes.Any(n => n.Id == s.Id);
 
         protected void Tell(Notice notice) => Say(notice.Kind switch
         {
@@ -155,8 +160,19 @@ namespace Vistara.App
         }
 
         /// What a ray has met. The same surface again means none of them, as in a room there is no empty place to choose.
-        public void Choose(RaycastHit? hit)
+        public void Choose(Ray ray, RaycastHit? hit)
         {
+            if (PlacesNote)
+            {
+                if (hit is { } place)
+                    AddNote(place);
+                return;
+            }
+            if (pins.Find(ray) is { } note && !(hit?.distance < note.Far))
+            {
+                Select(new Selection(note.Id));
+                return;
+            }
             var part = hit?.collider.GetComponentInParent<PartRef>();
             var chosen = part == null ? null : new Selection(part.Id, part.IsSurface, part.Area, part.Wall);
             Select(chosen is { IsSurface: true } && chosen == Selected ? null : chosen);
@@ -168,6 +184,15 @@ namespace Vistara.App
             LookAt(finding.Place.ToUnity());
         }
 
+        public void Choose(Note note)
+        {
+            Select(new Selection(note.Id));
+            if (Arranging.PlaceOf(shown, note) is { } place)
+                LookAt(place.ToUnity());
+        }
+
+        public Note? SelectedNote => Selected == null || Selected.IsSurface ? null : shown.Notes.FirstOrDefault(n => n.Id == Selected.Id);
+
         public Furniture? SelectedFurniture => Selected == null || Selected.IsSurface ? null : shown.Furniture.FirstOrDefault(f => f.Id == Selected.Id);
 
         /// The lamp itself, or the one in the selected piece.
@@ -176,6 +201,16 @@ namespace Vistara.App
         public Room? SelectedRoom => Selected is { IsSurface: true } ? shown.Rooms.FirstOrDefault(r => r.Id == Selected.Id) : null;
 
         public GameObject? SelectedObject => Selected == null ? null : Selected.IsSurface ? view.Find(Selected.Id, Selected.Area, Selected.Wall) : view.Find(Selected.Id);
+
+        // Tools: only one at a time
+
+        public void Measure(bool on) => (Tape.IsOn, PlacesNote) = (on, false);
+
+        public void PlaceNote(bool on)
+        {
+            Select(null);
+            (Tape.IsOn, PlacesNote) = (false, on);
+        }
 
         // Changes
 
@@ -280,6 +315,8 @@ namespace Vistara.App
                 Do(p => Arranging.Delete(p, Saved(piece.Id, p.Furniture)));
             else if (SelectedLight is { } lamp)
                 Do(p => Edit.Of(Change.Delete(Saved(lamp.Id, p.Lights))));
+            else if (SelectedNote is { } note)
+                Do(p => Edit.Of(Change.Delete(Saved(note.Id, p.Notes))));
         }
 
         public void Duplicate()
@@ -307,6 +344,20 @@ namespace Vistara.App
             Do(_ => Edit.Of(Change.Add(lamp)));
             Select(new Selection(lamp.Id));
         }
+
+        void AddNote(RaycastHit hit)
+        {
+            var part = hit.collider.GetComponentInParent<PartRef>();
+            var piece = part == null || part.IsSurface ? null : shown.Furniture.FirstOrDefault(f => f.Id == part.Id);
+            var note = Arranging.Pin(hit.point.ToVistara(), piece);
+            PlacesNote = false;
+            Do(_ => Edit.Of(Change.Add(note)));
+            Select(new Selection(note.Id));
+        }
+
+        /// Null if nothing changes or the note is gone.
+        public Func<Project, Edit?> Noted(string id, Func<Note, Note> change) => project =>
+            project.Notes.FirstOrDefault(n => n.Id == id) is { } before && change(before) is var after && after != before ? Edit.Of(Change.Replace(before, after)) : null;
 
         public void Paint(PaintArea area, string color)
         {

@@ -213,5 +213,13 @@
       "id": "lamp-light"
     }
   ],
-  "plans": []
+  "plans": [],
+  "notes": [
+    {
+      "text": "Blue would be nice here",
+      "done": false,
+      "position": [2, 1.5, 4],
+      "id": "note"
+    }
+  ]
 }

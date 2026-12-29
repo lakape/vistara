@@ -46,6 +46,44 @@ public sealed class ArrangingTest
         Assert.Equal(Json.Write(flat), Json.Write(after.Apply(history.Undo(after)!)));
     }
 
+    [Fact]
+    public void A_note_stays_where_it_was_put()
+    {
+        var quarter = Math.Sqrt(0.5);
+        var turned = Lamp with { Rotation = new(0, quarter, 0, quarter) };
+        var flat = Flat.Apply(Edit.Of(Change.Replace(Lamp, turned)));
+        // On the top edge, towards the wall.
+        var place = new Vec3(0.5, 1.6, 3.7);
+        var note = Arranging.Pin(place, turned) with { Text = "Too high?" };
+        var add = Json.Read<Edit>(Json.Write(Edit.Of(Change.Add(note))));
+        flat = flat.Apply(add);
+        Assert.Equal(place, Arranging.PlaceOf(flat, note)!.Value, new NearPlace());
+
+        // Moving, turning and resizing the piece takes it along and leaves the note itself alone.
+        var move = Arranging.Replace(flat, turned, (Lamp with { Position = new(3, 0.8, 1) }).Resize(new(0.8, 1.6, 0.8)));
+        Assert.DoesNotContain(move.Changes, c => c.Either is Note);
+        Assert.Equal(new(2.6, 1.6, 1), Arranging.PlaceOf(flat.Apply(move), note)!.Value, new NearPlace());
+
+        var large = flat.Apply(Arranging.Scale(flat, 2));
+        Assert.Equal(new(4, 3, 8), large.Notes[0].Position, new NearPlace());
+        Assert.Equal(note, large.Notes[1]);
+
+        var without = Arranging.Delete(flat, turned);
+        Assert.Equal("note", Assert.Single(flat.Apply(without).Notes).Id);
+        // Another device deletes the piece without knowing the note.
+        var lost = flat.Apply(without with { Changes = [.. without.Changes.Where(c => c.Either is not Note)] });
+        Assert.Equal("Too high?", lost.Notes[1].Text);
+        Assert.Null(Arranging.PlaceOf(lost, note));
+
+        Assert.Throws<FormatException>(() => flat.Apply(Edit.Of(Change.Replace(note, note with { Text = new('a', Rules.LongestNote + 1) }))));
+    }
+
+    sealed class NearPlace : IEqualityComparer<Vec3>
+    {
+        public bool Equals(Vec3 a, Vec3 b) => Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) + Math.Abs(a.Z - b.Z) < 1e-9;
+        public int GetHashCode(Vec3 _) => 0;
+    }
+
     sealed class Near : IEqualityComparer<(double, double)>
     {
         public bool Equals((double, double) a, (double, double) b) => Math.Abs(a.Item1 - b.Item1) + Math.Abs(a.Item2 - b.Item2) < 1e-9;

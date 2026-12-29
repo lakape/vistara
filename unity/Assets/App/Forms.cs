@@ -21,6 +21,9 @@ namespace Vistara.App
             "#e3d3b8", "#d9b98c", "#c79f6b", "#b98f63", "#a97c50", "#8c5f3c", "#6b4a32", "#4a3527", "#33261e", "#cfc8bc", "#a39a8d", "#7d766c",
         };
 
+        /// Where there is no keyboard. The text can be typed in the Studio later.
+        static readonly string[] Thoughts = { "note.socket", "note.color", "note.move", "note.away", "note.measure", "note.repair", "note.nice" };
+
         /// Small pictures of the patterns, made once.
         static readonly Dictionary<Pattern, Texture2D> Samples = new Dictionary<Pattern, Texture2D>();
 
@@ -28,18 +31,32 @@ namespace Vistara.App
         readonly bool hasKeyboard;
         protected readonly ScrollView panel;
         protected bool sliding, changed;
+        bool pressed;
         bool keepsShape = true;
+        /// The note whose text is being typed.
+        string? writes;
 
         protected Forms(Workbench work, bool hasKeyboard)
         {
             (this.work, this.hasKeyboard) = (work, hasKeyboard);
             panel = new ScrollView { name = "panel" };
             panel.AddToClassList("panel");
+            Hold(panel);
             Texts.Changed += () => changed = true;
         }
 
+        /// Pressing a button leaves the field before, and that draws the panel again. The button must still be there when it is let go.
+        protected void Hold(VisualElement part)
+        {
+            part.RegisterCallback<PointerDownEvent>(_ => pressed = true, TrickleDown.TrickleDown);
+            part.RegisterCallback<PointerUpEvent>(_ => pressed = false, TrickleDown.TrickleDown);
+            // A button that is pressed gets the events of the pointer alone.
+            part.RegisterCallback<PointerCaptureOutEvent>(_ => pressed = false, TrickleDown.TrickleDown);
+            part.RegisterCallback<PointerLeaveEvent>(_ => pressed = false);
+        }
+
         /// A slider or field that is in use must not be replaced under the hand of the user.
-        protected bool IsUsed => sliding || work.HasPreview;
+        protected bool IsUsed => sliding || work.HasPreview || pressed || (writes != null && work.Selected?.Id == writes);
 
         /// Null where files cannot be chosen.
         protected virtual Action? AddFurniture => null;
@@ -62,6 +79,14 @@ namespace Vistara.App
                 Help("measure.help");
                 Buttons(("measure.end", ToggleTape));
             }
+            else if (work.PlacesNote)
+            {
+                Title(Texts.Get("note.title"));
+                Help("note.place");
+                Buttons(("note.cancel", () => work.PlaceNote(false)));
+            }
+            else if (work.SelectedNote is { } note)
+                DrawNote(note);
             else if (work.SelectedFurniture is { } piece)
                 DrawFurniture(piece);
             else if (work.SelectedLight is { } lamp)
@@ -79,7 +104,48 @@ namespace Vistara.App
         protected void DrawRealLength() =>
             Entered(Field(panel, "measure.real", Texts.Show(work.Tape.Metres!.Value)), text => Core.Length.TryRead(text, Texts.Units, out var real) && work.SetLength(real));
 
-        protected void ToggleTape() => work.Tape.IsOn = !work.Tape.IsOn;
+        protected void ToggleTape() => work.Measure(!work.Tape.IsOn);
+
+        void DrawNote(Note note)
+        {
+            Title(Texts.Get("note.title"));
+            if (hasKeyboard)
+                Write(note);
+            else
+            {
+                if (note.Text != "")
+                    panel.Add(new Label(note.Text));
+                Subtitle("note.choose");
+                foreach (var key in Thoughts)
+                    Button(panel, key, () => work.Do(work.Noted(note.Id, n => n with { Text = Texts.Get(key) })));
+            }
+            var done = new Toggle(Texts.Get("note.done")) { name = "note.done", value = note.Done };
+            done.RegisterValueChangedCallback(e => work.Do(work.Noted(note.Id, n => n with { Done = e.newValue })));
+            panel.Add(done);
+            Buttons(("scan.delete", work.Delete), ("note.close", () => work.Select(null)));
+        }
+
+        void Write(Note note)
+        {
+            var field = new TextField { name = "note.text", value = note.Text, multiline = true, maxLength = Rules.LongestNote };
+            field.AddToClassList("writing");
+            field.RegisterCallback<FocusInEvent>(_ => writes = note.Id);
+            field.RegisterCallback<FocusOutEvent>(_ => Save());
+            // The panel can be drawn again before the field is left.
+            field.RegisterCallback<DetachFromPanelEvent>(_ => Save());
+            panel.Add(field);
+            if (note.Text == "")
+                field.schedule.Execute(() => field.Focus());
+
+            void Save()
+            {
+                if (writes != note.Id)
+                    return;
+                (writes, changed) = (null, true);
+                if (work.IsOpen)
+                    work.Do(work.Noted(note.Id, n => n with { Text = field.value.Trim() }));
+            }
+        }
 
         void DrawFurniture(Furniture piece)
         {
@@ -274,6 +340,7 @@ namespace Vistara.App
         void DrawHome(string help)
         {
             DrawProblems();
+            DrawNotes();
             Subtitle("daylight.title");
             var day = work.Project.Daylight;
             var time = DateTime.ParseExact(day.Time, "yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture);
@@ -316,6 +383,19 @@ namespace Vistara.App
             }
             if (work.Problems.Count == 0)
                 panel.Add(new Label(Texts.Get("check.none")));
+        }
+
+        void DrawNotes()
+        {
+            Subtitle("note.all");
+            foreach (var note in work.Project.Notes.OrderBy(n => n.Done))
+            {
+                var entry = new Button(() => work.Choose(note)) { text = note.Done ? Texts.Get("note.done.entry", ("note", Pins.Short(note))) : Pins.Short(note) };
+                entry.AddToClassList("note");
+                entry.EnableInClassList("done", note.Done);
+                panel.Add(entry);
+            }
+            Buttons(("note.add", () => work.PlaceNote(true)));
         }
 
         static int Five(float minutes) => Mathf.RoundToInt(minutes / 5) * 5;
