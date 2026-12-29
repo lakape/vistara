@@ -57,9 +57,13 @@ namespace Vistara.Studio
 
         public bool IsTyping => root.panel?.focusController.focusedElement is VisualElement e && (e is TextField || e.GetFirstAncestorOfType<TextField>() != null);
 
+        /// The last message, for somebody who does not see it.
+        public string? Said { get; set; }
+
         /// A key of the texts.
         public void Say(string key)
         {
+            Said = key;
             message.Clear();
             message.Add(new Label(Texts.Get(key)));
             message.style.display = DisplayStyle.Flex;
@@ -261,8 +265,12 @@ namespace Vistara.Studio
             else if (window == Window.Settings)
             {
                 var card = Card("settings.title");
-                DrawSettings(card);
-                DrawTools(card);
+                var all = new ScrollView();
+                all.AddToClassList("settings");
+                card.Add(all);
+                DrawSettings(all);
+                DrawAssistant(all);
+                DrawTools(all);
                 Button(card, "settings.done", () => window = Window.None);
             }
             else if (window == Window.Connect && app.IsOpen)
@@ -342,6 +350,24 @@ namespace Vistara.Studio
             .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback && n.GetIPProperties().GatewayAddresses.Count > 0)
             .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address)
             .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))?.ToString() ?? "?";
+
+        /// Lets AI programs on this computer build in the open project.
+        void DrawAssistant(VisualElement card)
+        {
+            card.Add(new Label(Texts.Get("assistant.title")));
+            Choice(card, new[] { "assistant.off", "assistant.on" }, app.Assistant != null ? 1 : 0, i => app.LetAssistant(i == 1));
+            if (!(app.Assistant is { } door))
+                return;
+            card.Add(new Label(Texts.Get("assistant.help")));
+            Button(card, "assistant.copy.claude", () => Copy(door.ForClaude));
+            Button(card, "assistant.copy.other", () => Copy(door.ForOthers));
+
+            void Copy(string text)
+            {
+                GUIUtility.systemCopyBuffer = text;
+                Say("assistant.copied");
+            }
+        }
 
         /// Programs of others that turn photos into rooms. The Studio does not bring them.
         void DrawTools(VisualElement card)

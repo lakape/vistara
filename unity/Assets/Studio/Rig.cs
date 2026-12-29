@@ -62,13 +62,21 @@ namespace Vistara.Studio
             foreach (var corner in corners)
                 bounds.Encapsulate(corner);
             target = bounds.center + Vector3.up * 0.8f;
-            // The ball around the home fits into the narrower side of the picture.
-            var angle = 20 * Mathf.Deg2Rad;
-            var narrow = Mathf.Atan(Mathf.Tan(angle) * Mathf.Min(1, eye.aspect));
-            distance = Mathf.Max(4, (bounds.size.magnitude / 2 + 0.6f) / Mathf.Sin(narrow));
+            distance = FarFrom(bounds, eye.aspect);
             (yaw, pitch) = (35, 50);
             Place();
         }
+
+        /// The ball around the home fits into the narrower side of the picture.
+        public static float FarFrom(Bounds bounds, float aspect) =>
+            Mathf.Max(4, (bounds.size.magnitude / 2 + 0.6f) / Mathf.Sin(Mathf.Atan(HalfHeight * Mathf.Min(1, aspect))));
+
+        /// What is seen through a window.
+        public static Color Sky(Project project) =>
+            Color.Lerp(new Color(0.02f, 0.03f, 0.07f), new Color(0.62f, 0.78f, 0.95f), Mathf.Sqrt(Mathf.Clamp01((float)new LightLevels(project).Sun.SkyLux / 8000)));
+
+        /// Outside of a home there is nothing to see, so it is calm.
+        public static readonly Color Calm = new Color(0.16f, 0.175f, 0.2f);
 
         public void Lay(Plan plan)
         {
@@ -236,12 +244,7 @@ namespace Vistara.Studio
         {
             if (fit != null)
                 Fit();
-            // Outside of a home there is nothing to see, so it is calm. Through a window it is the sky.
-            var levels = new LightLevels(app.Project);
-            var day = Mathf.Clamp01((float)levels.Sun.SkyLux / 8000);
-            eye.backgroundColor = Walks
-                ? Color.Lerp(new Color(0.02f, 0.03f, 0.07f), new Color(0.62f, 0.78f, 0.95f), Mathf.Sqrt(day))
-                : new Color(0.16f, 0.175f, 0.2f);
+            eye.backgroundColor = Walks ? Sky(app.Project) : Calm;
         }
     }
 }

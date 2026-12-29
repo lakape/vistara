@@ -31,6 +31,8 @@ namespace Vistara.App
         (Project? Project, float At, IReadOnlyList<Finding> Found) problems = (null, 0, Array.Empty<Finding>());
         int? highest;
 
+        /// What is drawn into the rooms for the user, and does not belong to the home.
+        public Transform Signs { get; private set; } = null!;
         public Selection? Selected { get; private set; }
         /// With what is being changed right now.
         public Project Project => shown;
@@ -73,7 +75,42 @@ namespace Vistara.App
             _ => true,
         };
 
+        /// Whether a part is on a storey or below it.
+        public bool IsUpTo(Part part, int storey)
+        {
+            var before = highest;
+            highest = storey;
+            try
+            {
+                return IsSeen(part);
+            }
+            finally
+            {
+                highest = before;
+            }
+        }
+
         void Reveal() => view.Reveal(IsSeen);
+
+        /// Draws the home for somebody else, without what the user has chosen to see. Null for a picture without the home. The next picture of the user is as if nothing had been.
+        public void Glimpse(Func<Part, bool>? isSeen, Action draw)
+        {
+            var was = view.gameObject.activeSelf;
+            try
+            {
+                Signs.gameObject.SetActive(false);
+                view.gameObject.SetActive(isSeen != null);
+                if (isSeen != null)
+                    view.Reveal(isSeen);
+                draw();
+            }
+            finally
+            {
+                Signs.gameObject.SetActive(true);
+                view.gameObject.SetActive(was);
+                Reveal();
+            }
+        }
 
         /// The room of a storey that is nearest to a place.
         public Room? RoomOn(int storey, Vector3 at) => shown.Rooms.Where(r => Storeys.At(Levels, r.Level) == storey)
@@ -116,7 +153,8 @@ namespace Vistara.App
         {
             Texts.Load(assets);
             view = ProjectView.Create(assets);
-            (warnings, pins, Tape) = (new Warnings(this, assets), new Pins(this, assets), new Tape(assets));
+            Signs = new GameObject("Signs").transform;
+            (warnings, pins, Tape) = (new Warnings(this, assets), new Pins(this, assets), new Tape(assets, Signs));
         }
 
         /// Signs turn to the camera, so they come after it has moved.
@@ -449,6 +487,7 @@ namespace Vistara.App
         {
             (this.work, this.assets) = (work, assets);
             frame = new GameObject("Selection");
+            frame.transform.SetParent(work.Signs, false);
             var corners = Enumerable.Range(0, 8).Select(i => new Vector3((i & 1) - 0.5f, (i >> 1 & 1) - 0.5f, (i >> 2 & 1) - 0.5f)).ToArray();
             var mesh = new UnityEngine.Mesh { vertices = corners };
             mesh.SetIndices(new[] { 0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7 }, MeshTopology.Lines, 0);

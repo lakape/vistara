@@ -34,7 +34,8 @@ namespace Vistara.App
             words.shadowCastingMode = ShadowCastingMode.Off;
         }
 
-        public void Show(Vector3 at, string what, Camera eye)
+        /// By makes it larger or smaller than usual.
+        public void Show(Vector3 at, string what, Camera eye, float by = 1)
         {
             root.gameObject.SetActive(true);
             var from = eye.transform.position;
@@ -48,7 +49,7 @@ namespace Vistara.App
                 text.characterSize = scale;
                 back.localScale = new Vector3(size.x * scale + 0.5f, 1, 1);
             }
-            root.localScale = Vector3.one * Mathf.Max(0.04f, Vector3.Distance(at, from) * 2 * Mathf.Tan(eye.fieldOfView * Mathf.Deg2Rad / 2) * Share);
+            root.localScale = Vector3.one * Mathf.Max(0.04f, Vector3.Distance(at, from) * 2 * Mathf.Tan(eye.fieldOfView * Mathf.Deg2Rad / 2) * Share) * by;
         }
 
         public void Hide() => root.gameObject.SetActive(false);
@@ -94,6 +95,7 @@ namespace Vistara.App
         {
             (this.work, this.assets) = (work, assets);
             root = new GameObject("Warnings").transform;
+            root.SetParent(work.Signs, false);
             color = Sign.Plain(assets, new Color(0.72f, 0.3f, 0.05f));
         }
 
@@ -154,6 +156,7 @@ namespace Vistara.App
         {
             (this.work, this.assets) = (work, assets);
             root = new GameObject("Notes").transform;
+            root.SetParent(work.Signs, false);
             color = Sign.Plain(assets, new Color(0.36f, 0.24f, 0.62f));
         }
 
@@ -214,9 +217,10 @@ namespace Vistara.App
         int points;
         bool isOn;
 
-        internal Tape(AppAssets assets)
+        internal Tape(AppAssets assets, Transform parent)
         {
             var root = new GameObject("Tape").transform;
+            root.SetParent(parent, false);
             var color = Sign.Plain(assets, new Color(0.1f, 0.38f, 0.7f));
             line = root.gameObject.AddComponent<LineRenderer>();
             (line.useWorldSpace, line.sharedMaterial, line.shadowCastingMode) = (true, color, ShadowCastingMode.Off);

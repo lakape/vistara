@@ -50,7 +50,7 @@ namespace Vistara.App
         UnityEngine.Material plain = null!, wood = null!;
         UnityEngine.Light sun = null!;
 
-        /// Models that are still being read.
+        /// Models and patterns that are still being read or drawn.
         public int Loading { get; private set; }
 
         public static ProjectView Create(AppAssets assets)
@@ -448,7 +448,9 @@ namespace Vistara.App
         {
             if (!patterns.TryGetValue((pattern, turned), out var task))
                 patterns[(pattern, turned)] = task = Draw(pattern, turned, Application.isMobilePlatform ? 512 : 1024);
+            Loading++;
             var texture = await task;
+            Loading--;
             if (user != null && (!materials.TryGetValue(id, out var now) || (now.Part.Pattern == pattern && now.Part.Turned == turned)))
                 user.SetTexture(BaseMap, texture);
         }

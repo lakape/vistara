@@ -74,6 +74,17 @@ namespace Vistara.Core
             return parts.Any(p => p.Id == id) ? parts.Select(p => p.Id == id ? after : p).ToArray() : parts.Append(after).ToArray();
         }
 
+        /// What turns one version into the other.
+        public static Edit Between(Project before, Project after)
+        {
+            var (old, now) = (Rules.Parts(before).ToDictionary(p => p.Id), Rules.Parts(after).ToDictionary(p => p.Id));
+            return new Edit
+            {
+                Changes = now.Values.Where(p => !old.TryGetValue(p.Id, out var was) || (!ReferenceEquals(was, p) && !Same(was, p))).Select(p => Change.Between(old.TryGetValue(p.Id, out var was) ? was : null, p))
+                    .Concat(old.Values.Where(p => !now.ContainsKey(p.Id)).Select(Change.Delete)).ToArray(),
+            };
+        }
+
         internal static bool Same(Part? a, Part? b) =>
             a == null || b == null ? a == b : a.GetType() == b.GetType() && Json.Write(a) == Json.Write(b);
     }
