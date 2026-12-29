@@ -25,6 +25,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 rm -rf "$out"
 mkdir "$out"
+# Says which packages are in the photo program.
+dotnet restore photos/src --verbosity quiet
 
 # The licences of the packages of Unity and of .NET, each in a folder that is called like the package.
 notices() {
