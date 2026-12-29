@@ -74,7 +74,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [x] Rooms, doors and windows from an IFC file (#57)
 - [x] Furniture from a product photo and its dimensions, as an outline in the right size (#41)
 - [x] Furniture from the link of a shop, with its name and size (#76)
-- [ ] A real 3D model from a product photo
+- [x] A real 3D model from a product photo, guessed on the computer of the user (#78)
 
 **Checks in the room**
 

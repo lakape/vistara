@@ -23,3 +23,4 @@ All notable user-visible changes to this project are documented here.
 - The Studio also runs on Linux. The build for macOS is there too, not yet tried on a Mac. (#69)
 - Pictures from web sites can be used as they are: WebP as a product photo, wallpaper or floor plan, and inside of 3D models. (#70)
 - Furniture from a link: the Studio and the Android app take the 3D file or the photo, the name and the size from the page of a shop. (#76)
+- The Studio makes a real 3D model of a piece from its product photo, on your own computer. (#78)
