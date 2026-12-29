@@ -6,8 +6,9 @@ namespace Vistara.Photos;
 /// Finds the main thing in a photo with BiRefNet, whatever is behind it.
 static class CutoutNetwork
 {
-    public const string File = "birefnet_lite_fp16.onnx";
-    const int Side = 1024;
+    public const string File = "birefnet_lite_512_fp16.onnx";
+    /// The version for 1024 pixels needs 7 GB of memory, this one 2 GB.
+    const int Side = 512;
 
     /// How much of each pixel belongs to it, from 0 to 255.
     public static byte[] Cover(string folder, Image photo)
@@ -22,7 +23,7 @@ static class CutoutNetwork
         float[] found;
         try
         {
-            using var options = new SessionOptions { LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL };
+            using var options = new SessionOptions { EnableCpuMemArena = false, LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL };
             using var session = new InferenceSession(Path.Combine(folder, File), options);
             using var output = session.Run([NamedOnnxValue.CreateFromTensor("input_image", input)]);
             found = [.. output[0].AsEnumerable<float>()];

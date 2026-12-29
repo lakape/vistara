@@ -17,12 +17,12 @@ namespace Vistara.Studio
     public static class Shapes
     {
         const string TripoSr = "https://huggingface.co/cgb/triposr-onnx-webgpu/resolve/6f63d20348a169e9a2f04bdd8c520816dd3200e0/";
-        const string BiRefNet = "https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/de15b22ba131738a16dff04aab8bdf8dc32e3ac1/onnx/model_fp16.onnx";
+        const string BiRefNet = "https://huggingface.co/studioludens/birefnet-lite-512/resolve/962e67969ec6acec9c19fab76acee4f5e22e990c/onnx/model_fp16.onnx";
 
         /// One fixed state, checked by its hash, so nobody can put something else in its place.
         static readonly (string Name, string From, long Length, string Hash)[] Parts =
         {
-            ("birefnet_lite_fp16.onnx", BiRefNet, 114538221, "d39b897ceb16ae654c1731f3dba0cf9b368d9cae74b5a57459b455cc8bfec402"),
+            ("birefnet_lite_512_fp16.onnx", BiRefNet, 98484532, "eff9216bb2f9d3f023d9c2b7196845a7485739ab1f231593633e4d2344ffc516"),
             ("decoder.onnx", TripoSr + "decoder.onnx", 173796, "6ff43581f1d2b46aa61764c2729a8d33985b51cb6c8088cf36ffee3fd70355eb"),
             ("triplane_q8.onnx", TripoSr + "triplane_q8.onnx", 885712, "7721f5a45e79e02de8c6e909c21fb8e922fd0b594038a8fc1cfefa42c79ad6d5"),
             ("triplane_q8.onnx.data", TripoSr + "triplane_q8.onnx.data", 483785728, "50bf9b1c1218dc2c7fb6051d0d2cb7a48a1c5f75cc86e67a9d0e09a931298e35"),
