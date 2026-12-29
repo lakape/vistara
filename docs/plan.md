@@ -16,7 +16,8 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 
 - [x] Project setup: dev shell, `./check`, CI, English and German texts (#1)
 - [x] Privacy check before each commit and in CI: photo locations, private paths, email addresses, real scans (#1)
-- [ ] Release builds for every platform in `release.yml`, once the apps exist
+- [x] The Studio on Linux and macOS, and one script that packs every platform with licences and checksums (#69)
+- [ ] Start those builds from `release.yml`
 - [x] Project format: rooms, objects, lights and materials, readable by every app (#3)
 - [x] Metric and imperial lengths, shown and typed (#3)
 - [x] Switch between both in every app (#63)

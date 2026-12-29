@@ -49,7 +49,7 @@ namespace Vistara.Studio
         {
             get
             {
-                var beside = Path.Combine(Application.dataPath, "..", Application.platform == RuntimePlatform.OSXPlayer ? ".." : ".", "Photos", Named("vistara-photos"));
+                var beside = Path.Combine(Application.dataPath, Application.platform == RuntimePlatform.OSXPlayer ? "Resources" : "..", "Photos", Named("vistara-photos"));
                 return new[] { Environment.GetEnvironmentVariable("VISTARA_PHOTOS"), beside }.FirstOrDefault(File.Exists);
             }
         }

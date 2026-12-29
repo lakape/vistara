@@ -29,13 +29,13 @@ namespace Vistara.Editor
         public static void MacOS() => Studio(BuildTarget.StandaloneOSX, "macOS/Vistara.app", "osx-arm64", false);
         public static void Linux() => Studio(BuildTarget.StandaloneLinux64, "Linux/Vistara.x86_64", "linux-x64", false);
 
-        /// With the photo program beside it: dotnet publish photos/src -c Release -r win-x64 --self-contained -o photos/bin/win-x64
+        /// With the photo program, which `scripts/pack photos` makes. A Mac moves an app that was downloaded, so there it is inside of it.
         static void Studio(BuildTarget target, string path, string system, bool draws)
         {
             WithOpenXr(BuildTargetGroup.Standalone, draws, () => Build(target, path, StartScene, StudioScene, HeadsetScene));
             var from = "../photos/bin/" + system;
             if (Directory.Exists(from))
-                FileUtil.ReplaceDirectory(from, Path.Combine("Build", Path.GetDirectoryName(path)!, "Photos"));
+                FileUtil.ReplaceDirectory(from, Path.Combine("Build", target == BuildTarget.StandaloneOSX ? path + "/Contents/Resources" : Path.GetDirectoryName(path)!, "Photos"));
             else
                 Debug.LogWarning($"Build: without the photo program, as {from} is not there.");
         }

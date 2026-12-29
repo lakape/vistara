@@ -17,6 +17,18 @@
               pkgs = nixpkgs.legacyPackages.${system};
             in
             {
+              # For scripts/pack.
+              release = pkgs.mkShellNoCC {
+                packages = [
+                  pkgs.dotnet-sdk_10
+                  pkgs.jq
+                  pkgs.patchelf
+                  pkgs.rcodesign
+                  pkgs.zip
+                ];
+                DOTNET_CLI_TELEMETRY_OPTOUT = 1;
+                DOTNET_NOLOGO = 1;
+              };
               default = pkgs.mkShellNoCC {
                 packages = [
                   pkgs.actionlint
