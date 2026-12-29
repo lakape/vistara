@@ -75,8 +75,8 @@ namespace Vistara.App
 
         // A piece from a photo
 
-        /// False if this is not a picture.
-        protected bool BeginPiece(string file)
+        /// False if this is not a picture. Size has width, height and depth, where they are known already.
+        protected bool BeginPiece(string file, string? name = null, double?[]? size = null)
         {
             var look = Workbench.Look(file);
             if (look == null)
@@ -86,8 +86,9 @@ namespace Vistara.App
             }
             if (photo.Look != null)
                 UnityEngine.Object.Destroy(photo.Look);
-            (photo, pieceName, changed) = ((file, look), Workbench.NameOf(file), true);
-            Array.Clear(pieceSize, 0, 3);
+            (photo, pieceName, changed) = ((file, look), name ?? Workbench.NameOf(file), true);
+            for (var i = 0; i < 3; i++)
+                pieceSize[i] = size?[i];
             return true;
         }
 

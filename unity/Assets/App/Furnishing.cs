@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 using Vistara.Core;
@@ -23,7 +24,7 @@ namespace Vistara.App
         const long MostModel = 256L << 20;
 
         /// Puts the model of a file into the room in view, in its real size.
-        public async Task<bool> Add(string file)
+        public async Task<bool> Add(string file, string? name = null)
         {
             if (Busy != null || Shared == null)
                 return false;
@@ -37,7 +38,7 @@ namespace Vistara.App
                 if (into != Shared)
                     return false;
                 var (light, isLighter) = await ModelLightener.Run(bytes);
-                if (into != Shared || !await Put(light, new Furniture { Name = NameOf(file) }, into, to))
+                if (into != Shared || !await Put(light, new Furniture { Name = name ?? NameOf(file) }, into, to))
                     return false;
                 if (isLighter)
                     Say("furniture.lightened");
@@ -51,6 +52,43 @@ namespace Vistara.App
             finally
             {
                 Busy = null;
+            }
+        }
+
+        CancellationTokenSource? loading;
+
+        protected bool IsLoadingLink => loading != null;
+        protected void StopLink() => loading?.Cancel();
+
+        /// What a link of the user leads to. Null if there is nothing, and the user knows why.
+        public async Task<WebLink.Found?> FromLink(Uri link)
+        {
+            if (Busy != null || Shared == null)
+                return null;
+            var into = Shared;
+            (Busy, Progress) = ("shop.loading", -1);
+            using var stop = loading = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+            try
+            {
+                var found = await WebLink.Load(link, Path.Combine(Application.temporaryCachePath, "link"), p => Progress = p, stop.Token);
+                if (into != Shared)
+                    return null;
+                if (found == null)
+                    Say("shop.nothing");
+                return found;
+            }
+            catch (OperationCanceledException)
+            {
+                return null;
+            }
+            catch (Exception e) when (e is System.Net.Http.HttpRequestException || e is IOException || e is UnauthorizedAccessException || e is System.Net.WebException)
+            {
+                Say("shop.failed");
+                return null;
+            }
+            finally
+            {
+                (Busy, loading) = (null, null);
             }
         }
 

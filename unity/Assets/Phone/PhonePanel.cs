@@ -85,7 +85,7 @@ namespace Vistara.Phone
         /// The size of a piece is asked for, so nothing else can come.
         public bool IsAsking => asks;
 
-        public void Ask(string file) => asks = BeginPiece(file);
+        public void Ask(string file, string? name = null, double?[]? size = null) => asks = BeginPiece(file, name, size);
 
         /// Closes what lies in front. False if nothing does.
         public bool Close()

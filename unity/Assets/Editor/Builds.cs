@@ -155,8 +155,11 @@ namespace Vistara.Editor
                 // OpenXR writes its settings also when it is off, and with them the keyboard of the phone does not open.
                 var boot = Path.Combine(path, "src/main/assets/bin/Data/boot.config");
                 File.WriteAllLines(boot, File.ReadAllLines(boot).Where(l => !l.StartsWith("xr-")).ToArray());
+                // A second build can start from the file of the first one.
+                const string door = "org.vistara.app.Door";
+                app.Elements("activity").Where(a => (string?)a.Attribute(android + "name") == door).Remove();
                 app.Add(new XElement("activity",
-                    new XAttribute(android + "name", "org.vistara.app.Door"),
+                    new XAttribute(android + "name", door),
                     new XAttribute(android + "exported", "true"),
                     new XAttribute(android + "excludeFromRecents", "true"),
                     new XAttribute(android + "theme", "@android:style/Theme.DeviceDefault.Light.Dialog.NoActionBar"),
@@ -165,7 +168,7 @@ namespace Vistara.Editor
                         new XElement("action", new XAttribute(android + "name", "android.intent.action.SEND")),
                         new XElement("action", new XAttribute(android + "name", "android.intent.action.SEND_MULTIPLE")),
                         new XElement("category", new XAttribute(android + "name", "android.intent.category.DEFAULT")),
-                        new[] { "image/*", "model/*", "application/octet-stream" }.Select(t => new XElement("data", new XAttribute(android + "mimeType", t))))));
+                        new[] { "image/*", "model/*", "application/octet-stream", "text/plain" }.Select(t => new XElement("data", new XAttribute(android + "mimeType", t))))));
             }
             manifest.Save(file);
         }

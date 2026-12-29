@@ -46,6 +46,8 @@ Planned features are in [plan.md](plan.md).
 
 **Drop files on the window** (Windows). Models become furniture, several at once too. A picture covers the selected surface, or becomes furniture from a photo if nothing is selected. With no project open, a project, a scan, a folder with photos or a floor plan starts what the button for it would start.
 
+**Furniture from a link.** *Add furniture* also takes a link: to the page of a piece in a shop, to a `.glb` file or to a picture. From a page the Studio takes the 3D file if there is one. Otherwise it takes the product photo and fills in name, width, depth and height where the page says them, so check them: some pages also give the size of the parcel. The Studio visits the page once, when you give it the link, without cookies and without anything about your home. Some shops only let browsers in. Then save a picture of the piece and use that.
+
 **Furniture from a photo.** *Add furniture* also takes a product photo as `.png`, `.jpg` or `.webp` and asks for the size that the shop gives. The even background is cut away, and what is left is as deep as the piece. So it has the right size and looks right from the front, but not from the side. A photo at an angle or with a room behind it works less well: with a room behind it, the whole photo stands on a box. Background that the piece encloses completely, as between the boards of a shelf, stays.
 
 **Colours.** A colour goes on the wall that was clicked, on all walls of the room, on the floor or on the ceiling. Other rooms with the same paint keep it.
@@ -90,7 +92,7 @@ Only programs on this computer that have the key get in. The Studio itself sends
 | Two | Move the picture and zoom, in the overview |
 | Round button at the lower left | Walk. Furniture and walls stop you |
 
-**Furniture from other apps.** In a browser, a shop or the gallery, choose *Share* and then *Vistara*. A `.glb` file becomes a piece in its real size, a picture asks for the size that the shop gives. *Add furniture* in the app opens files on the phone. The copy of a picture has no place and no camera data in it. A link alone cannot be shared: save the picture or the file first.
+**Furniture from other apps.** In a browser, a shop or the gallery, choose *Share* and then *Vistara*. A `.glb` file becomes a piece in its real size, a picture asks for the size that the shop gives. *Add furniture* in the app opens files on the phone. The copy of a picture has no place and no camera data in it. The link of a page works like in the Studio.
 
 **Rooms from photos.** Choose *Change*, then *Rooms from photos*, and pick 60 to 100 photos of each room, taken as [photos.md](photos.md) says. Ten or more pictures from the share menu count as photos of rooms too. They go to the Studio, also later if it is not there right now, and it builds the rooms beside what is in the project. That can take an hour. What was stopped goes on when the project is opened again, and photos that did not become a room stay in the project without being tried again. These photos keep what the camera wrote into them, because it helps to find out where they were taken.
 

@@ -30,7 +30,7 @@ namespace Vistara.Studio
         public PlanTable Table { get; private set; } = null!;
         public StudioServer? Server => server;
         public string Path => folder?.Path ?? "";
-        public bool CanCancel => photos != null;
+        public bool CanCancel => photos != null || IsLoadingLink;
         /// How the last photos went, until the user has read it.
         public PhotoReport? Report { get; set; }
         protected override SharedProject? Shared => server?.Shared;
@@ -744,7 +744,11 @@ namespace Vistara.Studio
             }
         }
 
-        public void StopPhotos() => photos?.Cancel();
+        public void StopPhotos()
+        {
+            photos?.Cancel();
+            StopLink();
+        }
 
         /// A scan that a phone has sent becomes rooms and furniture beside what is there already.
         async void Take(string scan)
