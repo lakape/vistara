@@ -41,6 +41,11 @@ if [ -f "$blocklist" ]; then
   words=$(mktemp)
   trap 'rm -f "$words"' EXIT
   tr -d '\r' <"$blocklist" | grep -v '^ *$' >"$words" || true
+  if [ "$(uname)" = Darwin ]; then
+    # Regular expressions of macOS have another way to write the start and the end of a word.
+    sed -E -e 's/(^|[(|])\\b/\1[[:<:]]/g' -e 's/\\b/[[:>:]]/g' "$words" >"$words.mac"
+    mv "$words.mac" "$words"
+  fi
   if [ -s "$words" ]; then
     report "word on the private blocklist" "$(search -i -f "$words" | places)"
     [ -n "$message" ] || report "file name on the private blocklist" "$(git ls-files | grep -iE -f "$words" || true)"
