@@ -20,5 +20,6 @@ MonoBehaviour:
   bulb: {fileID: 2100000, guid: 092122d77287fcb4f8d0368f55f22a6f, type: 2}
   highlight: {fileID: 2100000, guid: a6e980b95b613aa468abba0be5e1ba44, type: 2}
   line: {fileID: 2100000, guid: db56a4a44a3f9bc41a26e2871149abe6, type: 2}
+  letters: {fileID: 2100000, guid: 75af4a57317f332458632e9f8f016443, type: 2}
   english: {fileID: 4900000, guid: 5fffabbaed775b844b2871ba890ba5da, type: 3}
   german: {fileID: 4900000, guid: e16ed807264ee6c49a812fa832a7eb2b, type: 3}

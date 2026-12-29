@@ -123,6 +123,7 @@ namespace Vistara.Editor
             assets.glass = Material("Glass", "Universal Render Pipeline/Lit", new Color(0.75f, 0.87f, 0.95f, 0.18f), true);
             assets.highlight = Material("Highlight", "Universal Render Pipeline/Unlit", new Color(0.29f, 0.56f, 0.85f, 0.22f), true);
             assets.line = Material("Line", "Universal Render Pipeline/Unlit", new Color(0.35f, 0.65f, 1), false);
+            assets.letters = Material("Letters", "Vistara/Letters", Color.white, false);
             assets.bulb = Material("Bulb", "Universal Render Pipeline/Unlit", new Color(1, 0.93f, 0.8f), false);
             assets.english = AssetDatabase.LoadAssetAtPath<UnityEngine.TextAsset>("Packages/org.vistara.texts/en.json");
             assets.german = AssetDatabase.LoadAssetAtPath<UnityEngine.TextAsset>("Packages/org.vistara.texts/de.json");

@@ -26,6 +26,8 @@ namespace Vistara.App
         Edit? pending;
         (Project Project, Edit? Pending, IReadOnlyDictionary<string, Drag> Moving) drawn;
         Project shown = new Project();
+        Warnings warnings = null!;
+        (Project? Project, float At, IReadOnlyList<Finding> Found) problems = (null, 0, Array.Empty<Finding>());
 
         public Selection? Selected { get; private set; }
         /// With what is being changed right now.
@@ -33,6 +35,26 @@ namespace Vistara.App
         public bool IsLoading => view.Loading > 0;
         public bool HasPreview => pending != null;
         public bool IsOpen => Shared != null;
+        public Tape Tape { get; private set; } = null!;
+
+        public bool ShowsProblems
+        {
+            get => PlayerPrefs.GetInt("problems", 1) != 0;
+            set => PlayerPrefs.SetInt("problems", value ? 1 : 0);
+        }
+
+        /// What does not fit, also while a piece is being moved. At most 10 times a second, as a headset has little time for it.
+        public IReadOnlyList<Finding> Problems
+        {
+            get
+            {
+                if (!ShowsProblems)
+                    return Array.Empty<Finding>();
+                if (!ReferenceEquals(problems.Project, shown) && Time.unscaledTime > problems.At + 0.1f)
+                    problems = (shown, Time.unscaledTime, Checks.Find(shown));
+                return problems.Found;
+            }
+        }
 
         protected abstract SharedProject? Shared { get; }
         protected abstract ProjectFolder? Folder { get; }
@@ -40,11 +62,27 @@ namespace Vistara.App
         protected abstract void Say(string key);
         /// The one the user is in or looks at.
         protected abstract Room? RoomInView();
+        /// Turns to what the user has chosen from a list.
+        protected virtual void LookAt(Vector3 place) { }
         /// Another project is open than before.
         protected virtual void Opened() { }
 
         /// Setup fills the scene with it.
         public void Use(AppAssets assets, PanelSettings panel, StyleSheet style) => (this.assets, this.panel, this.style) = (assets, panel, style);
+
+        protected void Begin()
+        {
+            Texts.Load(assets);
+            view = ProjectView.Create(assets);
+            (warnings, Tape) = (new Warnings(this, assets), new Tape(assets));
+        }
+
+        /// Signs turn to the camera, so they come after it has moved.
+        protected void DrawSigns(Camera eye)
+        {
+            warnings.Update(eye);
+            Tape.Update(eye);
+        }
 
         protected void Draw()
         {
@@ -66,6 +104,8 @@ namespace Vistara.App
             (open, pending, Selected, drawn, shown) = (null, null, null, default, new Project());
             if (view != null)
                 view.Clear();
+            if (Tape != null)
+                Tape.IsOn = false;
         }
 
         void Redraw(SharedProject shared)
@@ -112,6 +152,20 @@ namespace Vistara.App
         {
             Commit();
             Selected = selection;
+        }
+
+        /// What a ray has met. The same surface again means none of them, as in a room there is no empty place to choose.
+        public void Choose(RaycastHit? hit)
+        {
+            var part = hit?.collider.GetComponentInParent<PartRef>();
+            var chosen = part == null ? null : new Selection(part.Id, part.IsSurface, part.Area, part.Wall);
+            Select(chosen is { IsSurface: true } && chosen == Selected ? null : chosen);
+        }
+
+        public void Choose(Finding finding)
+        {
+            Select(new Selection(finding.Furniture));
+            LookAt(finding.Place.ToUnity());
         }
 
         public Furniture? SelectedFurniture => Selected == null || Selected.IsSurface ? null : shown.Furniture.FirstOrDefault(f => f.Id == Selected.Id);

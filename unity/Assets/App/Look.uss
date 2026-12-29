@@ -14,11 +14,14 @@
 .space { flex-grow: 1; }
 
 .panel { position: absolute; right: 0; top: 48px; bottom: 0; width: 320px; padding: 16px; background-color: var(--ground); border-left-width: 1px; border-color: var(--line); }
+.gap { height: 20px; }
 .heading { font-size: 20px; -unity-font-style: bold; margin-bottom: 12px; white-space: normal; }
 .subheading { font-size: 16px; -unity-font-style: bold; margin: 20px 0 8px 0; }
 .help { margin-top: 24px; color: var(--quiet); white-space: normal; font-size: 13px; }
 .hint { padding: 12px; margin-bottom: 12px; border-radius: 8px; background-color: rgba(217, 164, 74, 0.16); border-left-width: 3px; border-color: rgb(217, 164, 74); }
 .hint > Label { white-space: normal; margin-bottom: 8px; }
+.hint > Label:last-child { margin-bottom: 0; }
+.problem { -unity-text-align: middle-left; border-left-width: 3px; border-left-color: rgb(217, 164, 74); }
 
 Label { padding: 0; }
 Button { min-height: 32px; margin: 3px; padding: 4px 12px; border-width: 1px; border-color: var(--line); border-radius: 6px; background-color: var(--raised); color: var(--text); white-space: normal; transition-property: background-color; transition-duration: 0.1s; }

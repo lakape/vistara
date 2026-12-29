@@ -43,11 +43,10 @@ namespace Vistara.Headset
 
         void Awake()
         {
-            Texts.Load(assets);
+            Begin();
             var home = Home ?? Private();
             identity = Identity.Open(Path.Combine(home, "identity"));
             link = new StudioLink(Path.Combine(home, "projects"), identity, Address);
-            view = ProjectView.Create(assets);
             Body = Body.Create(this);
             screen = Screen.Create(panel, style, assets);
             ui = new HandPanel(this, screen.Root);
@@ -113,6 +112,7 @@ namespace Vistara.Headset
             ui.Update();
             marker.Update();
             Draw();
+            DrawSigns(Body.Eye);
         }
 
         void Press(Controls now)

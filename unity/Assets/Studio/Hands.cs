@@ -47,7 +47,7 @@ namespace Vistara.Studio
             if (mouse.leftButton.wasPressedThisFrame && !overInterface)
             {
                 (pressed, moved, pressedAt, piece) = (true, false, at, null);
-                if (Hit(at, out var hit) is { IsSurface: false } part && app.Project.Furniture.Any(f => f.Id == part.Id))
+                if (!app.Tape.IsOn && Hit(at, out var hit) is { IsSurface: false } part && app.Project.Furniture.Any(f => f.Id == part.Id))
                     Grab(part.Id, hit.point);
             }
             if (pressed && mouse.leftButton.isPressed)
@@ -64,10 +64,12 @@ namespace Vistara.Studio
                 if (moved && piece != null)
                     app.Commit();
                 else if (!moved)
-                    Choose(at);
+                    Click(at);
             }
             if (overInterface)
                 return;
+            if (app.Tape.IsOn && Hit(at, out var end) != null)
+                app.Tape.Aim(end, this);
             if (mouse.rightButton.isPressed)
                 app.Rig.Turn(delta);
             if (mouse.middleButton.isPressed)
@@ -78,10 +80,13 @@ namespace Vistara.Studio
         PartRef? Hit(Vector2 at, out RaycastHit hit) =>
             Physics.Raycast(app.Rig.Camera.ScreenPointToRay(at), out hit, 200) ? hit.collider.GetComponentInParent<PartRef>() : null;
 
-        void Choose(Vector2 at)
+        void Click(Vector2 at)
         {
-            var part = Hit(at, out _);
-            app.Select(part == null ? null : new Selection(part.Id, part.IsSurface, part.Area, part.Wall));
+            var hits = Hit(at, out var hit) != null;
+            if (!app.Tape.IsOn)
+                app.Choose(hits ? hit : (RaycastHit?)null);
+            else if (hits)
+                app.Tape.Press(hit, this);
         }
 
         void Grab(string id, Vector3 point)
@@ -126,9 +131,13 @@ namespace Vistara.Studio
                     app.Cancel();
                     (pressed, piece) = (false, null);
                 }
+                else if (app.Tape.IsOn)
+                    app.Tape.IsOn = false;
                 else
                     app.Select(null);
             }
+            if (keys.mKey.wasPressedThisFrame)
+                app.Tape.IsOn = !app.Tape.IsOn;
             if (keys.fKey.wasPressedThisFrame)
                 app.Rig.Walk(!app.Rig.Walks);
             if (keys.qKey.wasPressedThisFrame)

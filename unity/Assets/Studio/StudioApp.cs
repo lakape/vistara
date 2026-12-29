@@ -31,6 +31,7 @@ namespace Vistara.Studio
         protected override void Say(string key) => ui.Say(key);
         protected override Room? RoomInView() => Rig.RoomInView(Project);
         protected override void Opened() => Rig.Frame(Project);
+        protected override void LookAt(Vector3 place) => Rig.LookAt(place);
 
         /// For tests: no port in the network and an own folder for the keys.
         public static bool IsPrivate { get; set; }
@@ -39,8 +40,7 @@ namespace Vistara.Studio
 
         void Awake()
         {
-            Texts.Load(assets);
-            view = ProjectView.Create(assets);
+            Begin();
             Rig = Rig.Create(this);
             var document = gameObject.AddComponent<UIDocument>();
             document.panelSettings = panel;
@@ -73,6 +73,8 @@ namespace Vistara.Studio
             }
             ui.Update();
         }
+
+        void LateUpdate() => DrawSigns(Rig.Camera);
 
         // Projects
 

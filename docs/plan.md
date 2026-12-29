@@ -67,7 +67,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 
 **Checks in the room**
 
-- [ ] Tape measure, door swing and a warning for narrow passages
+- [x] Tape measure, door swing and a warning for narrow passages (#27)
 - [x] Eye height standing, sitting and as a child in VR (#20)
 - [ ] Notes in the room
 

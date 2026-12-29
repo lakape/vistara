@@ -73,7 +73,7 @@ namespace Vistara.Studio
                 app.Rig.Camera.rect = new Rect(0, 0, 1 - right / all.width, 1 - top / all.height);
 
             var pairing = app.Server?.Pairing;
-            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Problems, app.Tape.IsOn);
             if (IsUsed || (!changed && state.Equals(drawn)))
             {
                 if (app.Busy != null && front.Q<ProgressBar>() is { } progress)
@@ -108,12 +108,7 @@ namespace Vistara.Studio
             Button(bar, "studio.redo", app.Redo);
             Add(bar, "space");
             Choice(bar, new[] { "studio.view.overview", "studio.view.walk" }, app.Rig.Walks ? 1 : 0, i => app.Rig.Walk(i == 1));
-            if (app.Rig.Walks)
-                Choice(bar, new[] { "studio.eye.standing", "studio.eye.sitting", "studio.eye.child" }, (int)app.Rig.Height, i =>
-                {
-                    app.Rig.Height = (EyeHeight)i;
-                    app.Rig.Place();
-                });
+            Button(bar, "measure.title", ToggleTape).EnableInClassList("main", app.Tape.IsOn);
             Add(bar, "space");
             Button(bar, "studio.connect", () =>
             {
@@ -133,6 +128,16 @@ namespace Vistara.Studio
             panel.style.display = app.IsOpen ? DisplayStyle.Flex : DisplayStyle.None;
             if (!app.IsOpen)
                 return;
+            if (app.Rig.Walks && app.Selected == null && !app.Tape.IsOn)
+            {
+                Title(Texts.Get("headset.eye"));
+                Choice(panel, new[] { "studio.eye.standing", "studio.eye.sitting", "studio.eye.child" }, (int)app.Rig.Height, i =>
+                {
+                    app.Rig.Height = (EyeHeight)i;
+                    app.Rig.Place();
+                });
+                Add(panel, "gap");
+            }
             DrawSelection(app.Rig.Walks ? "studio.help.walk" : "studio.help.overview");
         }
 

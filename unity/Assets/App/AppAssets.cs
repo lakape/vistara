@@ -12,6 +12,7 @@ namespace Vistara.App
         public UnityEngine.Material bulb = null!;
         public UnityEngine.Material highlight = null!;
         public UnityEngine.Material line = null!;
+        public UnityEngine.Material letters = null!;
         public TextAsset english = null!;
         public TextAsset german = null!;
     }
