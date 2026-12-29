@@ -553,10 +553,11 @@ namespace Vistara.App
             return field;
         }
 
-        /// The keyboard of a phone opens with the digits then.
+        /// The keyboard of a phone opens with the digits then. Those have no signs for feet and inches.
         static TextField Digits(TextField field)
         {
-            field.keyboardType = TouchScreenKeyboardType.NumbersAndPunctuation;
+            if (Texts.Units == Units.Metric)
+                field.keyboardType = TouchScreenKeyboardType.NumbersAndPunctuation;
             return field;
         }
 
