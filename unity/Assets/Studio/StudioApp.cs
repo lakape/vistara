@@ -18,6 +18,7 @@ namespace Vistara.Studio
         Interface ui = null!;
         ProjectFolder? folder;
         StudioServer? server;
+        PhotoScan? photos;
 
         public Rig Rig { get; private set; } = null!;
         public StudioServer? Server => server;
@@ -26,12 +27,16 @@ namespace Vistara.Studio
         public string? Busy { get; private set; }
         /// From 0 to 1, or less than 0 if nobody knows.
         public float Progress { get; private set; }
+        public bool CanCancel => photos != null;
+        /// How the last photos went, until the user has read it.
+        public PhotoReport? Report { get; set; }
         protected override SharedProject? Shared => server?.Shared;
         protected override ProjectFolder? Folder => folder;
         protected override void Say(string key) => ui.Say(key);
         protected override Room? RoomInView() => Rig.RoomInView(Project);
         protected override void Opened() => Rig.Frame(Project);
         protected override void LookAt(Vector3 place) => Rig.LookAt(place);
+        protected override void Scaled(float by) => Rig.Scale(by);
 
         /// For tests: no port in the network and an own folder for the keys.
         public static bool IsPrivate { get; set; }
@@ -58,10 +63,16 @@ namespace Vistara.Studio
                 Open(path);
         }
 
-        void OnDestroy() => Close();
+        void OnDestroy()
+        {
+            StopPhotos();
+            Close();
+        }
 
         void Update()
         {
+            if (photos != null)
+                (Busy, Progress) = ("photos.step." + photos.Step, photos.Done);
             if (server != null)
             {
                 while (server.Notices.TryTake(out var notice))
@@ -152,6 +163,53 @@ namespace Vistara.Studio
                 Busy = null;
             }
         }
+
+        /// A new project from ordinary photos. They stay as they are.
+        public async Task<bool> FromPhotos(string folder)
+        {
+            if (Busy != null)
+                return false;
+            if (!(PhotoScan.Program is { } program))
+            {
+                ui.Say("photos.no_program");
+                return false;
+            }
+            string scan;
+            PhotoReport? report = null;
+            (Busy, Progress) = ("photos.step.photos", 0);
+            try
+            {
+                scan = PhotoScan.Workplace(folder);
+                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(scan)!);
+                // It is there already if only the import did not work.
+                if (!IsScan(scan))
+                {
+                    photos = new PhotoScan(program, folder, scan);
+                    report = await photos.End();
+                }
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is System.ComponentModel.Win32Exception)
+            {
+                ui.Say("photos.failed.internal");
+                return false;
+            }
+            finally
+            {
+                (photos, Busy) = (null, null);
+            }
+            if (report?.Failed == "cancelled")
+                ui.Say("photos.cancelled");
+            else
+                Report = report;
+            // The app can be closed by now.
+            if (this == null || report?.Failed != null || !await New(scan))
+                return false;
+            // The project has its own copy.
+            await Task.Run(() => Directory.Delete(scan, true));
+            return true;
+        }
+
+        public void StopPhotos() => photos?.Cancel();
 
         /// A scan that a phone has sent becomes rooms and furniture beside what is there already.
         async void Take(string scan)

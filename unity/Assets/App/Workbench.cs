@@ -263,12 +263,14 @@ namespace Vistara.App
         public void Undo()
         {
             Cancel();
+            Tape.Restart();
             Shared?.Undo();
         }
 
         public void Redo()
         {
             Cancel();
+            Tape.Restart();
             Shared?.Redo();
         }
 
@@ -311,6 +313,21 @@ namespace Vistara.App
             if (Selected is { IsSurface: true } s)
                 Do(p => Arranging.Paint(p, Saved(s.Id, p.Rooms), area, s.Wall, color));
         }
+
+        /// The measured line is so long in reality. Corrects a scale, and never turns a home into another one.
+        public bool SetLength(double metres)
+        {
+            var by = metres / (Tape.Metres ?? 0);
+            if (!Tape.IsDone || !(by > 0.2 && by < 5))
+                return false;
+            Do(p => Arranging.Scale(p, by));
+            Tape.Scale((float)by);
+            Scaled((float)by);
+            return true;
+        }
+
+        /// The camera has to stay where it is in the home.
+        protected virtual void Scaled(float by) { }
 
         /// Clockwise seen from above.
         public static Rotation Turned(Rotation rotation, float degrees) =>

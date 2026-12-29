@@ -15,7 +15,7 @@ namespace Vistara.Studio
     /// The bar, the panel on the right and what lies in front of them. It is built again when something has changed.
     public sealed class Interface : Forms
     {
-        enum Window { None, Project, Scan, Model, Connect, Settings }
+        enum Window { None, Project, Scan, Photos, Model, Colmap, DepthModel, Connect, Settings }
 
         readonly StudioApp app;
         readonly VisualElement root, bar, front, message;
@@ -73,7 +73,7 @@ namespace Vistara.Studio
                 app.Rig.Camera.rect = new Rect(0, 0, 1 - right / all.width, 1 - top / all.height);
 
             var pairing = app.Server?.Pairing;
-            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Problems, app.Tape.IsOn);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Report, app.Problems, app.Tape.IsOn, app.Tape.IsDone ? app.Tape.Metres : null);
             if (IsUsed || (!changed && state.Equals(drawn)))
             {
                 if (app.Busy != null && front.Q<ProgressBar>() is { } progress)
@@ -152,16 +152,21 @@ namespace Vistara.Studio
                 card.Add(new Label(Texts.Get(app.Busy)));
                 if (app.Progress >= 0)
                     card.Add(new ProgressBar { value = app.Progress * 100 });
+                if (app.CanCancel)
+                    Button(card, "photos.stop", app.StopPhotos);
             }
+            else if (app.Report is { } report)
+                DrawReport(report);
             else if (window == Window.Settings)
             {
                 var card = Card("settings.title");
                 DrawSettings(card);
+                DrawTools(card);
                 Button(card, "settings.done", () => window = Window.None);
             }
             else if (window == Window.Connect && app.IsOpen)
                 DrawConnect(pairing);
-            else if (window == Window.Project || window == Window.Scan || (window == Window.Model && app.IsOpen))
+            else if (IsBrowsing)
                 DrawFolders();
             else if (!app.IsOpen)
             {
@@ -171,6 +176,7 @@ namespace Vistara.Studio
                 card.Add(name);
                 Button(card, "studio.open", () => Browse(Window.Project, Directory.Exists(StudioApp.Projects) ? StudioApp.Projects : Home)).AddToClassList("main");
                 Button(card, "studio.import", () => Browse(Window.Scan, Home));
+                Button(card, "photos.start", () => Browse(Window.Photos, Directory.Exists(Pictures) ? Pictures : Home));
                 Button(card, "settings.title", () => window = Window.Settings);
             }
             front.pickingMode = front.childCount > 0 ? PickingMode.Position : PickingMode.Ignore;
@@ -224,22 +230,77 @@ namespace Vistara.Studio
             .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address)
             .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))?.ToString() ?? "?";
 
+        /// Programs of others that turn photos into rooms. The Studio does not bring them.
+        void DrawTools(VisualElement card)
+        {
+            card.Add(new Label(Texts.Get("photos.tools")));
+            Tool("photos.colmap", PhotoScan.Colmap, Window.Colmap);
+            Tool("photos.depth_model", PhotoScan.DepthModel, Window.DepthModel);
+
+            void Tool(string key, string path, Window choose)
+            {
+                var row = Add(card, "row");
+                Button(row, key, () => Browse(choose, File.Exists(path) ? Path.GetDirectoryName(path)! : Path.Combine(Home, "Downloads")))
+                    .text = $"{Texts.Get(key)}: {(File.Exists(path) ? Path.GetFileName(path) : Texts.Get("photos.tools.choose"))}";
+            }
+        }
+
+        void DrawReport(PhotoReport report)
+        {
+            var card = Card(report.Failed == null ? "photos.done" : "photos.failed");
+            if (report.Failed != null)
+                card.Add(new Label(Texts.Get("photos.failed." + report.Failed, ("photo", report.Detail))));
+            else
+            {
+                card.Add(new Label(Texts.Get("photos.used", ("count", report.Placed.ToString(Texts.Culture)), ("all", report.Photos.ToString(Texts.Culture)))));
+                card.Add(new Label(Texts.Get("photos.scale." + report.Scale)));
+            }
+            foreach (var advice in report.Advice)
+                card.Add(new Label(Texts.Get("photos.advice." + advice)));
+            if (report.Left.Length > 0)
+            {
+                var list = new ScrollView();
+                list.AddToClassList("left");
+                foreach (var (photo, reason, near) in report.Left)
+                    list.Add(new Label($"{photo}: {Texts.Get("photos.left." + reason, ("photo", near))}"));
+                card.Add(list);
+            }
+            if (report.Failed == "no_colmap" || report.Failed == "no_dense" || report.Failed == "no_depth_model")
+                Button(card, "settings.title", () => (app.Report, window) = (null, Window.Settings)).AddToClassList("main");
+            Button(card, "settings.done", () => app.Report = null);
+        }
+
+        static string Pictures => Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
         static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
         void Browse(Window what, string path) => (window, browsing) = (what, path);
 
+        bool IsBrowsing => window == Window.Project || window == Window.Scan || window == Window.Photos || window == Window.Colmap || window == Window.DepthModel || (window == Window.Model && app.IsOpen);
+
         void DrawFolders()
         {
-            var (isScan, isModel) = (window == Window.Scan, window == Window.Model);
-            var card = Card(isModel ? "furniture.add" : isScan ? "studio.import" : "studio.open");
+            var what = window;
+            // The end of the name of what is looked for. Null if it is a folder.
+            var ending = what switch { Window.Model => ".glb", Window.DepthModel => ".onnx", Window.Colmap => PhotoScan.ColmapName, _ => null };
+            var card = Card(what switch
+            {
+                Window.Model => "furniture.add",
+                Window.Scan => "studio.import",
+                Window.Photos => "photos.start",
+                Window.Colmap => "photos.colmap",
+                Window.DepthModel => "photos.depth_model",
+                _ => "studio.open",
+            });
             card.AddToClassList("folders");
+            if (what == Window.Photos || what == Window.Colmap || what == Window.DepthModel)
+                card.Add(new Label(Texts.Get(what == Window.Photos ? "photos.hint" : what == Window.Colmap ? "photos.colmap.hint" : "photos.depth_model.hint")));
             var row = Add(card, "row");
             Button(row, "studio.folder.up", () => browsing = Directory.GetParent(browsing)?.FullName ?? "");
             var path = new TextField { value = browsing };
             path.AddToClassList("path");
             Entered(path, text =>
             {
-                if (!Directory.Exists(text) && !(isModel && File.Exists(text)))
+                if (!Directory.Exists(text) && !(ending != null && File.Exists(text)))
                     return false;
                 Go(text);
                 return true;
@@ -248,33 +309,51 @@ namespace Vistara.Studio
             var list = new ScrollView();
             list.AddToClassList("list");
             card.Add(list);
-            foreach (var folder in isModel ? Folders().Concat(Models()) : Folders())
+            foreach (var folder in ending != null ? Folders().Concat(Files()) : Folders())
             {
-                var fits = isModel ? File.Exists(folder) : isScan ? StudioApp.IsScan(folder) : StudioApp.IsProject(folder);
+                var fits = ending != null ? File.Exists(folder) : what == Window.Scan ? StudioApp.IsScan(folder) : what == Window.Project && StudioApp.IsProject(folder);
                 var name = System.IO.Path.GetFileName(folder.TrimEnd('/', '\\'));
                 var entry = new Button(() => Go(folder)) { text = name == "" ? folder : name };
                 entry.AddToClassList("folder");
                 entry.EnableInClassList("fits", fits);
                 list.Add(entry);
             }
-            if (list.childCount == 0)
-                list.Add(new Label(Texts.Get(isModel ? "furniture.add.empty" : "studio.folder.empty")));
-            Button(card, "scan.close", () => window = Window.None);
+            var photos = what == Window.Photos ? Photos() : 0;
+            if (list.childCount == 0 && photos == 0)
+                list.Add(new Label(Texts.Get(what == Window.Model ? "furniture.add.empty" : "studio.folder.empty")));
+            if (photos > 0)
+            {
+                var use = Button(card, "photos.use", () =>
+                {
+                    window = Window.None;
+                    _ = app.FromPhotos(browsing);
+                });
+                use.text = Texts.Get("photos.use", ("count", photos.ToString(Texts.Culture)));
+                use.AddToClassList("main");
+            }
+            Button(card, "scan.close", () => window = what == Window.Colmap || what == Window.DepthModel ? Window.Settings : Window.None);
 
             void Go(string folder)
             {
-                if (isModel && File.Exists(folder))
+                if (ending != null && File.Exists(folder))
                 {
-                    window = Window.None;
-                    models = Path.GetDirectoryName(folder)!;
-                    _ = app.Add(folder);
+                    window = what == Window.Model ? Window.None : Window.Settings;
+                    if (what == Window.Colmap)
+                        PhotoScan.Colmap = folder;
+                    else if (what == Window.DepthModel)
+                        PhotoScan.DepthModel = folder;
+                    else
+                    {
+                        models = Path.GetDirectoryName(folder)!;
+                        _ = app.Add(folder);
+                    }
                 }
-                else if (isScan && StudioApp.IsScan(folder))
+                else if (what == Window.Scan && StudioApp.IsScan(folder))
                 {
                     window = Window.None;
                     _ = app.New(folder);
                 }
-                else if (!isScan && !isModel && StudioApp.IsProject(folder))
+                else if (what == Window.Project && StudioApp.IsProject(folder))
                 {
                     window = Window.None;
                     app.Open(folder);
@@ -283,11 +362,22 @@ namespace Vistara.Studio
                     browsing = folder;
             }
 
-            IEnumerable<string> Models()
+            int Photos()
             {
                 try
                 {
-                    return browsing == "" ? Array.Empty<string>() : Directory.GetFiles(browsing).Where(f => f.EndsWith(".glb", StringComparison.OrdinalIgnoreCase))
+                    return browsing == "" ? 0 : PhotoScan.In(browsing).Length;
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    return 0;
+                }
+            }
+            IEnumerable<string> Files()
+            {
+                try
+                {
+                    return browsing == "" ? Array.Empty<string>() : Directory.GetFiles(browsing).Where(f => f.EndsWith(ending!, StringComparison.OrdinalIgnoreCase))
                         .OrderBy(f => f, StringComparer.CurrentCultureIgnoreCase).ToArray();
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)

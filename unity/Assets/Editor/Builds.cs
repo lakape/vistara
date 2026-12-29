@@ -22,9 +22,20 @@ namespace Vistara.Editor
         public const string StudioScene = "Assets/Studio/Studio.unity", HeadsetScene = "Assets/Headset/Headset.unity";
         const string OpenXr = "Assets/XR";
 
-        public static void Windows() => Build(BuildTarget.StandaloneWindows64, "Windows/Vistara.exe", StudioScene);
-        public static void MacOS() => Build(BuildTarget.StandaloneOSX, "macOS/Vistara.app", StudioScene);
-        public static void Linux() => Build(BuildTarget.StandaloneLinux64, "Linux/Vistara.x86_64", StudioScene);
+        public static void Windows() => Studio(BuildTarget.StandaloneWindows64, "Windows/Vistara.exe", "win-x64");
+        public static void MacOS() => Studio(BuildTarget.StandaloneOSX, "macOS/Vistara.app", "osx-arm64");
+        public static void Linux() => Studio(BuildTarget.StandaloneLinux64, "Linux/Vistara.x86_64", "linux-x64");
+
+        /// With the photo program beside it: dotnet publish photos/src -c Release -r win-x64 --self-contained -o photos/bin/win-x64
+        static void Studio(BuildTarget target, string path, string system)
+        {
+            Build(target, path, StudioScene);
+            var from = "../photos/bin/" + system;
+            if (Directory.Exists(from))
+                FileUtil.ReplaceDirectory(from, Path.Combine("Build", Path.GetDirectoryName(path)!, "Photos"));
+            else
+                Debug.LogWarning($"Build: without the photo program, as {from} is not there.");
+        }
 
         public static void Headset()
         {

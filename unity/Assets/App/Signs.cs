@@ -157,6 +157,15 @@ namespace Vistara.App
             set => (isOn, points) = (value, 0);
         }
 
+        /// What was measured may not be there any more.
+        internal void Restart() => points = 0;
+
+        /// Both points are chosen.
+        public bool IsDone => isOn && points == 2;
+
+        /// The home around it got another scale.
+        internal void Scale(float by) => (from, to) = (from * by, to * by);
+
         /// Null while there is nothing to measure.
         public double? Metres => isOn && points > 0 ? Vector3.Distance(from, to) : (double?)null;
 

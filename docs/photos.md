@@ -1,6 +1,12 @@
 # Photos to a scan
 
-`photos/` turns a folder of ordinary photos into a scan. The program explains its arguments when it is started without any.
+`photos/` turns a folder of ordinary photos into a scan. The Studio starts it with *Rooms from photos*. On its own it explains its arguments when it is started without any.
+
+It has to lie beside the Studio, in `Photos/`. `Builds.cs` puts it there if it was published before:
+
+```sh
+dotnet publish photos/src -c Release -r win-x64 --self-contained -o photos/bin/win-x64
+```
 
 ## What it needs
 

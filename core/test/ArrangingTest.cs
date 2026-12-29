@@ -23,6 +23,36 @@ public sealed class ArrangingTest
     }
 
     [Fact]
+    public void One_real_length_corrects_the_whole_home()
+    {
+        // A door as a scan may measure it: a little beyond its wall.
+        var living = Flat.Rooms[0];
+        var walls = living.Walls.Select((w, i) => i != 1 ? w : w with { Openings = [w.Openings[0] with { Offset = -0.05, Sill = -0.05, Width = 4.09, Height = 2.59 }] }).ToArray();
+        var bought = Flat.Furniture[0] with { Id = "bought", Source = FurnitureSource.Added };
+        var flat = Flat.Apply(Edit.Of(Change.Replace(living, living with { Walls = walls }), Change.Add(bought)));
+
+        var edit = Arranging.Scale(flat, 1.2);
+        var after = flat.Apply(edit);
+        Assert.Equal((6, 3), (Math.Round(after.Rooms[0].Floor[1].X, 9), Math.Round(after.Rooms[0].Height, 9)));
+        for (var i = 0; i < flat.Furniture.Count; i++)
+        {
+            var (before, now) = (flat.Furniture[i], after.Furniture[i]);
+            var by = before.Source == FurnitureSource.Added ? 1 : 1.2;
+            Assert.Equal((before.Size.X * by, before.OriginalSize.Y * by), (now.Size.X, now.OriginalSize.Y), new Near());
+            Assert.Equal((before.Position.X * 1.2, (before.Position.Y - before.Size.Y / 2) * 1.2), (now.Position.X, now.Position.Y - now.Size.Y / 2), new Near());
+        }
+        var history = new History();
+        history.Add(edit);
+        Assert.Equal(Json.Write(flat), Json.Write(after.Apply(history.Undo(after)!)));
+    }
+
+    sealed class Near : IEqualityComparer<(double, double)>
+    {
+        public bool Equals((double, double) a, (double, double) b) => Math.Abs(a.Item1 - b.Item1) + Math.Abs(a.Item2 - b.Item2) < 1e-9;
+        public int GetHashCode((double, double) _) => 0;
+    }
+
+    [Fact]
     public void Paint_stays_on_what_was_chosen()
     {
         var room = Flat.Rooms[0];

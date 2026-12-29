@@ -68,6 +68,71 @@ namespace Vistara.Core
             return new Edit { Changes = changes };
         }
 
+        /// The whole home in another scale, for a scan that is a little off. Added furniture has its real size already and only moves along.
+        public static Edit Scale(Project project, double by)
+        {
+            var changes = new List<Change>();
+            foreach (var room in project.Rooms)
+                changes.Add(Change.Replace(room, room with
+                {
+                    Floor = room.Floor.Select(c => Times(c, by)).ToArray(),
+                    Level = room.Level * by,
+                    Height = room.Height * by,
+                    Walls = room.Walls.Select(w => Scale(w, room.Height, by)).ToArray(),
+                }));
+            foreach (var material in project.Materials)
+                if (material.TextureSize is { } size)
+                    changes.Add(Change.Replace(material, material with { TextureSize = Times(size, by) }));
+            var moved = new Dictionary<string, (Furniture Before, Furniture After)>();
+            foreach (var piece in project.Furniture)
+            {
+                var place = Add(default, piece.Position, by);
+                var after = piece.Source == FurnitureSource.Added
+                    // What stands on the floor or on a table still does.
+                    ? piece with { Position = new Vec3(place.X, (piece.Position.Y - piece.Size.Y / 2) * by + piece.Size.Y / 2, place.Z) }
+                    : piece with { Position = place, Size = Add(default, piece.Size, by), OriginalSize = Add(default, piece.OriginalSize, by) };
+                moved[piece.Id] = (piece, after);
+                changes.Add(Change.Replace(piece, after));
+            }
+            foreach (var light in project.Lights)
+            {
+                var isAdded = false;
+                var after = light with { Position = Add(default, light.Position, by) };
+                if (light.Furniture != null)
+                {
+                    var (before, now) = moved[light.Furniture];
+                    (after, isAdded) = (Follow(light, before, now), before.Source == FurnitureSource.Added);
+                }
+                changes.Add(Change.Replace(light, isAdded || !(light.Area is { } area) ? after : after with { Area = Times(area, by) }));
+            }
+            return new Edit { Changes = changes };
+        }
+
+        static Wall Scale(Wall wall, double height, double by)
+        {
+            // An opening may be measured a little beyond its wall. In a larger home that would be too much.
+            const double Beyond = 0.049;
+            var length = Math.Sqrt(Math.Pow(wall.End.X - wall.Start.X, 2) + Math.Pow(wall.End.Y - wall.Start.Y, 2));
+            return wall with
+            {
+                Start = Times(wall.Start, by),
+                End = Times(wall.End, by),
+                Openings = wall.Openings.Select(o =>
+                {
+                    var (left, sill) = (Math.Max(-Beyond, o.Offset * by), Math.Max(-Beyond, o.Sill * by));
+                    return o with
+                    {
+                        Offset = left,
+                        Sill = sill,
+                        Width = Math.Min(length * by + Beyond, (o.Offset + o.Width) * by) - left,
+                        Height = Math.Min(height * by + Beyond, (o.Sill + o.Height) * by) - sill,
+                    };
+                }).ToArray(),
+            };
+        }
+
+        static Vec2 Times(Vec2 a, double by) => new Vec2(a.X * by, a.Y * by);
+
         static IEnumerable<string?> Materials(Room room) => room.Walls.Select(w => w.Material).Append(room.FloorMaterial).Append(room.CeilingMaterial);
 
         static Light Follow(Light light, Furniture before, Furniture after)
