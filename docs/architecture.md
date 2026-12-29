@@ -89,6 +89,6 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 - **The Unity project is not linked to an account.** No cloud project, no analytics. `scripts/privacy` refuses a link.
 - **The iPhone app is native.** It uses RoomPlan, ARKit and Metal directly.
 - **Rooms and furniture are meshes.** They can be split, relit and drawn on a standalone headset.
-- **Headsets are reached through OpenXR.** The build switches on every headset and controller that the OpenXR package knows. That list is written for each build and never committed.
+- **Headsets are reached through OpenXR.** The build switches on every headset and controller that the OpenXR package knows. That list is written for each build and never committed. On Windows the same program is the Studio, and with `--vr <port>` the VR app: a second process that the Studio starts, pairs with itself and serves over the same protocol as a headset in the network, so there is only one way for changes. It uses Direct3D 11. `VISTARA_PRETENDED_HEADSET=1` builds it with the mock runtime of the OpenXR package, to try it without a headset.
 - **Photos are read with LibJpeg.NET** (BSD), which is C# only, so nothing native ships and a broken photo cannot reach memory. Every release has to mention it and the Independent JPEG Group.
-- **Performance profiles** set the limits: basic (entry-level standalone headsets, 72 fps), comfort (faster standalone headsets, 90 fps) and PC. The Studio simplifies models for the connected profile and keeps the original.
+- **Performance profiles** set the limits: basic (entry-level standalone headsets, 72 fps), comfort (faster standalone headsets, 90 fps) and PC. Models are simplified once for all of them when they are added.

@@ -305,5 +305,9 @@
   "studio.redo": "Redo",
   "studio.undo": "Undo",
   "studio.view.overview": "Overview",
-  "studio.view.walk": "Walk"
+  "studio.view.walk": "Walk",
+  "studio.vr": "Walk in VR on this computer",
+  "studio.vr.failed": "The VR app could not start or has crashed.",
+  "studio.vr.hint": "Is the headset connected to this computer and can it show its programs? Then the computer draws, which is smoother for large homes.",
+  "studio.vr.none": "No headset was found. Connect it to this computer and start its program first."
 }

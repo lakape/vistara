@@ -305,5 +305,9 @@
   "studio.redo": "Wiederholen",
   "studio.undo": "Rückgängig",
   "studio.view.overview": "Übersicht",
-  "studio.view.walk": "Begehen"
+  "studio.view.walk": "Begehen",
+  "studio.vr": "In VR an diesem Computer umsehen",
+  "studio.vr.failed": "Die VR-App konnte nicht starten oder ist abgestürzt.",
+  "studio.vr.hint": "Ist die Brille mit diesem Computer verbunden und kann seine Programme zeigen? Dann zeichnet der Computer, und große Wohnungen laufen flüssiger.",
+  "studio.vr.none": "Keine Brille gefunden. Verbinde sie mit diesem Computer und starte zuerst ihr Programm."
 }

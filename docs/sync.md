@@ -36,6 +36,8 @@ Every device has one X25519 key pair for good, created on the first start. The i
 
 ## Pairing
 
+The VR app that the Studio starts on the same computer is paired without this: both keys lie in the folder of the same user.
+
 The user opens it in the Studio for 2 minutes, for one device. `h` is the handshake hash, `Ns` and `Nd` are 32 random bytes of the Studio and the device. Each line is one encrypted frame.
 
 1. Studio: `SHA-256("vistara pairing commitment" | h | Ns)`
