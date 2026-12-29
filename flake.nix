@@ -17,10 +17,10 @@
               pkgs = nixpkgs.legacyPackages.${system};
             in
             {
-              # For scripts/pack.
+              # For scripts/pack. The .NET that Nix builds itself only runs on a Linux as new as this one.
               release = pkgs.mkShellNoCC {
                 packages = [
-                  pkgs.dotnet-sdk_10
+                  pkgs.dotnetCorePackages.sdk_10_0-bin
                   pkgs.jq
                   pkgs.patchelf
                   pkgs.rcodesign

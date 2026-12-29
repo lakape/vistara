@@ -11,8 +11,12 @@ if [[ $what == photos ]]; then
     rm -rf "photos/bin/$system"
     dotnet publish photos/src -c Release -r "$system" --self-contained -o "photos/bin/$system" -p:DebugType=none --nologo --verbosity quiet
   done
-  # The .NET of Nix writes its own paths into the program, and no other Linux has them.
+  # Nix writes its own paths into the program, and no other Linux has them.
   patchelf --set-interpreter /lib64/ld-linux-x86-64.so.2 --remove-rpath photos/bin/linux-x64/vistara-photos
+  if grep -rl --include='*.so' /nix/store photos/bin; then
+    echo "These need Nix." >&2
+    exit 1
+  fi
   exit
 fi
 
@@ -26,7 +30,7 @@ trap 'rm -rf "$work"' EXIT
 rm -rf "$out"
 mkdir "$out"
 # Says which packages are in the photo program.
-dotnet restore photos/src --verbosity quiet
+dotnet restore photos/src -r linux-x64 -p:SelfContained=true --verbosity quiet
 
 # The licences of the packages of Unity and of .NET, each in a folder that is called like the package.
 notices() {
@@ -42,7 +46,9 @@ notices() {
     package=$(basename "$(dirname "$(dirname "$file")")")
     mkdir -p "$1/Licenses/$package"
     cp "$file" "$1/Licenses/$package/"
-  done < <(jq -r '.libraries | to_entries[] | select(.value.type == "package") | .value.path' photos/src/obj/project.assets.json |
+  done < <(jq -r '(.libraries | to_entries[] | select(.value.type == "package") | .value.path),
+    (.project.frameworks[].downloadDependencies[] | select(.name | startswith("Microsoft.NETCore.App.Runtime")) |
+      "\(.name | ascii_downcase)/\(.version | ltrimstr("[") | split(",")[0])")' photos/src/obj/project.assets.json |
     while IFS= read -r path; do
       find "${NUGET_PACKAGES:-$HOME/.nuget/packages}/$path" -maxdepth 1 -type f \( -iname 'LICENSE*' -o -iname 'Third*Party*' -o -iname '*NOTICE*' \)
     done)
