@@ -28,6 +28,9 @@ namespace Vistara.Core
                 cover = null;
             // The same way as the colours, which have 3 values per pixel.
             var piece = cover == null ? Piece(small) : Shrink(width, height, cover.SelectMany(c => new[] { c, c, c }).ToArray()).Rgb.Where((_, i) => i % 3 == 0).Select(c => c > 127).ToArray();
+            // The piece beside it that the photo cuts off.
+            if (cover != null)
+                Tidy(piece, small.Width, small.Height, 8);
             if (!piece.Contains(true))
                 throw new FormatException("There is nothing to see in this picture.");
             HasGround = piece.Contains(false);
@@ -209,18 +212,22 @@ namespace Vistara.Core
                 Spread(i, piece, w, h, Goes, null);
 
             // What is small beside the piece is a logo or dirt.
+            return Tidy(piece, w, h, 50) < w * h / 100 ? whole : piece;
+        }
+
+        /// Clears the parts that are so many times smaller than the largest one, and says how large that is.
+        static int Tidy(bool[] piece, int w, int h, int times)
+        {
             var left = (bool[])piece.Clone();
             var parts = new List<List<int>>();
             for (var i = 0; i < left.Length; i++)
                 if (left[i])
                     Spread(i, left, w, h, (_, __) => true, parts);
             var most = parts.Select(part => part.Count).DefaultIfEmpty(0).Max();
-            if (most < w * h / 100)
-                return whole;
-            foreach (var part in parts.Where(part => part.Count * 50 < most))
+            foreach (var part in parts.Where(part => part.Count * times < most))
                 foreach (var i in part)
                     piece[i] = false;
-            return piece;
+            return most;
         }
 
         /// Clears everything that is connected with a pixel.

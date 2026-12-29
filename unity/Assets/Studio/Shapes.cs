@@ -13,19 +13,22 @@ using Vistara.Core;
 
 namespace Vistara.Studio
 {
-    /// Turns the photo of a piece into a 3D model on this computer. The network for it is TripoSR, which the user loads once.
+    /// Turns the photo of a piece into a 3D model on this computer. BiRefNet cuts it out and TripoSR guesses its shape. The user loads both once.
     public static class Shapes
     {
-        /// One fixed state of it, checked by its hash, so nobody can put something else in its place.
-        const string From = "https://huggingface.co/cgb/triposr-onnx-webgpu/resolve/6f63d20348a169e9a2f04bdd8c520816dd3200e0/";
-        static readonly (string Name, long Length, string Hash)[] Parts =
+        const string TripoSr = "https://huggingface.co/cgb/triposr-onnx-webgpu/resolve/6f63d20348a169e9a2f04bdd8c520816dd3200e0/";
+        const string BiRefNet = "https://huggingface.co/studioludens/birefnet-lite-512/resolve/962e67969ec6acec9c19fab76acee4f5e22e990c/onnx/model_fp16.onnx";
+
+        /// One fixed state, checked by its hash, so nobody can put something else in its place.
+        static readonly (string Name, string From, long Length, string Hash)[] Parts =
         {
-            ("decoder.onnx", 173796, "6ff43581f1d2b46aa61764c2729a8d33985b51cb6c8088cf36ffee3fd70355eb"),
-            ("triplane_q8.onnx", 885712, "7721f5a45e79e02de8c6e909c21fb8e922fd0b594038a8fc1cfefa42c79ad6d5"),
-            ("triplane_q8.onnx.data", 483785728, "50bf9b1c1218dc2c7fb6051d0d2cb7a48a1c5f75cc86e67a9d0e09a931298e35"),
+            ("birefnet_lite_512_fp16.onnx", BiRefNet, 98484532, "eff9216bb2f9d3f023d9c2b7196845a7485739ab1f231593633e4d2344ffc516"),
+            ("decoder.onnx", TripoSr + "decoder.onnx", 173796, "6ff43581f1d2b46aa61764c2729a8d33985b51cb6c8088cf36ffee3fd70355eb"),
+            ("triplane_q8.onnx", TripoSr + "triplane_q8.onnx", 885712, "7721f5a45e79e02de8c6e909c21fb8e922fd0b594038a8fc1cfefa42c79ad6d5"),
+            ("triplane_q8.onnx.data", TripoSr + "triplane_q8.onnx.data", 483785728, "50bf9b1c1218dc2c7fb6051d0d2cb7a48a1c5f75cc86e67a9d0e09a931298e35"),
         };
 
-        static string Folder => Path.Combine(Application.persistentDataPath, "triposr");
+        static string Folder => Path.Combine(Application.persistentDataPath, "shapes");
 
         public static bool IsPossible => PhotoScan.Program != null;
         public static bool IsReady => IsPossible && Parts.All(p => new FileInfo(Path.Combine(Folder, p.Name)) is { Exists: true } f && f.Length == p.Length);
@@ -36,14 +39,14 @@ namespace Vistara.Studio
         {
             Directory.CreateDirectory(Folder);
             var (all, before) = ((float)Parts.Sum(p => p.Length), 0L);
-            foreach (var (name, length, hash) in Parts)
+            foreach (var (name, link, length, hash) in Parts)
             {
                 var (file, start) = (Path.Combine(Folder, name), before);
                 before += length;
                 if (new FileInfo(file) is { Exists: true } there && there.Length == length)
                     continue;
                 var part = file + ".part";
-                await WebLink.Save(new Uri(From + name), part, length, done => progress((start + done) / all), cancel);
+                await WebLink.Save(new Uri(link), part, length, done => progress((start + done) / all), cancel);
                 var found = await Task.Run(() =>
                 {
                     using var from = File.OpenRead(part);
