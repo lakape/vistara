@@ -15,6 +15,7 @@ namespace Vistara.Headset
     public sealed class HeadsetApp : Workbench
     {
         Identity identity = null!;
+        string typedFile = null!;
         StudioLink? link;
         Screen screen = null!;
         HandPanel ui = null!;
@@ -47,6 +48,16 @@ namespace Vistara.Headset
             var home = Home ?? Private();
             identity = Identity.Open(Path.Combine(home, "identity"));
             link = new StudioLink(Path.Combine(home, "projects"), identity, Address);
+            typedFile = Path.Combine(home, "studio.txt");
+            try
+            {
+                if (File.Exists(typedFile))
+                    link.Typed = File.ReadAllText(typedFile);
+            }
+            catch (Exception e) when (e is IOException || e is FormatException)
+            {
+                // Then it has to be typed again.
+            }
             Body = Body.Create(this);
             screen = Screen.Create(panel, style, assets);
             ui = new HandPanel(this, screen.Root);
@@ -151,6 +162,21 @@ namespace Vistara.Headset
 
         // The Studio
 
+        /// Where the Studio is, for networks where it cannot be found. Null to only search.
+        public string? Typed
+        {
+            get => link?.Typed;
+            set
+            {
+                link!.Typed = value;
+                searchAgain = 0;
+                if (value != null)
+                    File.WriteAllText(typedFile, value);
+                else
+                    File.Delete(typedFile);
+            }
+        }
+
         public void Pair() => wantsPairing = true;
 
         public void StopPairing()
@@ -186,17 +212,23 @@ namespace Vistara.Headset
             }
             else if (search == null && NeedsPairing && Pairing == null && Time.unscaledTime > searchAgain)
             {
-                var (me, address) = (identity, Address);
-                search = Task.Run(() => Search(me, address));
+                var (me, address, typed) = (identity, Address, Typed);
+                search = Task.Run(() => Search(me, address, typed));
             }
         }
 
-        static Pairing? Search(Identity me, string? address)
+        static Pairing? Search(Identity me, string? address, string? typed)
         {
-            var found = address == null
-                ? Discovery.Find().Select(e => (Host: e.Address.ToString(), e.Port))
-                : new[] { (Host: address.Split(':')[0], Port: int.Parse(address.Split(':')[1])) };
-            foreach (var (host, port) in found)
+            // Only looked for if nobody waits at the address.
+            IEnumerable<(string Host, int Port)> Studios()
+            {
+                if ((address ?? typed) is { } known)
+                    yield return StudioLink.Split(known);
+                if (address == null)
+                    foreach (var found in Discovery.Find())
+                        yield return (found.Address.ToString(), found.Port);
+            }
+            foreach (var (host, port) in Studios())
                 try
                 {
                     return Core.Sync.Pairing.Connect(host, port, me, DeviceKind.Headset);
