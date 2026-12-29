@@ -12,3 +12,4 @@ All notable user-visible changes to this project are documented here.
 - The iPhone app pairs with a Studio and sends scans to it over the local network, not yet tried on a real iPhone. (#16)
 - A program that turns a folder of ordinary photos into a scan, not yet part of the Studio. (#11)
 - The Studio draws homes with several storeys, each over its own plan. The overview, walking and VR can go to each of them. (#55)
+- The Studio opens the building model of an architect (IFC) with its rooms, doors and windows. The rooms of every home can be changed from above, scanned ones too. (#57)
