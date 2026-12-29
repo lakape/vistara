@@ -91,7 +91,6 @@ namespace Vistara.Phone
             return closes;
         }
 
-        protected override Action AddFurniture => () => Inbox.Choose(Inbox.Piece);
         protected override Action AddPicture => () => Inbox.Choose(Inbox.Cover);
 
         public void Update()
@@ -169,6 +168,7 @@ namespace Vistara.Phone
                             app.Rig.Place();
                         });
                     }
+                    Button(panel, "furniture.add", () => Inbox.Choose(Inbox.Piece)).AddToClassList("main");
                     Buttons(("measure.title", ToggleTape), ("photos.start", () => sends = true));
                 }
                 DrawSelection(app.Rig.Walks ? "phone.help.walk" : "phone.help.overview");
