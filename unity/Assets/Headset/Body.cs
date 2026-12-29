@@ -120,10 +120,7 @@ namespace Vistara.Headset
         void LateUpdate()
         {
             // Through a window it is the sky. Without a project there is nothing around, so it is calm.
-            var day = work.IsOpen ? Mathf.Clamp01((float)new LightLevels(work.Project).Sun.SkyLux / 8000) : 0;
-            eye.backgroundColor = work.IsOpen
-                ? Color.Lerp(new Color(0.02f, 0.03f, 0.07f), new Color(0.62f, 0.78f, 0.95f), Mathf.Sqrt(day))
-                : new Color(0.16f, 0.175f, 0.2f);
+            eye.backgroundColor = work.IsOpen ? Rig.Sky(work.Project) : Rig.Calm;
         }
     }
 }

@@ -47,6 +47,9 @@ namespace Vistara.App
         /// Patterns that were needed so far. They are the same in every project.
         readonly Dictionary<(Pattern, bool), Task<Texture2D>> patterns = new Dictionary<(Pattern, bool), Task<Texture2D>>();
         float lookAgain;
+        /// What the outside is drawn with. The light of the day of the photos is in its colours, so it only gets darker with the evening.
+        readonly List<UnityEngine.Material> outdoors = new List<UnityEngine.Material>();
+        Color dusk = Color.white;
         UnityEngine.Material plain = null!, wood = null!;
         UnityEngine.Light sun = null!;
 
@@ -82,6 +85,9 @@ namespace Vistara.App
             foreach (var texture in textures.Values.Where(t => t != null))
                 Destroy(texture);
             textures.Clear();
+            foreach (var material in outdoors)
+                Destroy(material);
+            outdoors.Clear();
             awaited.Clear();
             (project, folder) = (null, null);
         }
@@ -210,24 +216,30 @@ namespace Vistara.App
                 root.AddComponent<PartRef>().Id = furniture.Id;
                 root.AddComponent<BoxCollider>();
                 // A box until the model is there, and for good if there is none.
-                var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                Destroy(box.GetComponent<Collider>());
-                box.name = "Model";
-                box.transform.SetParent(root.transform, false);
-                box.GetComponent<MeshRenderer>().sharedMaterial = plain;
+                var stand = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Destroy(stand.GetComponent<Collider>());
+                stand.name = "Model";
+                stand.transform.SetParent(root.transform, false);
+                stand.GetComponent<MeshRenderer>().sharedMaterial = plain;
+                // The whole home would be in this box.
+                stand.GetComponent<MeshRenderer>().enabled = furniture.Source != FurnitureSource.Outside;
                 if (furniture.Model != null)
-                    _ = Load(root, furniture.Model);
+                    _ = Load(root, furniture.Model, furniture.Source == FurnitureSource.Outside);
             }
             root.transform.SetPositionAndRotation(furniture.Position.ToUnity(), furniture.Rotation.ToUnity());
-            root.GetComponent<BoxCollider>().size = furniture.Size.SizeToUnity();
+            var box = root.GetComponent<BoxCollider>();
+            box.size = furniture.Size.SizeToUnity();
+            // All rooms are in this box, and nobody could touch what is in them.
+            var isOutside = furniture.Source == FurnitureSource.Outside;
+            box.enabled = !isOutside;
             Fit(root, furniture.Size.SizeToUnity());
             foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>())
-                // The light of a lamp is inside of it.
-                renderer.shadowCastingMode = isLamp ? ShadowCastingMode.Off : ShadowCastingMode.On;
+                // The light of a lamp is inside of it. The outside has its shadows in its colours, and must not keep the sun from the windows.
+                renderer.shadowCastingMode = isLamp || isOutside ? ShadowCastingMode.Off : ShadowCastingMode.On;
             return root;
         }
 
-        async Task Load(GameObject root, string model)
+        async Task Load(GameObject root, string model, bool isOutside)
         {
             // The box stays until then.
             if (!File.Exists(folder!.Asset(model)))
@@ -235,7 +247,7 @@ namespace Vistara.App
                 awaited.Add((folder.Asset(model), () =>
                 {
                     if (root != null)
-                        _ = Load(root, model);
+                        _ = Load(root, model, isOutside);
                 }));
                 return;
             }
@@ -257,13 +269,26 @@ namespace Vistara.App
                 Discard(box);
                 var shadows = box.GetComponent<MeshRenderer>().shadowCastingMode;
                 foreach (var renderer in holder.GetComponentsInChildren<MeshRenderer>())
+                {
                     renderer.shadowCastingMode = shadows;
+                    if (isOutside)
+                        renderer.sharedMaterial = Outdoors(renderer.sharedMaterial);
+                }
                 Fit(root, root.GetComponent<BoxCollider>().size);
             }
             finally
             {
                 Loading--;
             }
+        }
+
+        UnityEngine.Material Outdoors(UnityEngine.Material from)
+        {
+            var material = new UnityEngine.Material(assets.line);
+            material.SetTexture(BaseMap, from.GetTexture(BaseMap));
+            material.SetColor(BaseColor, dusk);
+            outdoors.Add(material);
+            return material;
         }
 
         async Task<GltfImport?> Read(string file)
@@ -410,6 +435,10 @@ namespace Vistara.App
             RenderSettings.ambientGroundColor = sky * 0.65f + lamps;
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
             RenderSettings.reflectionIntensity = 0;
+
+            dusk = Color.Lerp(new Color(0.05f, 0.06f, 0.1f), Color.white, levels.Sky);
+            foreach (var material in outdoors)
+                material.SetColor(BaseColor, dusk);
         }
 
         // Materials

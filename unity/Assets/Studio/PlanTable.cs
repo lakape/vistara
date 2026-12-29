@@ -401,7 +401,7 @@ namespace Vistara.Studio
             level = app.Levels[storey];
             var paper = Paper;
             ShowPicture(paper);
-            var pieces = app.Project.Furniture.Where(f => Storeys.At(app.Levels, f.Position.Y - f.Size.Y / 2) == storey).ToArray();
+            var pieces = app.Project.Furniture.Where(f => f.Source != FurnitureSource.Outside && Storeys.At(app.Levels, f.Position.Y - f.Size.Y / 2) == storey).ToArray();
             var all = Rooms.SelectMany(r => r.Floor).Concat(pieces.SelectMany(Corners)).Append(paper.Corner).Append(new Vec2(paper.Corner.X + paper.Size.X, paper.Corner.Y + paper.Size.Y)).ToArray();
             var (left, top, right, bottom) = (Math.Floor(all.Min(c => c.X)), Math.Floor(all.Min(c => c.Y)), Math.Ceiling(all.Max(c => c.X)), Math.Ceiling(all.Max(c => c.Y)));
             var size = Math.Max(right - left, bottom - top);

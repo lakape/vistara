@@ -30,6 +30,7 @@ namespace Vistara.App
         Pins pins = null!;
         (Project? Project, float At, IReadOnlyList<Finding> Found) problems = (null, 0, Array.Empty<Finding>());
         int? highest;
+        bool seesOutside;
 
         /// What is drawn into the rooms for the user, and does not belong to the home.
         public Transform Signs { get; private set; } = null!;
@@ -70,14 +71,33 @@ namespace Vistara.App
         bool IsSeen(Part part) => part switch
         {
             Room room => IsSeen(new Vec3(0, room.Level, 0)),
+            Furniture { Source: FurnitureSource.Outside } => seesOutside,
             Furniture piece => IsSeen(piece.Position),
             Core.Light lamp => IsSeen(shown.Furniture.FirstOrDefault(f => f.Id == lamp.Furniture)?.Position ?? lamp.Position),
             _ => true,
         };
 
+        /// The user stands in the home and does not look at it from above.
+        public virtual bool IsInside => true;
+
+        /// The outside covers the rooms, so from above it is only there while the user wants it.
+        public bool ShowsOutside { get; set; }
+
+        public Furniture? Outside => shown.Furniture.FirstOrDefault(f => f.Source == FurnitureSource.Outside);
+
+        public void ChooseOutside()
+        {
+            if (!(Outside is { } outside))
+                return;
+            ShowsOutside = true;
+            Select(new Selection(outside.Id));
+        }
+
         /// Whether a part is on a storey or below it.
         public bool IsUpTo(Part part, int storey)
         {
+            if (part is Furniture { Source: FurnitureSource.Outside })
+                return false;
             var before = highest;
             highest = storey;
             try
@@ -178,6 +198,12 @@ namespace Vistara.App
             }
             else if (open != null)
                 Redraw(open);
+            if (seesOutside == (IsInside || ShowsOutside))
+                return;
+            seesOutside = !seesOutside;
+            Reveal();
+            if (!seesOutside && SelectedFurniture is { Source: FurnitureSource.Outside })
+                Select(null);
         }
 
         void Forget()
@@ -185,7 +211,7 @@ namespace Vistara.App
             (open, pending, Selected, drawn, shown, highest, Levels) = (null, null, null, default, new Project(), null, Array.Empty<double>());
             if (view != null)
                 view.Clear();
-            PlacesNote = false;
+            (PlacesNote, ShowsOutside) = (false, false);
             if (Tape != null)
                 Tape.IsOn = false;
         }
@@ -478,7 +504,8 @@ namespace Vistara.App
     {
         readonly Workbench work;
         readonly AppAssets assets;
-        readonly GameObject frame;
+        readonly GameObject frame, rooms;
+        IReadOnlyList<Room>? outlined;
         MeshRenderer? marked;
         Selection? last;
         float since;
@@ -496,12 +523,42 @@ namespace Vistara.App
             renderer.sharedMaterial = assets.line;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             frame.SetActive(false);
+            rooms = new GameObject("Rooms");
+            rooms.transform.SetParent(work.Signs, false);
+            rooms.AddComponent<MeshFilter>().sharedMesh = new UnityEngine.Mesh();
+            var over = new UnityEngine.Material(assets.letters) { mainTexture = Texture2D.whiteTexture };
+            over.SetFloat("_ZTest", (float)UnityEngine.Rendering.CompareFunction.Always);
+            rooms.AddComponent<MeshRenderer>().sharedMaterial = over;
+            rooms.SetActive(false);
+        }
+
+        /// The outside covers the rooms that it has to lie around, so their edges shine through.
+        void Outline(bool isOn)
+        {
+            rooms.SetActive(isOn);
+            if (!isOn || ReferenceEquals(outlined, work.Project.Rooms))
+                return;
+            outlined = work.Project.Rooms;
+            var ends = new List<Vector3>();
+            foreach (var room in outlined)
+                for (var i = 0; i < room.Floor.Count; i++)
+                {
+                    var (from, to) = (room.Floor[i], room.Floor[(i + 1) % room.Floor.Count]);
+                    var (low, high) = (room.Level, room.Level + room.Height);
+                    ends.AddRange(new[] { from.ToUnity(low), to.ToUnity(low), from.ToUnity(high), to.ToUnity(high), from.ToUnity(low), from.ToUnity(high) });
+                }
+            var mesh = rooms.GetComponent<MeshFilter>().sharedMesh;
+            mesh.Clear();
+            mesh.SetVertices(ends);
+            mesh.SetColors(Enumerable.Repeat(new Color(1, 0.55f, 0.1f), ends.Count).ToArray());
+            mesh.SetIndices(Enumerable.Range(0, ends.Count).ToArray(), MeshTopology.Lines, 0);
         }
 
         public void Update()
         {
             var selected = work.SelectedObject;
             var furniture = work.SelectedFurniture;
+            Outline(furniture is { Source: FurnitureSource.Outside });
             frame.SetActive(selected != null && !work.Selected!.IsSurface);
             if (frame.activeSelf)
             {

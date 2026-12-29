@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Vistara.Core
 {
@@ -44,6 +45,8 @@ namespace Vistara.Core
 
         public static IReadOnlyList<Finding> Find(Project project)
         {
+            if (project.Furniture.Any(f => f.Source == FurnitureSource.Outside))
+                project = project with { Furniture = project.Furniture.Where(f => f.Source != FurnitureSource.Outside).ToArray() };
             var found = new List<Finding>();
             var count = project.Furniture.Count;
             if (pieces == null || pieces.Length < count)
