@@ -56,7 +56,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [x] Grab and change objects, colours and light inside VR (#20)
 - [x] Type the address of the Studio in VR, for networks where it is not found (#49)
 - [ ] Live sync with the Studio in both directions, visible within 0.2 seconds
-- [ ] Two modes: on the headset alone, or rendered by the PC
+- [x] Two modes: on the headset alone, or rendered by the PC (Windows, #51)
 
 **More sources**
 

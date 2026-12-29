@@ -97,6 +97,13 @@ namespace Vistara.Core.Sync
                 pairingUntil = Clock.Milliseconds + Sync.Pairing.Seconds * 1000;
         }
 
+        /// Lets the VR app on this computer in. The same user owns both keys, so there is no code to compare.
+        public void PairHere(Identity other)
+        {
+            identity.Add(other.Key, DeviceKind.Headset);
+            other.Add(identity.Key, DeviceKind.Studio);
+        }
+
         public void ClosePairing()
         {
             Pairing? open;

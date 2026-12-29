@@ -72,6 +72,8 @@ Planned features are in [plan.md](plan.md).
 | A or X | Show or hide the panel at this hand |
 | B or Y | Undo |
 
+**Drawn by the computer** (Windows). A headset that is connected to the computer and shows its programs can also leave the drawing to it, which helps with large homes and headsets without their own processor. In the Studio choose *Connect device*, then *Walk in VR on this computer*. There is no code to compare. The Studio itself draws fewer pictures meanwhile, and closing it ends VR too.
+
 **Eye height.** *Standing* is your real height. *Sitting* and *Child* move the floor so that your eyes are where they would be.
 
 **Frame rate.** The settings of the panel can show it, to check whether a home is too heavy for a headset.

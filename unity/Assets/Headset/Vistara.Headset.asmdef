@@ -1,5 +1,5 @@
 {
   "name": "Vistara.Headset",
   "rootNamespace": "Vistara.Headset",
-  "references": ["Vistara.Core", "Vistara.App", "Unity.InputSystem", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Universal.Runtime"]
+  "references": ["Vistara.Core", "Vistara.App", "Unity.InputSystem", "Unity.XR.Management", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Universal.Runtime"]
 }

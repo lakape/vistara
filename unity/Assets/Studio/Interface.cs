@@ -275,6 +275,15 @@ namespace Vistara.Studio
             if (pairing == null)
             {
                 card.Add(new Label(Texts.Get("studio.connect.hint", ("address", $"{Address()}:{app.Server!.Port}"))));
+                if (OwnHeadset.IsPossible)
+                {
+                    card.Add(new Label(Texts.Get("studio.vr.hint")));
+                    Button(card, "studio.vr", () =>
+                    {
+                        Close();
+                        app.ToHeadset();
+                    }).SetEnabled(!app.IsInHeadset);
+                }
                 Button(card, "scan.close", Close);
                 return;
             }

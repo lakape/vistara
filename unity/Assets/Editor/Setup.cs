@@ -137,7 +137,10 @@ namespace Vistara.Editor
 
             Scene<HeadsetApp>(Builds.HeadsetScene, assets, panel);
             Scene<StudioApp>(Builds.StudioScene, assets, panel);
-            EditorBuildSettings.scenes = new[] { Builds.StudioScene, Builds.HeadsetScene }.Select(s => new EditorBuildSettingsScene(s, true)).ToArray();
+            var first = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            new GameObject("Starter").AddComponent<Starter>();
+            EditorSceneManager.SaveScene(first, Builds.StartScene);
+            EditorBuildSettings.scenes = new[] { Builds.StartScene, Builds.StudioScene, Builds.HeadsetScene }.Select(s => new EditorBuildSettingsScene(s, true)).ToArray();
             PlayerSettings.runInBackground = true;
             PlayerSettings.resizableWindow = true;
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
@@ -181,11 +184,28 @@ namespace Vistara.Editor
             if (kinds.Contains("_ALPHATEST_ON"))
             {
                 material.SetFloat("_AlphaClip", 1);
+                material.SetFloat("_AlphaToMask", 1);
                 material.SetOverrideTag("RenderType", "TransparentCutout");
                 material.renderQueue = (int)RenderQueue.AlphaTest;
             }
+            // Without a picture Unity takes the keyword away when it feels like it, and a player would not have this kind of the shader.
+            if (kinds.Contains("_NORMALMAP"))
+                material.SetTexture("_BumpMap", Flat());
             EditorUtility.SetDirty(material);
             return material;
+        }
+
+        static Texture2D Flat()
+        {
+            const string path = Folder + "/Flat.asset";
+            var flat = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (flat != null)
+                return flat;
+            flat = new Texture2D(1, 1, TextureFormat.RGBA32, false, true);
+            flat.SetPixels32(new[] { new Color32(128, 128, 255, 255) });
+            flat.Apply();
+            AssetDatabase.CreateAsset(flat, path);
+            return flat;
         }
 
         static void Levels(params (string Name, RenderPipelineAsset Asset)[] levels)

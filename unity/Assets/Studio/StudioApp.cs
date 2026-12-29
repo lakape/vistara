@@ -22,6 +22,7 @@ namespace Vistara.Studio
         StudioServer? server;
         PhotoScan? photos;
         FileDrop drop = null!;
+        OwnHeadset? headset;
 
         public Rig Rig { get; private set; } = null!;
         public PlanTable Table { get; private set; } = null!;
@@ -93,6 +94,27 @@ namespace Vistara.Studio
                 base.Delete();
         }
 
+        public bool IsInHeadset => headset != null;
+
+        /// Walks through the project with a headset that is connected to this computer.
+        public void ToHeadset()
+        {
+            if (server == null || headset != null)
+                return;
+            try
+            {
+                headset = new OwnHeadset(server);
+                Rest(true);
+            }
+            catch (Exception e) when (e is IOException || e is FormatException || e is System.ComponentModel.Win32Exception)
+            {
+                ui.Say("studio.vr.failed");
+            }
+        }
+
+        /// The graphics card draws for the headset then. 15 pictures a second are enough to follow along.
+        static void Rest(bool rests) => (QualitySettings.vSyncCount, Application.targetFrameRate) = rests ? (0, 15) : (1, -1);
+
         public void Drop(string[] paths) => ui.Drop(paths);
 
         /// A key of the texts.
@@ -127,6 +149,7 @@ namespace Vistara.Studio
 
         void OnDestroy()
         {
+            headset?.Dispose();
             drop.Dispose();
             StopPhotos();
             End();
@@ -144,6 +167,14 @@ namespace Vistara.Studio
                     else
                         Tell(notice);
                 Draw();
+            }
+            if (headset is { HasEnded: true })
+            {
+                if (headset.HasFailed)
+                    ui.Say(headset.FoundNone ? "studio.vr.none" : "studio.vr.failed");
+                headset.Dispose();
+                headset = null;
+                Rest(false);
             }
             Drop(drop.Take());
             ui.Update();
