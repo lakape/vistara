@@ -77,6 +77,14 @@ namespace Vistara.Studio
             Fit();
         }
 
+        /// The same place on another storey.
+        public void Raise(Plan plan)
+        {
+            target.y = (float)plan.Level;
+            fit = fit != null ? plan : null;
+            Place();
+        }
+
         void Fit()
         {
             var plan = fit!;
@@ -108,16 +116,17 @@ namespace Vistara.Studio
             Place();
         }
 
-        public Room? RoomInView(Project project)
-        {
-            var at = Walks ? transform.position : target;
-            return project.Rooms.OrderBy(r => RoomSpot(r, at)).FirstOrDefault();
-        }
+        /// Where the user stands, or what is in the middle of the picture.
+        public Vector3 Spot => Walks ? transform.position : target;
 
-        static float RoomSpot(Room room, Vector3 at)
+        public Room? RoomInView() => Walks && Storeys.RoomAt(app.Project, transform.position.ToVistara()) is { } room ? room : app.RoomOn(app.Storey, Spot) ?? app.Project.Rooms.FirstOrDefault();
+
+        public void StandIn(Room room)
         {
-            var middle = new Vec3(room.Floor.Average(c => c.X), room.Level, room.Floor.Average(c => c.Y)).ToUnity();
-            return (RoomMesh.Inside(room, at) ? 0 : 1000) + Vector3.Distance(middle, at);
+            body.enabled = false;
+            transform.position = RoomMesh.FreeSpot(room);
+            body.enabled = true;
+            Place();
         }
 
         /// Starts at a free place in the room the camera looks at.
@@ -132,7 +141,7 @@ namespace Vistara.Studio
                 Place();
                 return;
             }
-            if (!(RoomInView(app.Project) is { } room))
+            if (!(RoomInView() is { } room))
                 return;
             transform.position = RoomMesh.FreeSpot(room);
             look = Quaternion.Euler(0, yaw, 0);
@@ -196,7 +205,7 @@ namespace Vistara.Studio
             // 1.3 m/s is a normal walk.
             var move = Quaternion.Euler(0, look.eulerAngles.y, 0) * new Vector3(direction.x, 0, direction.y) * ((fast ? 3f : 1.3f) * seconds);
             body.Move(move);
-            var room = app.Project.Rooms.FirstOrDefault(r => RoomMesh.Inside(r, transform.position));
+            var room = Storeys.RoomAt(app.Project, transform.position.ToVistara());
             if (room != null)
             {
                 body.enabled = false;

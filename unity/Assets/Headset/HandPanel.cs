@@ -50,7 +50,7 @@ namespace Vistara.Headset
                 messageUntil = 0;
             }
             Measure();
-            var state = (app.IsOpen, app.Selected, app.Project, app.Body.Height, settings, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.PlacesNote, typing, app.Typed);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Body.Height, app.Storey, settings, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.PlacesNote, typing, app.Typed);
             if (IsUsed || (!changed && state.Equals(drawn)))
                 return;
             (drawn, changed) = (state, false);
@@ -94,7 +94,11 @@ namespace Vistara.Headset
                 Buttons(("headset.pair", app.Pair), ("headset.address", Type));
             }
             else
+            {
+                if (app.Selected == null && !app.Tape.IsOn && !app.PlacesNote)
+                    DrawStoreys();
                 DrawSelection("headset.help");
+            }
             foot.Add(new Label(app.Link switch
             {
                 LinkState.Connected => Texts.Get("headset.connected"),

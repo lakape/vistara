@@ -16,7 +16,7 @@ namespace Vistara.Studio
     /// The bar, the panel on the right and what lies in front of them. It is built again when something has changed.
     public sealed class Interface : Forms
     {
-        enum Window { None, Project, Scan, Photos, Plan, Model, Piece, Picture, Colmap, DepthModel, Connect, Settings }
+        enum Window { None, Project, Scan, Photos, Plan, Above, Below, Model, Piece, Picture, Colmap, DepthModel, Connect, Settings }
 
         readonly StudioApp app;
         readonly VisualElement root, bar, front, message;
@@ -79,7 +79,7 @@ namespace Vistara.Studio
                 app.Rig.Camera.rect = new Rect(0, 0, 1 - right / all.width, 1 - top / all.height);
 
             var pairing = app.Server?.Pairing;
-            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Report, app.Shown, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, app.View, app.Table.Tool, app.Table.Choice, app.Table.Corners);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Report, app.Shown, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, app.View, app.Storey, app.Table.Tool, app.Table.Choice, app.Table.Corners);
             if (IsUsed || (!changed && state.Equals(drawn)))
             {
                 if (app.Busy != null && front.Q<ProgressBar>() is { } progress)
@@ -155,6 +155,8 @@ namespace Vistara.Studio
                 });
                 Add(panel, "gap");
             }
+            if (app.Selected == null && !app.Tape.IsOn && !app.PlacesNote)
+                DrawStoreys();
             DrawSelection(app.Rig.Walks ? "studio.help.walk" : "studio.help.overview");
         }
 
@@ -162,15 +164,18 @@ namespace Vistara.Studio
         {
             var table = app.Table;
             Title(Texts.Get("plan.title"));
+            DrawStoreys();
             Tools(PlanTool.Change, PlanTool.Scale, PlanTool.Room);
             Tools(PlanTool.Door, PlanTool.Window, PlanTool.Passage);
+            if (app.Levels.Count > 1 && table.Plan != null)
+                Tools(PlanTool.Move);
             Add(panel, "gap");
             if (table.Tool == PlanTool.Scale)
             {
                 if (app.Tape.IsDone)
                     DrawRealLength();
                 Help("plan.scale.help");
-                if (app.Project.Rooms.Count == 0)
+                if (table.IsEmpty && table.Plan != null)
                     Buttons(("plan.turn", app.TurnPlan));
             }
             else if (table.Tool == PlanTool.Room)
@@ -182,6 +187,8 @@ namespace Vistara.Studio
                 if (table.Corners > 0)
                     Buttons(("plan.corner.back", () => table.StepBack()));
             }
+            else if (table.Tool == PlanTool.Move)
+                Help("plan.move.help");
             else if (table.Tool != PlanTool.Change)
                 Help(table.Tool == PlanTool.Door ? "plan.door.help" : "plan.opening.help");
             else if (table.ChosenOpening is { } opening)
@@ -209,7 +216,16 @@ namespace Vistara.Studio
                 Buttons(("scan.delete", app.Delete));
             }
             else
+            {
                 Help("plan.change.help");
+                Subtitle("storey.title");
+                var storey = table.Storey;
+                if (storey > 0)
+                    Metres("storey.height", app.Levels[storey] - app.Levels[storey - 1], 1, 20, v => app.Do(p => Storeys.Lift(p, storey, v - (app.Levels[storey] - app.Levels[storey - 1]))));
+                Buttons(("storey.above", () => Browse(Window.Above, Plans)), ("storey.below", () => Browse(Window.Below, Plans)));
+                if (table.IsEmpty && app.Levels.Count > 1)
+                    Buttons(("storey.delete", app.DeleteStorey));
+            }
 
             void Tools(params PlanTool[] tools) =>
                 Choice(panel, tools.Select(t => "plan.tool." + t.ToString().ToLowerInvariant()).ToArray(), Array.IndexOf(tools, table.Tool), i => table.Tool = tools[i]);
@@ -264,7 +280,7 @@ namespace Vistara.Studio
                 Button(card, "studio.open", () => Browse(Window.Project, Directory.Exists(StudioApp.Projects) ? StudioApp.Projects : Home)).AddToClassList("main");
                 Button(card, "studio.import", () => Browse(Window.Scan, Home));
                 Button(card, "photos.start", () => Browse(Window.Photos, Directory.Exists(Pictures) ? Pictures : Home));
-                Button(card, "plan.start", () => Browse(Window.Plan, Directory.Exists(Pictures) ? Pictures : Home));
+                Button(card, "plan.start", () => Browse(Window.Plan, Plans));
                 Button(card, "settings.title", () => window = Window.Settings);
             }
             front.pickingMode = front.childCount > 0 ? PickingMode.Position : PickingMode.Ignore;
@@ -351,8 +367,8 @@ namespace Vistara.Studio
             card.Add(picture);
             card.Add(new Label(Texts.Get("plan.page", ("page", sheet.Page.ToString(Texts.Culture)), ("pages", sheet.Pages.ToString(Texts.Culture)))));
             var turn = Add(card, "row");
-            Button(turn, "plan.page.back", () => _ = app.FromPlan(sheet.File, sheet.Page - 1)).SetEnabled(sheet.Page > 1);
-            Button(turn, "plan.page.next", () => _ = app.FromPlan(sheet.File, sheet.Page + 1)).SetEnabled(sheet.Page < sheet.Pages);
+            Button(turn, "plan.page.back", () => _ = app.FromPlan(sheet.File, sheet.Page - 1, sheet.Below)).SetEnabled(sheet.Page > 1);
+            Button(turn, "plan.page.next", () => _ = app.FromPlan(sheet.File, sheet.Page + 1, sheet.Below)).SetEnabled(sheet.Page < sheet.Pages);
             var row = Add(card, "row");
             Button(row, "scan.close", app.CloseSheet);
             Button(row, "plan.page.use", () => app.UseSheet()).AddToClassList("main");
@@ -469,7 +485,7 @@ namespace Vistara.Studio
             else if (Directory.Exists(path) && !app.IsOpen)
                 // Rooms from photos take long, so this asks first.
                 Browse(Window.Photos, path);
-            else if (!app.IsOpen && PlanEndings.Any(e => Ends(path, e)))
+            else if ((!app.IsOpen || app.View == StudioView.Plan) && PlanEndings.Any(e => Ends(path, e)))
             {
                 window = Window.None;
                 _ = app.FromPlan(path);
@@ -489,11 +505,16 @@ namespace Vistara.Studio
         }
 
         static string Pictures => Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+        /// Where the last plan came from.
+        string? plans;
+        string Plans => plans ?? (Directory.Exists(Pictures) ? Pictures : Home);
         static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+        static bool IsPlan(Window what) => what == Window.Plan || what == Window.Above || what == Window.Below;
 
         void Browse(Window what, string path) => (window, browsing) = (what, path);
 
-        bool IsBrowsing => window == Window.Project || window == Window.Scan || window == Window.Photos || window == Window.Plan || window == Window.Colmap || window == Window.DepthModel || ((window == Window.Model || window == Window.Picture) && app.IsOpen);
+        bool IsBrowsing => window == Window.Project || window == Window.Scan || window == Window.Photos || window == Window.Plan || window == Window.Colmap || window == Window.DepthModel || ((window == Window.Model || window == Window.Picture || window == Window.Above || window == Window.Below) && app.IsOpen);
 
         void DrawFolders()
         {
@@ -502,7 +523,7 @@ namespace Vistara.Studio
             var endings = what switch
             {
                 Window.Model => PictureEndings.Append(".glb").ToArray(),
-                Window.Plan => PlanEndings,
+                Window.Plan or Window.Above or Window.Below => PlanEndings,
                 Window.Picture => PictureEndings,
                 Window.DepthModel => new[] { ".onnx" },
                 Window.Colmap => new[] { PhotoScan.ColmapName },
@@ -514,6 +535,8 @@ namespace Vistara.Studio
                 Window.Scan => "studio.import",
                 Window.Photos => "photos.start",
                 Window.Plan => "plan.start",
+                Window.Above => "storey.above",
+                Window.Below => "storey.below",
                 Window.Picture => "cover.picture",
                 Window.Colmap => "photos.colmap",
                 Window.DepthModel => "photos.depth_model",
@@ -522,8 +545,8 @@ namespace Vistara.Studio
             card.AddToClassList("folders");
             if (what == Window.Photos || what == Window.Colmap || what == Window.DepthModel)
                 card.Add(new Label(Texts.Get(what == Window.Photos ? "photos.hint" : what == Window.Colmap ? "photos.colmap.hint" : "photos.depth_model.hint")));
-            if (what == Window.Plan || what == Window.Model || what == Window.Picture)
-                card.Add(new Label(Texts.Get(what switch { Window.Plan => "plan.hint", Window.Model => "furniture.add.hint", _ => "cover.picture.hint" })));
+            if (IsPlan(what) || what == Window.Model || what == Window.Picture)
+                card.Add(new Label(Texts.Get(what switch { Window.Model => "furniture.add.hint", Window.Picture => "cover.picture.hint", _ => "plan.hint" })));
             var row = Add(card, "row");
             Button(row, "studio.folder.up", () => browsing = Directory.GetParent(browsing)?.FullName ?? "");
             var path = new TextField { value = browsing };
@@ -550,7 +573,7 @@ namespace Vistara.Studio
             }
             var photos = what == Window.Photos ? Photos() : 0;
             if (list.childCount == 0 && photos == 0)
-                list.Add(new Label(Texts.Get(what == Window.Model ? "furniture.add.empty" : what == Window.Plan || what == Window.Picture ? "plan.empty" : "studio.folder.empty")));
+                list.Add(new Label(Texts.Get(what == Window.Model ? "furniture.add.empty" : IsPlan(what) || what == Window.Picture ? "plan.empty" : "studio.folder.empty")));
             if (photos > 0)
             {
                 var use = Button(card, "photos.use", () =>
@@ -567,13 +590,16 @@ namespace Vistara.Studio
             {
                 if (endings != null && File.Exists(folder))
                 {
-                    window = what == Window.Model || what == Window.Plan || what == Window.Picture ? Window.None : Window.Settings;
+                    window = what == Window.Model || IsPlan(what) || what == Window.Picture ? Window.None : Window.Settings;
                     if (what == Window.Colmap)
                         PhotoScan.Colmap = folder;
                     else if (what == Window.DepthModel)
                         PhotoScan.DepthModel = folder;
-                    else if (what == Window.Plan)
-                        _ = app.FromPlan(folder);
+                    else if (IsPlan(what))
+                    {
+                        plans = Path.GetDirectoryName(folder);
+                        _ = app.FromPlan(folder, 1, what == Window.Below);
+                    }
                     else if (what == Window.Picture)
                     {
                         models = Path.GetDirectoryName(folder)!;

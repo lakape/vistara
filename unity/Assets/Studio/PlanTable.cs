@@ -9,7 +9,7 @@ using Vistara.Core;
 
 namespace Vistara.Studio
 {
-    public enum PlanTool { Change, Scale, Room, Door, Window, Passage }
+    public enum PlanTool { Change, Scale, Move, Room, Door, Window, Passage }
 
     /// The home from above over the picture of its floor plan. Rooms, doors and windows are drawn and changed here.
     public sealed class PlanTable
@@ -32,7 +32,7 @@ namespace Vistara.Studio
         readonly GameObject root;
         readonly Transform picture;
         readonly UnityEngine.Material paper;
-        readonly Ink floor, chosenFloor, walls, doors, windows, passages, live;
+        readonly Ink floor, chosenFloor, other, walls, doors, windows, passages, live;
         readonly List<Sign> signs = new List<Sign>();
         readonly AppAssets assets;
         readonly List<Vec2> corners = new List<Vec2>();
@@ -42,6 +42,7 @@ namespace Vistara.Studio
         Vector2 pressedAt;
         bool pressed, moved;
         int used;
+        double level;
 
         public PlanTable(StudioApp app, AppAssets assets)
         {
@@ -52,6 +53,7 @@ namespace Vistara.Studio
             picture = Sign.Shape(PrimitiveType.Quad, root.transform, paper);
             floor = new Ink(root.transform, assets.highlight, new Color(0.29f, 0.56f, 0.85f, 0.2f), 0.01f);
             chosenFloor = new Ink(root.transform, assets.highlight, new Color(0.1f, 0.45f, 0.95f, 0.35f), 0.012f);
+            other = new Ink(root.transform, assets.highlight, new Color(0.85f, 0.35f, 0.05f, 0.6f), 0.015f);
             walls = new Ink(root.transform, assets.line, new Color(0.08f, 0.25f, 0.5f), 0.02f);
             passages = new Ink(root.transform, assets.line, new Color(0.62f, 0.66f, 0.7f), 0.03f);
             doors = new Ink(root.transform, assets.line, new Color(0.8f, 0.36f, 0.05f), 0.03f);
@@ -67,7 +69,7 @@ namespace Vistara.Studio
             {
                 root.SetActive(value);
                 Forget();
-                (tool, Choice) = (app.Project.Rooms.Count == 0 ? PlanTool.Room : PlanTool.Change, null);
+                (tool, Choice) = (IsEmpty ? PlanTool.Room : PlanTool.Change, null);
             }
         }
 
@@ -91,8 +93,38 @@ namespace Vistara.Studio
         /// Of rooms that are drawn from now on.
         public double Height { get; set; } = 2.5;
 
-        Plan? Plan => app.Project.Plans.FirstOrDefault();
-        double Level => Plan?.Level ?? 0;
+        /// The storey on the table, as a place in the list. Undo and other devices can move it a little.
+        public int Storey
+        {
+            get => app.Levels.Select((l, i) => (Away: Math.Abs(l - level), Index: i)).DefaultIfEmpty().Min().Index;
+            set
+            {
+                app.Cancel();
+                Forget();
+                app.Tape.Restart();
+                level = value < app.Levels.Count ? app.Levels[value] : 0;
+                Choice = null;
+            }
+        }
+
+        public double Level => Storey < app.Levels.Count ? app.Levels[Storey] : 0;
+        public bool IsEmpty => !Rooms.Any();
+        /// Null for a storey that was scanned.
+        public Plan? Plan => app.Project.Plans.FirstOrDefault(p => Math.Abs(p.Level - Level) < Storeys.Least);
+
+        /// The place of the picture, or of the rooms if there is none.
+        public Plan Paper
+        {
+            get
+            {
+                if (Plan is { } plan)
+                    return plan with { Level = Level };
+                var all = Rooms.SelectMany(r => r.Floor).DefaultIfEmpty().ToArray();
+                var corner = new Vec2(all.Min(c => c.X) - 1, all.Min(c => c.Y) - 1);
+                return new Plan { Corner = corner, Size = new Vec2(all.Max(c => c.X) + 1 - corner.X, all.Max(c => c.Y) + 1 - corner.Y), Level = Level };
+            }
+        }
+
         float MetresPerPixel => app.Rig.Camera.orthographicSize * 2 / Mathf.Max(1, app.Rig.Camera.pixelHeight);
         double Reach => ReachPixels * MetresPerPixel;
         IEnumerable<Room> Rooms => app.Project.Rooms.Where(r => Tracing.IsAt(r, Level));
@@ -117,7 +149,7 @@ namespace Vistara.Studio
             if (mouse.leftButton.wasPressedThisFrame && !overInterface)
             {
                 (pressed, moved, pressedAt) = (true, false, at);
-                grabbed = Tool == PlanTool.Change ? Corner(place) : null;
+                grabbed = Tool == PlanTool.Change ? Corner(place) : Tool == PlanTool.Move ? place : null;
             }
             if (pressed && mouse.leftButton.isPressed)
             {
@@ -191,6 +223,8 @@ namespace Vistara.Studio
                     else if (corners.Count == 0 || Tracing.Distance(place, corners[corners.Count - 1]) > 0.01)
                         corners.Add(place);
                     break;
+                case PlanTool.Move:
+                    break;
                 case PlanTool.Change:
                     Choice = Find(at);
                     break;
@@ -233,6 +267,13 @@ namespace Vistara.Studio
 
         void Drag(Vec2 from, Vec2 to, bool isFree)
         {
+            if (Tool == PlanTool.Move)
+            {
+                if (Plan is { } plan)
+                    app.Preview(p => p.Plans.FirstOrDefault(o => o.Id == plan.Id) is { } now
+                        ? Edit.Of(Change.Replace(now, now with { Corner = new Vec2(now.Corner.X + to.X - from.X, now.Corner.Y + to.Y - from.Y) })) : null);
+                return;
+            }
             bool Is(Vec2 c) => Tracing.Distance(c, from) <= 0.001;
             var own = Rooms.Where(r => r.Floor.Any(Is)).ToArray();
             var place = isFree ? to : Snap(to, own.SelectMany(r => r.Floor).Where(c => !Is(c)), Rooms.Except(own).SelectMany(r => r.Floor));
@@ -308,13 +349,18 @@ namespace Vistara.Studio
 
         public void Update(Camera eye)
         {
-            if (!IsOn || !(Plan is { } plan))
+            if (!IsOn || !app.IsOpen)
                 return;
-            ShowPicture(plan);
+            ShowPicture(Plan);
             var pixel = MetresPerPixel;
             used = 0;
-            foreach (var ink in new[] { floor, chosenFloor, walls, doors, windows, passages, live })
-                ink.Begin(pixel, (float)plan.Level);
+            foreach (var ink in new[] { floor, chosenFloor, other, walls, doors, windows, passages, live })
+                ink.Begin(pixel, (float)Level);
+            // The storey below shines through, or the one above a basement.
+            var beside = Storey > 0 ? Storey - 1 : 1;
+            foreach (var room in app.Project.Rooms.Where(r => app.Levels.Count > 1 && Storeys.At(app.Levels, r.Level) == beside))
+                foreach (var wall in room.Walls)
+                    other.Line(wall.Start, wall.End, 4);
             var chosen = ChosenRoom;
             foreach (var room in Rooms)
             {
@@ -336,7 +382,7 @@ namespace Vistara.Studio
             DrawPointer(eye);
             for (var i = used; i < signs.Count; i++)
                 signs[i].Hide();
-            foreach (var ink in new[] { floor, chosenFloor, walls, doors, windows, passages, live })
+            foreach (var ink in new[] { floor, chosenFloor, other, walls, doors, windows, passages, live })
                 ink.End();
         }
 
@@ -365,7 +411,7 @@ namespace Vistara.Studio
                 live.Dot(corner, 4);
             for (var i = 0; i + 1 < corners.Count; i++)
                 live.Line(corners[i], corners[i + 1], 3);
-            if (!(pointer is { } at) || Tool == PlanTool.Change || Tool == PlanTool.Scale)
+            if (!(pointer is { } at) || Tool == PlanTool.Change || Tool == PlanTool.Scale || Tool == PlanTool.Move)
                 return;
             live.Dot(at, 5);
             if (first is { } from)
@@ -390,9 +436,12 @@ namespace Vistara.Studio
             signs[used++].Show(at.ToUnity(Level + 0.3), text, eye);
         }
 
-        void ShowPicture(Plan plan)
+        void ShowPicture(Plan? plan)
         {
-            picture.SetPositionAndRotation(new Vec2(plan.Corner.X + plan.Size.X / 2, plan.Corner.Y + plan.Size.Y / 2).ToUnity(plan.Level), Rig.Down);
+            picture.gameObject.SetActive(plan != null);
+            if (plan == null)
+                return;
+            picture.SetPositionAndRotation(new Vec2(plan.Corner.X + plan.Size.X / 2, plan.Corner.Y + plan.Size.Y / 2).ToUnity(Level), Rig.Down);
             picture.localScale = new Vector3((float)plan.Size.X, (float)plan.Size.Y, 1);
             if (shownImage == plan.Image)
                 return;

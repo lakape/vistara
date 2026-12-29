@@ -36,6 +36,17 @@ namespace Vistara.Headset
         protected override SharedProject? Shared => link?.Shared;
         protected override ProjectFolder? Folder => link?.Folder;
         protected override Room? RoomInView() => Body.Room ?? Project.Rooms.FirstOrDefault();
+
+        /// Goes there at once, as nobody can walk up stairs in VR.
+        public override int Storey
+        {
+            get => Storeys.At(Levels, Body.Standing.y);
+            set
+            {
+                if (value != Storey && RoomOn(value, Body.Standing) is { } room)
+                    Body.StandAt(RoomMesh.FreeSpot(room));
+            }
+        }
         protected override void Say(string key) => ui.Say(key);
 
         /// For tests: another folder than the one of the user, and the address of a Studio, or null to search the network.

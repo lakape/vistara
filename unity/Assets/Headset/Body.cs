@@ -1,4 +1,3 @@
-using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using Vistara.App;
@@ -64,7 +63,7 @@ namespace Vistara.Headset
         /// Where the user stands, on the floor.
         public Vector3 Standing => new Vector3(eye.transform.position.x, transform.position.y - lift, eye.transform.position.z);
 
-        public Room? Room => work.Project.Rooms.FirstOrDefault(r => RoomMesh.Inside(r, Standing));
+        public Room? Room => Storeys.RoomAt(work.Project, Standing.ToVistara());
 
         /// Standing is the real height of the user. The others lift or lower the floor, so that the eyes are where they would be.
         public EyeHeight Height

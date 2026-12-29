@@ -136,6 +136,13 @@ namespace Vistara.App
             }
         }
 
+        /// Only parts for which this is true can be seen, touched and lit.
+        public void Reveal(Func<Part, bool> isSeen)
+        {
+            foreach (var part in shown.Values)
+                part.Object.SetActive(isSeen(part.Part));
+        }
+
         public GameObject? Find(string id) => shown.TryGetValue(id, out var part) ? part.Object : null;
 
         /// The surface of a room, to highlight it.

@@ -99,15 +99,15 @@ namespace Vistara.App
 
         public void Update(Camera eye, bool isOn)
         {
-            var found = isOn ? work.Problems : Array.Empty<Finding>();
-            while (marks.Count < found.Count)
+            var found = isOn ? work.Problems.Where(f => work.IsSeen(f.Place)).ToArray() : Array.Empty<Finding>();
+            while (marks.Count < found.Length)
                 marks.Add((Sign.Shape(PrimitiveType.Cylinder, root, color), Sign.Shape(PrimitiveType.Cylinder, root, color), new Sign("Sign", root, assets, color)));
             for (var i = 0; i < marks.Count; i++)
             {
                 var (foot, pole, sign) = marks[i];
-                foot.gameObject.SetActive(i < found.Count);
-                pole.gameObject.SetActive(i < found.Count);
-                if (i >= found.Count)
+                foot.gameObject.SetActive(i < found.Length);
+                pole.gameObject.SetActive(i < found.Length);
+                if (i >= found.Length)
                 {
                     sign.Hide();
                     continue;
@@ -159,7 +159,7 @@ namespace Vistara.App
 
         public void Update(Camera eye, bool isOn)
         {
-            open = isOn ? work.Project.Notes.Where(n => !n.Done).ToArray() : Array.Empty<Note>();
+            open = isOn ? work.Project.Notes.Where(n => !n.Done && Arranging.PlaceOf(work.Project, n) is { } at && work.IsSeen(at)).ToArray() : Array.Empty<Note>();
             while (marks.Count < open.Length)
                 marks.Add((Sign.Shape(PrimitiveType.Sphere, root, color), new Sign("Note", root, assets, color)));
             var seen = eye.transform.position;

@@ -94,14 +94,17 @@ namespace Vistara.Core
         }
 
         /// The whole home in another scale, for a scan that is a little off. Added furniture has its real size already and only moves along.
-        public static Edit Scale(Project project, double by)
+        /// The level stays where it is.
+        public static Edit Scale(Project project, double by, double level = 0)
         {
             var changes = new List<Change>();
+            double Y(double y) => level + (y - level) * by;
+            Vec3 At(Vec3 p) => new Vec3(p.X * by, Y(p.Y), p.Z * by);
             foreach (var room in project.Rooms)
                 changes.Add(Change.Replace(room, room with
                 {
                     Floor = room.Floor.Select(c => Times(c, by)).ToArray(),
-                    Level = room.Level * by,
+                    Level = Y(room.Level),
                     Height = room.Height * by,
                     Walls = room.Walls.Select(w => Scale(w, room.Height, by)).ToArray(),
                 }));
@@ -112,10 +115,10 @@ namespace Vistara.Core
             var moved = new Dictionary<string, (Furniture Before, Furniture After)>();
             foreach (var piece in project.Furniture)
             {
-                var place = Add(default, piece.Position, by);
+                var place = At(piece.Position);
                 var after = piece.Source == FurnitureSource.Added
                     // What stands on the floor or on a table still does.
-                    ? piece with { Position = new Vec3(place.X, (piece.Position.Y - piece.Size.Y / 2) * by + piece.Size.Y / 2, place.Z) }
+                    ? piece with { Position = new Vec3(place.X, Y(piece.Position.Y - piece.Size.Y / 2) + piece.Size.Y / 2, place.Z) }
                     : piece with { Position = place, Size = Add(default, piece.Size, by), OriginalSize = Add(default, piece.OriginalSize, by) };
                 moved[piece.Id] = (piece, after);
                 changes.Add(Change.Replace(piece, after));
@@ -123,7 +126,7 @@ namespace Vistara.Core
             foreach (var light in project.Lights)
             {
                 var isAdded = false;
-                var after = light with { Position = Add(default, light.Position, by) };
+                var after = light with { Position = At(light.Position) };
                 if (light.Furniture != null)
                 {
                     var (before, now) = moved[light.Furniture];
@@ -132,9 +135,9 @@ namespace Vistara.Core
                 changes.Add(Change.Replace(light, isAdded || !(light.Area is { } area) ? after : after with { Area = Times(area, by) }));
             }
             foreach (var plan in project.Plans)
-                changes.Add(Change.Replace(plan, plan with { Corner = Times(plan.Corner, by), Size = Times(plan.Size, by), Level = plan.Level * by }));
+                changes.Add(Change.Replace(plan, plan with { Corner = Times(plan.Corner, by), Size = Times(plan.Size, by), Level = Y(plan.Level) }));
             foreach (var note in project.Notes.Where(n => n.Furniture == null))
-                changes.Add(Change.Replace(note, note with { Position = Add(default, note.Position, by) }));
+                changes.Add(Change.Replace(note, note with { Position = At(note.Position) }));
             return new Edit { Changes = changes };
         }
 
@@ -163,7 +166,7 @@ namespace Vistara.Core
 
         static Vec2 Times(Vec2 a, double by) => new Vec2(a.X * by, a.Y * by);
 
-        static IEnumerable<string?> Materials(Room room) => room.Walls.Select(w => w.Material).Append(room.FloorMaterial).Append(room.CeilingMaterial);
+        internal static IEnumerable<string?> Materials(Room room) => room.Walls.Select(w => w.Material).Append(room.FloorMaterial).Append(room.CeilingMaterial);
 
         static Light Follow(Light light, Furniture before, Furniture after)
         {

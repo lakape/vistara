@@ -38,7 +38,7 @@ namespace Vistara.Studio
         protected override SharedProject? Shared => server?.Shared;
         protected override ProjectFolder? Folder => folder;
         protected override void Say(string key) => ui.Say(key);
-        protected override Room? RoomInView() => Rig.RoomInView(Project);
+        protected override Room? RoomInView() => Rig.RoomInView();
         protected override void Opened()
         {
             Rig.Frame(Project);
@@ -50,13 +50,52 @@ namespace Vistara.Studio
         }
         protected override void LookAt(Vector3 place) => Rig.LookAt(place);
         /// The size of a picture says nothing about what it shows.
-        protected override double MostScale => Table.IsOn && Project.Rooms.Count == 0 ? 100 : base.MostScale;
+        protected override double MostScale => Table.IsOn && Table.IsEmpty ? 100 : base.MostScale;
+
+        /// Each plan has its own scale. In the overview it is that of the whole home.
+        protected override Edit Scaling(Project project, double by) =>
+            Table.IsOn && Levels.Count > 1 ? Arranging.Scale(Storeys.Only(project, s => s == Table.Storey), by, Table.Level) : base.Scaling(project, by);
 
         protected override void Scaled(float by)
         {
             Rig.Scale(by);
-            if (Table.IsOn && Project.Rooms.Count == 0)
-                Table.Tool = PlanTool.Room;
+            if (!Table.IsOn)
+                return;
+            if (Levels.Count > 1)
+            {
+                Tape.Restart();
+                Rig.Raise(Table.Paper);
+            }
+            if (Table.IsEmpty)
+                Table.Tool = Levels.Count > 1 ? PlanTool.Move : PlanTool.Room;
+        }
+
+        /// The highest one that is shown from outside. It stays while the user walks or draws.
+        double top = double.MaxValue;
+
+        /// The one on the plan, the highest one in the overview, or the one the user walks on.
+        public override int Storey
+        {
+            get => Table.IsOn ? Table.Storey : Storeys.At(Levels, Rig.Walks ? Rig.Spot.y : top);
+            set
+            {
+                if (value == Storey)
+                    return;
+                if (Table.IsOn)
+                {
+                    Table.Storey = value;
+                    Rig.Raise(Table.Paper);
+                    if (Table.Tool == PlanTool.Move && Table.Plan == null)
+                        Table.Tool = PlanTool.Change;
+                }
+                else if (!Rig.Walks)
+                {
+                    top = value == Levels.Count - 1 ? double.MaxValue : Levels[value];
+                    Highest = value == Levels.Count - 1 ? (int?)null : value;
+                }
+                else if (RoomOn(value, Rig.Spot) is { } room)
+                    Rig.StandIn(room);
+            }
         }
 
         public StudioView View => Table.IsOn ? StudioView.Plan : Rig.Walks ? StudioView.Walk : StudioView.Overview;
@@ -66,18 +105,29 @@ namespace Vistara.Studio
             if (next == View || (next == StudioView.Plan && Project.Plans.Count == 0))
                 return;
             Select(null);
-            var from = View;
+            var (from, storey) = (View, Storey);
+            Highest = null;
             if (from == StudioView.Plan || next == StudioView.Plan)
             {
                 Measure(false);
+                if (next == StudioView.Plan)
+                    Table.Storey = storey;
                 Table.IsOn = next == StudioView.Plan;
                 view.gameObject.SetActive(!Table.IsOn);
                 if (Table.IsOn)
-                    Rig.Lay(Project.Plans[0]);
+                    Rig.Lay(Table.Paper);
                 else
                     Rig.Frame(Project);
             }
             Rig.Walk(next == StudioView.Walk);
+            // Where the user has just been must not be hidden.
+            if (storey > Storeys.At(Levels, top))
+                top = storey == Levels.Count - 1 ? double.MaxValue : Levels[storey];
+            if (next == StudioView.Overview)
+                Highest = Storey == Levels.Count - 1 ? (int?)null : Storey;
+            else if (Rig.Walks && from == StudioView.Plan)
+                // To the storey that was on the table.
+                Storey = storey;
         }
 
         public override void Undo()
@@ -327,16 +377,19 @@ namespace Vistara.Studio
             public bool Exact;
             public byte[] Png = Array.Empty<byte>();
             public Texture2D Look = null!;
+            /// For a storey below the home, not above it.
+            public bool Below;
         }
 
         /// While the user chooses a page.
         public Sheet? Shown { get; private set; }
 
-        /// A new project with a floor plan below it, to draw the rooms over it. Of a file with several pages the user chooses one.
-        public async Task<bool> FromPlan(string file, int page = 1)
+        /// A new project with a floor plan below it, to draw the rooms over it. In an open project it becomes another storey.
+        /// Of a file with several pages the user chooses one.
+        public async Task<bool> FromPlan(string file, int page = 1, bool below = false)
         {
             if (!file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) && !file.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase))
-                return FromPicture(file);
+                return IsOpen ? AddStorey(file, below) : FromPicture(file);
             if (Busy != null)
                 return false;
             if (!(PhotoScan.Program is { } program))
@@ -358,7 +411,7 @@ namespace Vistara.Studio
                 }
                 var bytes = File.ReadAllBytes(drawn);
                 CloseSheet();
-                var sheet = new Sheet { File = file, Page = page, Pages = pages, Metres = metres, Exact = exact, Png = bytes, Look = Read(bytes) };
+                var sheet = new Sheet { File = file, Page = page, Pages = pages, Metres = metres, Exact = exact, Png = bytes, Look = Read(bytes), Below = below };
                 Shown = sheet;
                 return pages > 1 || UseSheet();
             }
@@ -385,14 +438,66 @@ namespace Vistara.Studio
         {
             var sheet = Shown!;
             CloseSheet();
-            if (!FromPicture(sheet.File, null, sheet.Png, sheet.Metres))
+            if (!(IsOpen ? AddStorey(sheet.File, sheet.Below, sheet.Png, sheet.Metres) : FromPicture(sheet.File, null, sheet.Png, sheet.Metres)))
                 return false;
             if (sheet.Exact)
             {
-                Table.Tool = PlanTool.Room;
+                Table.Tool = Levels.Count > 1 ? PlanTool.Move : PlanTool.Room;
                 ui.Say("plan.scaled");
             }
             return true;
+        }
+
+        /// Another plan on top of the home or below it. It lies in the middle of the plan beside it, and the user moves it to where it belongs.
+        bool AddStorey(string file, bool below, byte[]? drawn = null, double metres = 0)
+        {
+            try
+            {
+                var bytes = drawn ?? ReadPicture(file);
+                var picture = Read(bytes);
+                var (width, height) = (picture.width, picture.height);
+                Destroy(picture);
+                var plans = Project.Plans.OrderBy(p => p.Level).ToArray();
+                var beside = below ? plans.First() : plans.Last();
+                if (metres <= 0)
+                {
+                    // Plans of one home are mostly drawn and copied in the same scale.
+                    var other = Picture(beside.Image);
+                    metres = width * beside.Size.X / other.width;
+                    Destroy(other);
+                    if (metres < 3 || metres > 120)
+                        metres = 15.0 * width / Math.Max(width, height);
+                }
+                var size = new Vec2(metres, metres * height / width);
+                var plan = new Plan
+                {
+                    Id = Part.NewId(),
+                    Image = folder!.AddAsset(new MemoryStream(bytes), TypeOf(bytes)),
+                    Size = size,
+                    Corner = new Vec2(beside.Corner.X + (beside.Size.X - size.X) / 2, beside.Corner.Y + (beside.Size.Y - size.Y) / 2),
+                    Level = below ? Storeys.Below(Project) : Storeys.Above(Project),
+                };
+                Do(_ => Edit.Of(Change.Add(plan)));
+                Show(StudioView.Plan);
+                Storey = Storeys.At(Levels, plan.Level);
+                Rig.Lay(Table.Paper);
+                Table.Tool = PlanTool.Scale;
+                return true;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is ArgumentException)
+            {
+                ui.Say("plan.failed");
+                return false;
+            }
+        }
+
+        /// The picture of a storey where nothing is drawn yet.
+        public void DeleteStorey()
+        {
+            if (!(Table.Plan is { } plan) || !Table.IsEmpty || Levels.Count < 2)
+                return;
+            Do(p => p.Plans.FirstOrDefault(o => o.Id == plan.Id) is { } now ? Edit.Of(Change.Delete(now)) : null);
+            Rig.Lay(Table.Paper);
         }
 
         /// Metres is the width of the picture, or 0 if nobody knows it.
@@ -472,9 +577,8 @@ namespace Vistara.Studio
         /// A photo of a plan often lies on its side. Only before anything is drawn over it.
         public void TurnPlan()
         {
-            if (Project.Rooms.Count > 0)
+            if (!Table.IsEmpty || !(Table.Plan is { } plan))
                 return;
-            var plan = Project.Plans[0];
             var picture = Picture(plan.Image);
             var (from, to) = (picture.GetPixels32(), new Color32[picture.width * picture.height]);
             // A quarter to the right. Rows start at the bottom.

@@ -29,6 +29,7 @@ namespace Vistara.App
         Warnings warnings = null!;
         Pins pins = null!;
         (Project? Project, float At, IReadOnlyList<Finding> Found) problems = (null, 0, Array.Empty<Finding>());
+        int? highest;
 
         public Selection? Selected { get; private set; }
         /// With what is being changed right now.
@@ -39,6 +40,44 @@ namespace Vistara.App
         public Tape Tape { get; private set; } = null!;
         /// The next point that is chosen gets a note.
         public bool PlacesNote { get; private set; }
+
+        /// The levels of the storeys, and the one the user is on or looks at.
+        public IReadOnlyList<double> Levels { get; private set; } = Array.Empty<double>();
+        public abstract int Storey { get; set; }
+
+        /// Hides the storeys above this one, as if the home was taken apart. Null to see all.
+        protected int? Highest
+        {
+            get => highest;
+            set
+            {
+                if (highest == value)
+                    return;
+                highest = value;
+                Reveal();
+                if (Selected != null && !IsSeen(Selected.Id))
+                    Select(null);
+            }
+        }
+
+        public bool IsSeen(Vec3 place) => highest == null || Storeys.At(Levels, place.Y) <= highest;
+
+        bool IsSeen(string id) => shown.Rooms.FirstOrDefault(r => r.Id == id) is { } room ? IsSeen(room)
+            : shown.Furniture.FirstOrDefault(f => f.Id == id) is { } piece ? IsSeen(piece) : !(shown.Lights.FirstOrDefault(l => l.Id == id) is { } lamp) || IsSeen(lamp);
+
+        bool IsSeen(Part part) => part switch
+        {
+            Room room => IsSeen(new Vec3(0, room.Level, 0)),
+            Furniture piece => IsSeen(piece.Position),
+            Core.Light lamp => IsSeen(shown.Furniture.FirstOrDefault(f => f.Id == lamp.Furniture)?.Position ?? lamp.Position),
+            _ => true,
+        };
+
+        void Reveal() => view.Reveal(IsSeen);
+
+        /// The room of a storey that is nearest to a place.
+        public Room? RoomOn(int storey, Vector3 at) => shown.Rooms.Where(r => Storeys.At(Levels, r.Level) == storey)
+            .OrderBy(r => RoomMesh.Inside(r, at) ? 0 : 1).ThenBy(r => Tracing.Distance(new Vec2(r.Floor.Average(c => c.X), r.Floor.Average(c => c.Y)), new Vec2(at.ToVistara().X, at.ToVistara().Z))).FirstOrDefault();
 
         public bool ShowsProblems
         {
@@ -105,7 +144,7 @@ namespace Vistara.App
 
         void Forget()
         {
-            (open, pending, Selected, drawn, shown) = (null, null, null, default, new Project());
+            (open, pending, Selected, drawn, shown, highest, Levels) = (null, null, null, default, new Project(), null, Array.Empty<double>());
             if (view != null)
                 view.Clear();
             PlacesNote = false;
@@ -133,8 +172,11 @@ namespace Vistara.App
                     // Another device has deleted what it needs.
                     pending = null;
                 }
+            if (!ReferenceEquals(shown.Rooms, next.Rooms) || !ReferenceEquals(shown.Plans, next.Plans))
+                Levels = Storeys.Of(next);
             shown = next;
             view.Show(next, Folder!);
+            Reveal();
             if (Selected != null && !Exists(Selected))
                 Selected = null;
         }
@@ -375,11 +417,13 @@ namespace Vistara.App
             var by = metres / (Tape.Metres ?? 0);
             if (!Tape.IsDone || !(by > 1 / MostScale && by < MostScale))
                 return false;
-            Do(p => Arranging.Scale(p, by));
+            Do(p => Scaling(p, by));
             Tape.Scale((float)by);
             Scaled((float)by);
             return true;
         }
+
+        protected virtual Edit Scaling(Project project, double by) => Arranging.Scale(project, by);
 
         protected virtual double MostScale => 5;
 
