@@ -17,6 +17,7 @@ All notable user-visible changes to this project are documented here.
 - Doors and windows stay where they are when a corner of a room moves. (#58)
 - The iPhone says when the disk of the Studio is full, and why the Studio does not take a scan. (#61)
 - App for Android phones: see, walk through and change the home, and turn 3D files and product photos from the share menu into furniture. Not yet tried on a real phone. (#63)
+- A house from outside whose photos carry no places no longer ends up tiny inside its rooms. (#71)
 - The Android app sends photos of rooms to the Studio, which builds the rooms from them. (#64)
 - The Studio builds the house from outside from drone photos and lays it around the rooms. It is what the windows show, also in VR. Not yet tried with real drone photos. (#67)
 - The Studio also runs on Linux. The build for macOS is there too, not yet tried on a Mac. (#69)

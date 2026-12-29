@@ -174,4 +174,31 @@ public sealed class OutsideTest : IDisposable
         Assert.True(new FileInfo(folder.Asset(piece.Model!)).Length > 100_000);
         Assert.Empty(Checks.Find(project with { Furniture = [piece] }));
     }
+
+    /// Without places in the photos the scale is guessed for a room, and a house becomes as small as one.
+    [Fact]
+    public void A_house_that_is_too_small_gets_the_size_of_its_rooms()
+    {
+        var folder = ProjectFolder.Create(Path.Combine(home, "project"), new Project());
+        var dir = folder.ScanFolder("drone");
+        Fly(dir, "drone", 9, 160, 120, 0.4f);
+        const float Small = 0.15f;
+        var mesh = Ply.Read(Path.Combine(dir, Scan.Mesh));
+        using (var file = File.Create(Path.Combine(dir, Scan.Mesh)))
+            Ply.Write(file, new Mesh([.. mesh.Positions.Select(p => p * Small)], mesh.Triangles));
+        var scan = ProjectFolder.ReadScan(dir);
+        ProjectFolder.WriteScan(dir, scan with { Frames = [.. scan.Frames.Select(f => f with { Position = new Vec3(f.Position.X * Small, f.Position.Y * Small, f.Position.Z * Small) })] });
+        // Their long side goes the other way.
+        Vec2[] floor = [new(-3.8, -4.8), new(3.8, -4.8), new(3.8, 4.8), new(-3.8, 4.8)];
+        var project = new Project { Rooms = [new Room { Id = "room", Floor = floor, Height = 2.5, Walls = [.. floor.Select((c, i) => new Wall { Start = c, End = floor[(i + 1) % 4] })] }] };
+
+        var piece = project.Apply(OutsideImport.Run(folder, project, "drone")).Furniture.Single();
+
+        // With its roof it is a little longer than the rooms.
+        Assert.InRange(piece.Size.Y, 6.8, 8.1);
+        Assert.InRange(piece.Size.X, 31, 47);
+        Assert.InRange(Math.Abs(2 * Math.Atan2(piece.Rotation.Y, piece.Rotation.W)), Math.PI / 2 - Turned - 0.03, Math.PI / 2 - Turned + 0.03);
+        Assert.InRange(piece.Position.Y - piece.Size.Y / 2, -0.2, -0.1);
+        Assert.InRange(Math.Abs(piece.Position.X) + Math.Abs(piece.Position.Z), 0, 1);
+    }
 }
