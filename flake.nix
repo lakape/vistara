@@ -22,7 +22,6 @@
                 packages = [
                   pkgs.dotnetCorePackages.sdk_10_0-bin
                   pkgs.jq
-                  pkgs.patchelf
                   pkgs.rcodesign
                   pkgs.zip
                 ];

@@ -9,11 +9,10 @@ what=${1:?usage: scripts/pack photos|<version>}
 if [[ $what == photos ]]; then
   for system in win-x64 linux-x64 osx-arm64; do
     rm -rf "photos/bin/$system"
-    dotnet publish photos/src -c Release -r "$system" --self-contained -o "photos/bin/$system" -p:DebugType=none --nologo --verbosity quiet
+    # Without the folder of the packs all of them come from Microsoft. Those of Nix need Nix.
+    dotnet publish photos/src -c Release -r "$system" --self-contained -o "photos/bin/$system" -p:DebugType=none -p:NetCoreTargetingPackRoot=/nowhere -p:AllowMissingPrunePackageData=true --nologo --verbosity quiet
   done
-  # Nix writes its own paths into the program, and no other Linux has them.
-  patchelf --set-interpreter /lib64/ld-linux-x86-64.so.2 --remove-rpath photos/bin/linux-x64/vistara-photos
-  if grep -rl --include='*.so' /nix/store photos/bin; then
+  if grep -rl /nix/store photos/bin; then
     echo "These need Nix." >&2
     exit 1
   fi
