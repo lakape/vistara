@@ -73,6 +73,16 @@ namespace Vistara.App.Tests
 
                 now.Right.Upper = true;
                 yield return Until(() => studio.Shared.Project.Furniture.Single().Position.Equals(new Vec3(1, 0.4, 1)), "the way back");
+
+                // A storey that appears above the user does not lift them, but they can go there.
+                studio.Shared.Edit(Edit.Of(Change.Add(studio.Shared.Project.Rooms[0] with { Id = "above", Level = 2.8 })));
+                app.Select(null);
+                yield return Until(() => app.Screen.Root.Q("storey1") != null, "the storey");
+                Assert.AreEqual(0, app.Body.Standing.y, 1e-4);
+                app.Storey = 1;
+                yield return null;
+                yield return null;
+                Assert.AreEqual((2.8f, "above"), (Mathf.Round(app.Body.Standing.y * 1000) / 1000, app.Body.Room!.Id));
             }
             finally
             {

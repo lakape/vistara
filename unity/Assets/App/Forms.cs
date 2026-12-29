@@ -101,6 +101,22 @@ namespace Vistara.App
                 DrawHome(help);
         }
 
+        /// To go from one storey to another. Nothing if there is only one.
+        protected void DrawStoreys()
+        {
+            if (work.Levels.Count < 2)
+                return;
+            var ground = work.Levels.Select((l, i) => (Away: Math.Abs(l), Index: i)).Min().Index;
+            var row = Add(panel, "choice");
+            for (var i = 0; i < work.Levels.Count; i++)
+            {
+                var index = i;
+                var button = new Button(() => (work.Storey, changed) = (index, true)) { name = "storey" + i, text = Texts.Get(i == ground ? "storey.ground" : i > ground ? "storey.upper" : "storey.lower", ("number", Math.Abs(i - ground).ToString(Texts.Culture))) };
+                button.EnableInClassList("chosen", i == work.Storey);
+                row.Add(button);
+            }
+        }
+
         protected void DrawRealLength() =>
             Entered(Field(panel, "measure.real", Texts.Show(work.Tape.Metres!.Value)), text => Core.Length.TryRead(text, Texts.Units, out var real) && work.SetLength(real));
 
