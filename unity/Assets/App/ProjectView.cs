@@ -44,6 +44,8 @@ namespace Vistara.App
         readonly Dictionary<string, Texture2D?> textures = new Dictionary<string, Texture2D?>();
         /// Files another device is still sending, and what to do when they are there.
         readonly List<(string File, Action Then)> awaited = new List<(string, Action)>();
+        /// Patterns that were needed so far. They are the same in every project.
+        readonly Dictionary<(Pattern, bool), Task<Texture2D>> patterns = new Dictionary<(Pattern, bool), Task<Texture2D>>();
         float lookAgain;
         UnityEngine.Material plain = null!, wood = null!;
         UnityEngine.Light sun = null!;
@@ -415,8 +417,13 @@ namespace Vistara.App
                 material.SetColor(BaseColor, Parse(part.Color));
                 material.SetFloat(Smoothness, (1 - (float)part.Roughness) * 0.7f);
                 material.SetFloat(Metallic, (float)part.Metallic);
-                material.SetTexture(BaseMap, part.Texture == null ? null : TextureOf(part.Texture, material));
+                if (part.Pattern is { } pattern)
+                    _ = Cover(material, part.Id, pattern, part.Turned);
+                else
+                    material.SetTexture(BaseMap, part.Texture == null ? null : TextureOf(part.Texture, material));
                 var size = part.TextureSize ?? new Vec2(1, 1);
+                if (part.Turned)
+                    size = new Vec2(size.Y, size.X);
                 material.SetTextureScale(BaseMap, new Vector2(1 / (float)size.X, 1 / (float)size.Y));
                 materials[part.Id] = (part, material);
             }
@@ -427,6 +434,25 @@ namespace Vistara.App
                 Destroy(materials[id].Material);
                 materials.Remove(id);
             }
+        }
+
+        /// Shows the pattern as soon as it is drawn, unless something else was chosen until then.
+        async Task Cover(UnityEngine.Material user, string id, Pattern pattern, bool turned)
+        {
+            if (!patterns.TryGetValue((pattern, turned), out var task))
+                patterns[(pattern, turned)] = task = Draw(pattern, turned, Application.isMobilePlatform ? 512 : 1024);
+            var texture = await task;
+            if (user != null && (!materials.TryGetValue(id, out var now) || (now.Part.Pattern == pattern && now.Part.Turned == turned)))
+                user.SetTexture(BaseMap, texture);
+        }
+
+        public static async Task<Texture2D> Draw(Pattern pattern, bool turned, int size)
+        {
+            var (width, height, rgb) = await Task.Run(() => Patterns.Draw(pattern, turned, size));
+            var texture = new Texture2D(width, height, TextureFormat.RGB24, true) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
+            texture.SetPixelData(rgb, 0);
+            texture.Apply(true, true);
+            return texture;
         }
 
         UnityEngine.Material MaterialOf(string? id) => id != null && materials.TryGetValue(id, out var m) ? m.Material : plain;

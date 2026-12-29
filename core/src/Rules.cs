@@ -42,6 +42,7 @@ namespace Vistara.Core
             {
                 Require(Color.IsMatch(m.Color), m, "colour is not #rrggbb");
                 Require(m.Texture == null || IsAsset(m.Texture), m, "texture is not an asset");
+                Require(m.Pattern == null || (m.Texture == null && m.TextureSize != null && Enum.IsDefined(typeof(Pattern), m.Pattern)), m, "pattern is unknown, has no size or is beside a texture");
                 Require(m.TextureSize == null || Positive(m.TextureSize.Value.X, m.TextureSize.Value.Y), m, "texture size is not positive");
                 Require(Between(m.Roughness, 0, 1) && Between(m.Metallic, 0, 1), m, "roughness or metallic is not between 0 and 1");
             }

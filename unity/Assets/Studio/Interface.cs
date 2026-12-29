@@ -16,7 +16,7 @@ namespace Vistara.Studio
     /// The bar, the panel on the right and what lies in front of them. It is built again when something has changed.
     public sealed class Interface : Forms
     {
-        enum Window { None, Project, Scan, Photos, Plan, Model, Piece, Colmap, DepthModel, Connect, Settings }
+        enum Window { None, Project, Scan, Photos, Plan, Model, Piece, Picture, Colmap, DepthModel, Connect, Settings }
 
         readonly StudioApp app;
         readonly VisualElement root, bar, front, message;
@@ -130,6 +130,8 @@ namespace Vistara.Studio
         // Panel
 
         protected override Action AddFurniture => () => Browse(Window.Model, Directory.Exists(models) ? models : Home);
+
+        protected override Action AddPicture => () => Browse(Window.Picture, Directory.Exists(models) ? models : Home);
 
         void DrawPanel()
         {
@@ -410,7 +412,7 @@ namespace Vistara.Studio
 
         void Browse(Window what, string path) => (window, browsing) = (what, path);
 
-        bool IsBrowsing => window == Window.Project || window == Window.Scan || window == Window.Photos || window == Window.Plan || window == Window.Colmap || window == Window.DepthModel || (window == Window.Model && app.IsOpen);
+        bool IsBrowsing => window == Window.Project || window == Window.Scan || window == Window.Photos || window == Window.Plan || window == Window.Colmap || window == Window.DepthModel || ((window == Window.Model || window == Window.Picture) && app.IsOpen);
 
         void DrawFolders()
         {
@@ -420,6 +422,7 @@ namespace Vistara.Studio
             {
                 Window.Model => PictureEndings.Append(".glb").ToArray(),
                 Window.Plan => PictureEndings,
+                Window.Picture => PictureEndings,
                 Window.DepthModel => new[] { ".onnx" },
                 Window.Colmap => new[] { PhotoScan.ColmapName },
                 _ => null,
@@ -430,6 +433,7 @@ namespace Vistara.Studio
                 Window.Scan => "studio.import",
                 Window.Photos => "photos.start",
                 Window.Plan => "plan.start",
+                Window.Picture => "cover.picture",
                 Window.Colmap => "photos.colmap",
                 Window.DepthModel => "photos.depth_model",
                 _ => "studio.open",
@@ -437,8 +441,8 @@ namespace Vistara.Studio
             card.AddToClassList("folders");
             if (what == Window.Photos || what == Window.Colmap || what == Window.DepthModel)
                 card.Add(new Label(Texts.Get(what == Window.Photos ? "photos.hint" : what == Window.Colmap ? "photos.colmap.hint" : "photos.depth_model.hint")));
-            if (what == Window.Plan || what == Window.Model)
-                card.Add(new Label(Texts.Get(what == Window.Plan ? "plan.hint" : "furniture.add.hint")));
+            if (what == Window.Plan || what == Window.Model || what == Window.Picture)
+                card.Add(new Label(Texts.Get(what switch { Window.Plan => "plan.hint", Window.Model => "furniture.add.hint", _ => "cover.picture.hint" })));
             var row = Add(card, "row");
             Button(row, "studio.folder.up", () => browsing = Directory.GetParent(browsing)?.FullName ?? "");
             var path = new TextField { value = browsing };
@@ -465,7 +469,7 @@ namespace Vistara.Studio
             }
             var photos = what == Window.Photos ? Photos() : 0;
             if (list.childCount == 0 && photos == 0)
-                list.Add(new Label(Texts.Get(what == Window.Model ? "furniture.add.empty" : what == Window.Plan ? "plan.empty" : "studio.folder.empty")));
+                list.Add(new Label(Texts.Get(what == Window.Model ? "furniture.add.empty" : what == Window.Plan || what == Window.Picture ? "plan.empty" : "studio.folder.empty")));
             if (photos > 0)
             {
                 var use = Button(card, "photos.use", () =>
@@ -482,13 +486,18 @@ namespace Vistara.Studio
             {
                 if (endings != null && File.Exists(folder))
                 {
-                    window = what == Window.Model || what == Window.Plan ? Window.None : Window.Settings;
+                    window = what == Window.Model || what == Window.Plan || what == Window.Picture ? Window.None : Window.Settings;
                     if (what == Window.Colmap)
                         PhotoScan.Colmap = folder;
                     else if (what == Window.DepthModel)
                         PhotoScan.DepthModel = folder;
                     else if (what == Window.Plan)
                         app.FromPlan(folder);
+                    else if (what == Window.Picture)
+                    {
+                        models = Path.GetDirectoryName(folder)!;
+                        app.CoverWith(folder);
+                    }
                     else
                     {
                         models = Path.GetDirectoryName(folder)!;

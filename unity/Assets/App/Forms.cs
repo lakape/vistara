@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using UnityEngine;
@@ -14,6 +15,14 @@ namespace Vistara.App
         {
             "#f4f2ee", "#e6dfd3", "#d9c7ae", "#c98f6b", "#a9b8a0", "#6f8574", "#9fb4c4", "#4f6d86", "#d9b7b0", "#a65f56", "#5b5a5e", "#2f3136",
         };
+
+        static readonly string[] Woods =
+        {
+            "#e3d3b8", "#d9b98c", "#c79f6b", "#b98f63", "#a97c50", "#8c5f3c", "#6b4a32", "#4a3527", "#33261e", "#cfc8bc", "#a39a8d", "#7d766c",
+        };
+
+        /// Small pictures of the patterns, made once.
+        static readonly Dictionary<Pattern, Texture2D> Samples = new Dictionary<Pattern, Texture2D>();
 
         readonly Workbench work;
         readonly bool hasKeyboard;
@@ -34,6 +43,8 @@ namespace Vistara.App
 
         /// Null where files cannot be chosen.
         protected virtual Action? AddFurniture => null;
+        /// Covers a surface with an own picture. Null where files cannot be chosen.
+        protected virtual Action? AddPicture => null;
 
         // For what is selected
 
@@ -167,12 +178,14 @@ namespace Vistara.App
         void DrawSurface(Room room, Selection s)
         {
             var id = s.Area switch { PaintArea.Floor => room.FloorMaterial, PaintArea.Ceiling => room.CeilingMaterial, _ => room.Walls[s.Wall].Material };
-            var color = work.Project.Materials.FirstOrDefault(m => m.Id == id)?.Color ?? "#ffffff";
+            var material = work.Project.Materials.FirstOrDefault(m => m.Id == id) ?? new Core.Material();
+            var color = material.Color;
             Title(Texts.Get(s.Area switch { PaintArea.Floor => "paint.floor", PaintArea.Ceiling => "paint.ceiling", _ => "paint.wall" }));
             if (room.Name != "")
                 panel.Add(new Label(room.Name));
+            DrawCovers(s.Area, material);
             var swatches = Add(panel, "swatches");
-            foreach (var paint in Paints)
+            foreach (var paint in material.Pattern is { } wood && Patterns.IsWood(wood) ? Woods : Paints)
             {
                 var swatch = new Button(() => work.Paint(s.Area, paint)) { tooltip = paint, name = paint };
                 swatch.AddToClassList("swatch");
@@ -189,10 +202,75 @@ namespace Vistara.App
                     work.Paint(s.Area, wanted);
                     return true;
                 });
+            if (material.TextureSize != null && (material.Pattern == null || Patterns.HasPieces(material.Pattern.Value)))
+            {
+                var width = Patterns.PieceOf(material);
+                Func<Project, Edit?> To(double wanted) => work.Cover(s.Area, m => Patterns.WithPiece(m, wanted));
+                var key = material.Pattern == null ? "cover.picture.width" : "cover.width";
+                if (hasKeyboard)
+                    Entered(Field(panel, key, Texts.Show(width)), text =>
+                    {
+                        if (!Core.Length.TryRead(text, Texts.Units, out var wanted) || !Fits(wanted))
+                            return false;
+                        work.Do(To(wanted));
+                        return true;
+                    });
+                else
+                    Steps(key, width, To);
+            }
+            if (material.Pattern is { } pattern && Patterns.HasPieces(pattern))
+                Buttons(("cover.turn", () => work.Do(work.Cover(s.Area, m => m with { Turned = !m.Turned }))));
             if (s.Area == PaintArea.Wall)
-                Buttons(("paint.walls", () => work.Paint(PaintArea.Walls, color)));
+                Buttons(("paint.walls", () => work.Do(work.Cover(PaintArea.Walls, m => m))));
         }
 
+        void DrawCovers(PaintArea area, Core.Material now)
+        {
+            var row = Add(panel, "covers");
+            Cover("cover.paint", null, now.Color, now.Pattern == null && now.Texture == null,
+                () => work.Do(work.Cover(area, m => new Core.Material { Color = m.Color })));
+            foreach (var pattern in (Pattern[])Enum.GetValues(typeof(Pattern)))
+            {
+                var usual = Patterns.Cover(pattern);
+                Cover("cover." + pattern.ToString().ToLowerInvariant(), Sample(pattern), now.Pattern == pattern ? now.Color : usual.Color, now.Pattern == pattern,
+                    () => work.Do(work.Cover(area, _ => usual)));
+            }
+            if (AddPicture is { } add)
+                Buttons(("cover.picture", add));
+
+            void Cover(string key, Texture2D? sample, string color, bool isChosen, Action choose)
+            {
+                var button = new Button(choose) { name = key };
+                button.AddToClassList("cover");
+                button.EnableInClassList("chosen", isChosen);
+                var look = Add(button, "sample");
+                if (sample == null)
+                    look.style.backgroundColor = ProjectView.Parse(color);
+                else
+                {
+                    look.style.backgroundImage = sample;
+                    look.style.unityBackgroundImageTintColor = ProjectView.Parse(color);
+                }
+                button.Add(new Label(Texts.Get(key)));
+                row.Add(button);
+            }
+        }
+
+        static Texture2D Sample(Pattern pattern)
+        {
+            if (Samples.TryGetValue(pattern, out var known) && known != null)
+                return known;
+            var (width, height, rgb) = Patterns.Draw(pattern, false, 192);
+            // Not the whole repetition: a few planks or tiles say more.
+            const int Wide = 108, High = 66;
+            var part = new byte[Wide * High * 3];
+            for (var y = 0; y < High; y++)
+                Array.Copy(rgb, y % height * width * 3, part, y * Wide * 3, Wide * 3);
+            var sample = new Texture2D(Wide, High, TextureFormat.RGB24, false);
+            sample.SetPixelData(part, 0);
+            sample.Apply(false, true);
+            return Samples[pattern] = sample;
+        }
         void DrawHome(string help)
         {
             DrawProblems();

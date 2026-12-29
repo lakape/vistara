@@ -314,6 +314,10 @@ namespace Vistara.App
                 Do(p => Arranging.Paint(p, Saved(s.Id, p.Rooms), area, s.Wall, color));
         }
 
+        /// Another look for the selected surface, or for all walls of its room.
+        public Func<Project, Edit?> Cover(PaintArea area, Func<Core.Material, Core.Material> look) => project =>
+            Selected is { IsSurface: true } s && project.Rooms.FirstOrDefault(r => r.Id == s.Id) is { } room ? Arranging.Cover(project, room, area, s.Wall, look) : null;
+
         /// The measured line is so long in reality. Corrects a scale, and never turns a home into another one.
         public bool SetLength(double metres)
         {
@@ -343,6 +347,8 @@ namespace Vistara.App
         readonly AppAssets assets;
         readonly GameObject frame;
         MeshRenderer? marked;
+        Selection? last;
+        float since;
 
         public Marker(Workbench work, AppAssets assets)
         {
@@ -368,7 +374,10 @@ namespace Vistara.App
                 frame.transform.SetPositionAndRotation(selected!.transform.position, selected.transform.rotation);
                 frame.transform.localScale = furniture != null ? furniture.Size.SizeToUnity() + Vector3.one * 0.01f : Vector3.one * 0.2f;
             }
-            var surface = selected != null && work.Selected!.IsSurface ? selected.GetComponent<MeshRenderer>() : null;
+            if (work.Selected != last)
+                (last, since) = (work.Selected, Time.unscaledTime);
+            // Only for a moment: the tint would change the colour that the user is choosing.
+            var surface = selected != null && work.Selected!.IsSurface && Time.unscaledTime < since + 1 ? selected.GetComponent<MeshRenderer>() : null;
             if (surface == marked)
                 return;
             if (marked != null)

@@ -111,7 +111,11 @@ namespace Vistara.Core
         /// #rrggbb, multiplied with the texture if there is one.
         public string Color { get; init; } = "#ffffff";
         public string? Texture { get; init; }
-        /// Real size of one repetition of the texture.
+        /// In place of a texture: every app draws it itself.
+        public Pattern? Pattern { get; init; }
+        /// The pattern runs across.
+        public bool Turned { get; init; }
+        /// Real size of one repetition of the texture or the pattern.
         public Vec2? TextureSize { get; init; }
         public double Roughness { get; init; } = 0.8;
         public double Metallic { get; init; }

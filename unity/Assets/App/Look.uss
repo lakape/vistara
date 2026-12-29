@@ -55,9 +55,15 @@ Button:focus { border-color: var(--accent); }
 .unity-scroller--vertical .unity-scroller__low-button, .unity-scroller--vertical .unity-scroller__high-button { display: none; }
 .unity-scroller--vertical .unity-scroller__slider { margin: 0; width: 8px; }
 .unity-scroller--vertical .unity-base-slider__tracker { width: 8px; height: auto; background-color: rgba(0, 0, 0, 0); }
-.unity-scroller--vertical .unity-base-slider__dragger { width: 6px; left: 1px; margin: 0; border-radius: 3px; background-color: var(--line); }
+.unity-scroller--vertical .unity-base-slider__dragger { width: 6px; left: 1px; top: 0; margin: 0; border-radius: 3px; background-color: var(--line); }
 .unity-base-slider__dragger-border { display: none; }
 
+/* Buttons with a picture of what they put on a surface. */
+.covers { flex-direction: row; flex-wrap: wrap; }
+.cover { width: 64px; margin: 2px; padding: 2px; align-items: center; }
+.cover > .sample { width: 100%; height: 36px; border-radius: 4px; }
+.cover > Label { font-size: 10px; margin-top: 3px; }
+.covers > .chosen { border-color: var(--accent); border-width: 2px; padding: 1px; }
 .swatches { flex-direction: row; flex-wrap: wrap; margin: 12px 0; }
 .swatch { width: 40px; height: 40px; min-height: 40px; margin: 3px; padding: 0; border-radius: 20px; border-width: 2px; }
 .swatches > .chosen { border-color: var(--accent); border-width: 3px; }
@@ -85,13 +91,17 @@ Button:focus { border-color: var(--accent); }
 
 /* The panel of a headset fills its screen, and everything is large enough for a ray that trembles. */
 .headset { background-color: var(--ground); font-size: 16px; }
-.headset > .bar { position: relative; height: 56px; }
+.headset > .bar { position: relative; height: 56px; padding: 0 6px; }
+.headset > .bar > Button { margin: 2px; padding: 4px 8px; font-size: 14px; }
 .headset > .panel { position: relative; top: 0; width: auto; flex-grow: 1; flex-shrink: 1; flex-basis: 0; border-left-width: 0; }
 .headset Button { min-height: 42px; }
+.headset .cover { width: 92px; }
+.headset .cover > .sample { height: 48px; }
+.headset .cover > Label { font-size: 13px; }
 .headset .swatch { width: 52px; height: 52px; min-height: 52px; border-radius: 26px; }
 .headset .panel Label { white-space: normal; }
 .headset .panel Slider > .unity-base-field__input { height: 36px; }
-.headset .unity-base-slider__dragger { width: 26px; height: 26px; border-radius: 13px; margin-top: -13px; }
+.headset .panel Slider .unity-base-slider__dragger { width: 26px; height: 26px; border-radius: 13px; margin-top: -13px; }
 .headset .help { font-size: 15px; }
 .headset .message { right: 0; }
 .foot { padding: 10px 16px; border-top-width: 1px; border-color: var(--line); }

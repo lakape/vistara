@@ -36,7 +36,12 @@ namespace Vistara.Core
         }
 
         /// Colours only what was asked for, also if it shares its material with other walls. Null if it has this colour already.
-        public static Edit? Paint(Project project, Room room, PaintArea area, int wall, string color)
+        public static Edit? Paint(Project project, Room room, PaintArea area, int wall, string color) =>
+            // Paint covers a wallpaper, and a texture tinted with a colour would not show the colour that was picked. A pattern is made for it.
+            Cover(project, room, area, wall, m => m.Pattern != null ? m with { Color = color } : m with { Color = color, Texture = null, TextureSize = null });
+
+        /// Gives only what was asked for another look, also if it shares its material with other walls. Null if it looks like this already.
+        public static Edit? Cover(Project project, Room room, PaintArea area, int wall, Func<Material, Material> look)
         {
             var old = area switch
             {
@@ -45,8 +50,7 @@ namespace Vistara.Core
                 _ => room.Walls[wall].Material,
             };
             var like = project.Materials.FirstOrDefault(m => m.Id == old) ?? new Material();
-            // Paint covers a wallpaper, and a texture tinted with a colour would not show the colour that was picked.
-            var wanted = like with { Id = Part.NewId(), Name = "", Color = color, Texture = null, TextureSize = null };
+            var wanted = look(like) with { Id = Part.NewId(), Name = "" };
             var same = project.Materials.FirstOrDefault(m => (m with { Id = "", Name = "" }) == (wanted with { Id = "" }));
             var material = same ?? wanted;
             var after = area switch
@@ -81,7 +85,8 @@ namespace Vistara.Core
                     Walls = room.Walls.Select(w => Scale(w, room.Height, by)).ToArray(),
                 }));
             foreach (var material in project.Materials)
-                if (material.TextureSize is { } size)
+                // The size of a tile was chosen, not scanned.
+                if (material.Pattern == null && material.TextureSize is { } size)
                     changes.Add(Change.Replace(material, material with { TextureSize = Times(size, by) }));
             var moved = new Dictionary<string, (Furniture Before, Furniture After)>();
             foreach (var piece in project.Furniture)

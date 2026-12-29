@@ -135,6 +135,7 @@
     {
       "name": "White paint",
       "color": "#f4f2ee",
+      "turned": false,
       "roughness": 0.8,
       "metallic": 0.0,
       "id": "white"
@@ -142,6 +143,7 @@
     {
       "name": "Sage green paint",
       "color": "#a9b8a0",
+      "turned": false,
       "roughness": 0.8,
       "metallic": 0.0,
       "id": "sage"
@@ -149,6 +151,7 @@
     {
       "name": "Oak floor",
       "color": "#b98f63",
+      "turned": false,
       "roughness": 0.5,
       "metallic": 0.0,
       "id": "oak"
