@@ -157,6 +157,9 @@ namespace Vistara.App
             set => (isOn, points) = (value, 0);
         }
 
+        /// What was measured may not be there any more.
+        internal void Restart() => points = 0;
+
         /// Both points are chosen.
         public bool IsDone => isOn && points == 2;
 

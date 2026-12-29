@@ -263,12 +263,14 @@ namespace Vistara.App
         public void Undo()
         {
             Cancel();
+            Tape.Restart();
             Shared?.Undo();
         }
 
         public void Redo()
         {
             Cancel();
+            Tape.Restart();
             Shared?.Redo();
         }
 
