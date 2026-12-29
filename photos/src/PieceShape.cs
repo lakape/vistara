@@ -23,9 +23,11 @@ sealed class PieceShape
     /// Stands upright with its front to positive z.
     public static byte[] Make((Image Picture, byte[]? Cover) from, Vec3 size, string folder, CancellationToken cancel)
     {
-        var cut = new PhotoPiece(from.Picture.Width, from.Picture.Height, from.Picture.Pixels, from.Cover);
-        if (!cut.HasGround)
+        var cover = from.Cover != null && from.Cover.Any(c => c < 255) ? from.Cover : CutoutNetwork.Cover(folder, from.Picture);
+        // Nothing stands out, or everything is one thing.
+        if (cover.Count(c => c > 127) is var many && (many < cover.Length / 200 || many > cover.Length * 0.98))
             throw new Problem("no_ground");
+        var cut = new PhotoPiece(from.Picture.Width, from.Picture.Height, from.Picture.Pixels, cover);
         var (photo, share) = cut.Framed(ShapeNetwork.Side, ShapeNetwork.Fills);
         var grey = new float[photo.Length];
         for (var i = 0; i < grey.Length; i++)

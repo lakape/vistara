@@ -20,7 +20,7 @@ const string Usage = """
 
     vistara-photos --piece <photo.png|photo.jpg> <model.glb> --size <width,height,depth> --shape-model <folder>
 
-      Guesses the whole shape of a piece of furniture. The size is in metres, and the folder has the two parts of TripoSR as ONNX.
+      Guesses the whole shape of a piece of furniture. The size is in metres, and the folder has BiRefNet and the two parts of TripoSR as ONNX.
 
     Prints one JSON object per line. The line "cancel" on the input or Ctrl+C stops it, and the next start goes on from there.
     """;
