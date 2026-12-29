@@ -17,6 +17,17 @@
               pkgs = nixpkgs.legacyPackages.${system};
             in
             {
+              # For scripts/pack. The .NET that Nix builds itself only runs on a Linux as new as this one.
+              release = pkgs.mkShellNoCC {
+                packages = [
+                  pkgs.dotnetCorePackages.sdk_10_0-bin
+                  pkgs.jq
+                  pkgs.rcodesign
+                  pkgs.zip
+                ];
+                DOTNET_CLI_TELEMETRY_OPTOUT = 1;
+                DOTNET_NOLOGO = 1;
+              };
               default = pkgs.mkShellNoCC {
                 packages = [
                   pkgs.actionlint

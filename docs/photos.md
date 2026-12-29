@@ -2,11 +2,7 @@
 
 `photos/` turns a folder of ordinary photos into a scan. The Studio starts it with *Rooms from photos*. On its own it explains its arguments when it is started without any.
 
-It has to lie beside the Studio, in `Photos/`. `Builds.cs` puts it there if it was published before:
-
-```sh
-dotnet publish photos/src -c Release -r win-x64 --self-contained -o photos/bin/win-x64
-```
+It is part of the Studio, in `Photos/`. `Builds.cs` puts it there if `nix develop .#release -c scripts/pack photos` has made it before.
 
 ## What it needs
 

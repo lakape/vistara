@@ -19,3 +19,4 @@ All notable user-visible changes to this project are documented here.
 - App for Android phones: see, walk through and change the home, and turn 3D files and product photos from the share menu into furniture. Not yet tried on a real phone. (#63)
 - The Android app sends photos of rooms to the Studio, which builds the rooms from them. (#64)
 - The Studio builds the house from outside from drone photos and lays it around the rooms. It is what the windows show, also in VR. Not yet tried with real drone photos. (#67)
+- The Studio also runs on Linux. The build for macOS is there too, not yet tried on a Mac. (#69)

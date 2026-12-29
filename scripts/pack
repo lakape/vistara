@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# scripts/pack photos     publishes the photo program to photos/bin/, from where Builds.cs takes it. Comes before the builds in Unity.
+# scripts/pack <version>  makes dist-release/ from what is in unity/Build/, with the licences of everything that is inside, and checksums.
+# Runs in `nix develop .#release`.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+what=${1:?usage: scripts/pack photos|<version>}
+
+if [[ $what == photos ]]; then
+  for system in win-x64 linux-x64 osx-arm64; do
+    rm -rf "photos/bin/$system"
+    # Without the folder of the packs all of them come from Microsoft. Those of Nix need Nix.
+    dotnet publish photos/src -c Release -r "$system" --self-contained -o "photos/bin/$system" -p:DebugType=none -p:NetCoreTargetingPackRoot=/nowhere -p:AllowMissingPrunePackageData=true --nologo --verbosity quiet
+  done
+  if grep -rl /nix/store photos/bin; then
+    echo "These need Nix." >&2
+    exit 1
+  fi
+  exit
+fi
+
+[[ $what =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || {
+  echo "Not a version: $what" >&2
+  exit 2
+}
+out=$PWD/dist-release
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+rm -rf "$out"
+mkdir "$out"
+# Says which packages are in the photo program.
+dotnet restore photos/src -r linux-x64 -p:SelfContained=true --verbosity quiet
+
+# The licences of the packages of Unity and of .NET, each in a folder that is called like the package.
+notices() {
+  mkdir -p "$1/Licenses"
+  cp LICENSE "$1/Licenses/Vistara.txt"
+  local file package
+  while IFS= read -r file; do
+    package=$(basename "$(dirname "$file")")
+    mkdir -p "$1/Licenses/${package%@*}"
+    cp "$file" "$1/Licenses/${package%@*}/"
+  done < <(find unity/Assets/Plugins unity/Library/PackageCache -maxdepth 2 -type f \( -iname 'LICENSE*' -o -iname 'Third*Party*' \) ! -name '*.meta')
+  while IFS= read -r file; do
+    package=$(basename "$(dirname "$(dirname "$file")")")
+    mkdir -p "$1/Licenses/$package"
+    cp "$file" "$1/Licenses/$package/"
+  done < <(jq -r '(.libraries | to_entries[] | select(.value.type == "package") | .value.path),
+    (.project.frameworks[].downloadDependencies[] | select(.name | startswith("Microsoft.NETCore.App.Runtime")) |
+      "\(.name | ascii_downcase)/\(.version | ltrimstr("[") | split(",")[0])")' photos/src/obj/project.assets.json |
+    while IFS= read -r path; do
+      find "${NUGET_PACKAGES:-$HOME/.nuget/packages}/$path" -maxdepth 1 -type f \( -iname 'LICENSE*' -o -iname 'Third*Party*' -o -iname '*NOTICE*' \)
+    done)
+  chmod -R u+w "$1/Licenses"
+}
+
+# A copy without what Unity puts there for the developer.
+take() {
+  mkdir -p "$2"
+  tar -C "$1" --exclude='*_BackUpThisFolder_*' --exclude='*_DoNotShip' --exclude='*.pdb' -cf - . | tar -C "$2" -xf -
+  find "$2" -type d -exec chmod 755 {} +
+  find "$2" -type f -exec chmod 644 {} +
+}
+
+if [[ -d unity/Build/Windows ]]; then
+  name=Vistara-$what-windows-x64
+  take unity/Build/Windows "$work/$name"
+  notices "$work/$name"
+  (cd "$work" && zip -qr "$out/$name.zip" "$name")
+fi
+if [[ -d unity/Build/Linux ]]; then
+  name=Vistara-$what-linux-x64
+  take unity/Build/Linux "$work/$name"
+  notices "$work/$name"
+  chmod 755 "$work/$name/Vistara.x86_64" "$work/$name/Photos/vistara-photos"
+  tar -C "$work" --owner=0 --group=0 --numeric-owner -czf "$out/$name.tar.gz" "$name"
+fi
+if [[ -d unity/Build/macOS/Vistara.app ]]; then
+  name=Vistara-$what-macos-arm64
+  take unity/Build/macOS "$work/$name"
+  app=$work/$name/Vistara.app
+  notices "$app/Contents/Resources"
+  chmod 755 "$app"/Contents/MacOS/* "$app/Contents/Resources/Photos/vistara-photos"
+  # Signed by nobody, but without any signature a Mac with an Apple chip does not start it at all.
+  rcodesign sign "$app" >"$work/sign.log" 2>&1 || {
+    cat "$work/sign.log" >&2
+    exit 1
+  }
+  (cd "$work" && zip -qry "$out/$name.zip" "$name")
+fi
+for app in Headset Phone; do
+  [[ -f unity/Build/$app/Vistara.apk ]] || continue
+  name=Vistara-$what-$(tr '[:upper:]' '[:lower:]' <<<"$app").apk
+  cp "unity/Build/$app/Vistara.apk" "$out/$name"
+done
+cd "$out"
+sha256sum -- * >SHA256SUMS.txt
+cat SHA256SUMS.txt

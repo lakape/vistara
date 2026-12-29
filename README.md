@@ -33,6 +33,8 @@ nix develop
 ./check
 ```
 
+The Studio, the VR app and the Android app are the Unity project in `unity/`. To build them, run `nix develop .#release -c scripts/pack photos`, then the methods of `Vistara.Editor.Builds` in Unity, then `scripts/pack <version>` in the same shell. It puts everything into `dist-release/`.
+
 The iPhone app is in `ios/` and needs a Mac with Xcode: `ios/test` builds and tests it.
 
 ## Documentation
