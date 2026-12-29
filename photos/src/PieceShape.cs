@@ -21,9 +21,9 @@ sealed class PieceShape
         (this.network, this.photo, this.share, this.cancel) = (network, photo, share, cancel);
 
     /// Stands upright with its front to positive z.
-    public static byte[] Make(Image picture, Vec3 size, string folder, CancellationToken cancel)
+    public static byte[] Make((Image Picture, byte[]? Cover) from, Vec3 size, string folder, CancellationToken cancel)
     {
-        var cut = new PhotoPiece(picture.Width, picture.Height, picture.Pixels);
+        var cut = new PhotoPiece(from.Picture.Width, from.Picture.Height, from.Picture.Pixels, from.Cover);
         if (!cut.HasGround)
             throw new Problem("no_ground");
         var (photo, share) = cut.Framed(ShapeNetwork.Side, ShapeNetwork.Fills);
