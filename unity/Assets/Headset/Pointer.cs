@@ -103,7 +103,7 @@ namespace Vistara.Headset
                     work.Tape.Press(hit, this);
             }
             else if (pulls && !work.Tape.IsOn)
-                work.Choose(hits ? hit : (RaycastHit?)null);
+                work.Choose(Ray, hits ? hit : (RaycastHit?)null);
             if (grips && part is { IsSurface: false } && work.Project.Furniture.FirstOrDefault(f => f.Id == part.Id) is { } furniture)
                 Grab(furniture, hit);
         }

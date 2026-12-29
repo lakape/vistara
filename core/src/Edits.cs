@@ -60,6 +60,7 @@ namespace Vistara.Core
             Furniture _ => p with { Furniture = Apply(p.Furniture, change) },
             Light _ => p with { Lights = Apply(p.Lights, change) },
             Plan _ => p with { Plans = Apply(p.Plans, change) },
+            Note _ => p with { Notes = Apply(p.Notes, change) },
             Daylight _ => p with { Daylight = change.After as Daylight ?? throw new FormatException("Daylight cannot be deleted.") },
             _ => throw new FormatException("This part cannot be edited."),
         };
@@ -131,7 +132,7 @@ namespace Vistara.Core
     sealed class ChangeConverter : JsonConverter<Change>
     {
         static readonly Dictionary<string, Type> Kinds =
-            new[] { typeof(Room), typeof(Material), typeof(Furniture), typeof(Light), typeof(Plan), typeof(Daylight) }.ToDictionary(t => t.Name.ToLowerInvariant());
+            new[] { typeof(Room), typeof(Material), typeof(Furniture), typeof(Light), typeof(Plan), typeof(Note), typeof(Daylight) }.ToDictionary(t => t.Name.ToLowerInvariant());
 
         public override void WriteJson(JsonWriter writer, Change? change, JsonSerializer serializer)
         {

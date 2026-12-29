@@ -47,7 +47,7 @@ namespace Vistara.Headset
                 messageUntil = 0;
             }
             Measure();
-            var state = (app.IsOpen, app.Selected, app.Project, app.Body.Height, settings, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Body.Height, settings, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.PlacesNote);
             if (IsUsed || (!changed && state.Equals(drawn)))
                 return;
             (drawn, changed) = (state, false);

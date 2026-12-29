@@ -77,6 +77,7 @@ static class Sample
             Lamp,
         ],
         Lights = [new() { Id = "lamp-light", Name = "Floor lamp", Position = new(0.5, 1.5, 3.5), Furniture = "lamp" }],
+        Notes = [new() { Id = "note", Text = "Blue would be nice here", Position = new(2, 1.5, 4) }],
     };
 
     public static readonly Scan Scan = new()

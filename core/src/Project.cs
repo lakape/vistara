@@ -62,6 +62,7 @@ namespace Vistara.Core
         public IReadOnlyList<Furniture> Furniture { get; init; } = Array.Empty<Furniture>();
         public IReadOnlyList<Light> Lights { get; init; } = Array.Empty<Light>();
         public IReadOnlyList<Plan> Plans { get; init; } = Array.Empty<Plan>();
+        public IReadOnlyList<Note> Notes { get; init; } = Array.Empty<Note>();
     }
 
     public sealed record Room : Part
@@ -169,6 +170,18 @@ namespace Vistara.Core
         public Vec2 Size { get; init; }
         /// Of the floor it shows.
         public double Level { get; init; }
+    }
+
+    /// A thought where it belongs.
+    public sealed record Note : Part
+    {
+        public string Text { get; init; } = "";
+        public bool Done { get; init; }
+        /// In the room, or from the middle of its furniture in shares of the size. So moving the piece does not change the note,
+        /// and cannot replace a text that somebody else is writing.
+        public Vec3 Position { get; init; }
+        /// May be gone already if 2 devices worked at the same time. The note then has no place, but its text is not lost.
+        public string? Furniture { get; init; }
     }
 
     public enum LightKind { Point, Spot, Area }

@@ -20,6 +20,7 @@ Planned features are in [plan.md](plan.md).
 | --- | --- |
 | `F` | Overview or walk |
 | `M` | Measure |
+| `N` | Add a note |
 | `Q` `E` | Rotate the selected furniture by 15° |
 | `Ctrl Z`, `Ctrl Y` | Undo, redo |
 | `Ctrl D`, `Del` | Duplicate, delete |
@@ -28,6 +29,8 @@ Planned features are in [plan.md](plan.md).
 **What does not fit.** With nothing selected, the panel lists passages below 60 cm, doors that hit furniture, and furniture that stands in other furniture or in a wall. Each one has a sign in the room, also in VR. Choosing one in the list goes there. A chair under a table or something on a shelf does not count.
 
 **Measure.** Choose two points on any surface. A line that is nearly at a right angle to the first surface becomes exactly that, which gives the width of a room or a niche. In VR, *Measure* is on the panel and the trigger sets the points. If the line has another length in reality, type it in the Studio: the whole home gets that scale. Furniture that was added keeps its size and only moves along.
+
+**Notes.** *Add note* or `N`, then choose a point on a wall, on the floor or on a piece of furniture, and type. A note on furniture moves along with it, and is deleted with it. The panel lists all notes and leads to each one. *Done* takes a note out of the room, but it stays in the list. In VR there are short texts to choose from, and the Studio can change them later.
 
 **Furniture.** Sizes can be typed in any unit, for example `1.2 m`, `120` or `4 ft 1 in`. A number alone is centimetres, or inches with imperial units. With *Keep proportions* the other 2 sizes follow. A lamp that belongs to a piece moves with it.
 

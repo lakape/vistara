@@ -21,7 +21,7 @@ namespace Vistara.Core
 
         public static Edit Delete(Project project, Furniture furniture) => new Edit
         {
-            Changes = project.Lights.Where(l => l.Furniture == furniture.Id).Cast<Part>().Append(furniture).Select(Change.Delete).ToArray(),
+            Changes = project.Lights.Where(l => l.Furniture == furniture.Id).Cast<Part>().Concat(project.Notes.Where(n => n.Furniture == furniture.Id)).Append(furniture).Select(Change.Delete).ToArray(),
         };
 
         /// The copy stands beside the piece. Returns its id too, to select it.
@@ -33,6 +33,27 @@ namespace Vistara.Core
             foreach (var light in project.Lights.Where(l => l.Furniture == furniture.Id))
                 parts.Add(light with { Id = Part.NewId(), Furniture = copy.Id, Position = Add(light.Position, aside) });
             return (new Edit { Changes = parts.Select(Change.Add).ToArray() }, copy.Id);
+        }
+
+        /// A new note at a point of a piece, or of the room.
+        public static Note Pin(Vec3 place, Furniture? piece)
+        {
+            var note = new Note { Id = Part.NewId(), Position = place };
+            if (piece == null)
+                return note;
+            var local = Turn(Inverse(piece.Rotation), Add(place, piece.Position, -1));
+            return note with { Furniture = piece.Id, Position = new Vec3(local.X / piece.Size.X, local.Y / piece.Size.Y, local.Z / piece.Size.Z) };
+        }
+
+        /// Where a note is in the home. Null if its piece is gone.
+        public static Vec3? PlaceOf(Project project, Note note)
+        {
+            if (note.Furniture == null)
+                return note.Position;
+            if (!(project.Furniture.FirstOrDefault(f => f.Id == note.Furniture) is { } piece))
+                return null;
+            var local = new Vec3(note.Position.X * piece.Size.X, note.Position.Y * piece.Size.Y, note.Position.Z * piece.Size.Z);
+            return Add(piece.Position, Turn(piece.Rotation, local));
         }
 
         /// Colours only what was asked for, also if it shares its material with other walls. Null if it has this colour already.
@@ -112,6 +133,8 @@ namespace Vistara.Core
             }
             foreach (var plan in project.Plans)
                 changes.Add(Change.Replace(plan, plan with { Corner = Times(plan.Corner, by), Size = Times(plan.Size, by), Level = plan.Level * by }));
+            foreach (var note in project.Notes.Where(n => n.Furniture == null))
+                changes.Add(Change.Replace(note, note with { Position = Add(default, note.Position, by) }));
             return new Edit { Changes = changes };
         }
 

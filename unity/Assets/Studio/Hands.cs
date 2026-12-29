@@ -49,7 +49,7 @@ namespace Vistara.Studio
             if (mouse.leftButton.wasPressedThisFrame && !overInterface)
             {
                 (pressed, moved, pressedAt, piece) = (true, false, at, null);
-                if (!app.Tape.IsOn && Hit(at, out var hit) is { IsSurface: false } part && app.Project.Furniture.Any(f => f.Id == part.Id))
+                if (!app.Tape.IsOn && !app.PlacesNote && Hit(at, out var hit) is { IsSurface: false } part && app.Project.Furniture.Any(f => f.Id == part.Id))
                     Grab(part.Id, hit.point);
             }
             if (pressed && mouse.leftButton.isPressed)
@@ -86,7 +86,7 @@ namespace Vistara.Studio
         {
             var hits = Hit(at, out var hit) != null;
             if (!app.Tape.IsOn)
-                app.Choose(hits ? hit : (RaycastHit?)null);
+                app.Choose(app.Rig.Camera.ScreenPointToRay(at), hits ? hit : (RaycastHit?)null);
             else if (hits)
                 app.Tape.Press(hit, this);
         }
@@ -139,13 +139,15 @@ namespace Vistara.Studio
                     app.Cancel();
                     (pressed, piece) = (false, null);
                 }
-                else if (app.Tape.IsOn)
-                    app.Tape.IsOn = false;
+                else if (app.Tape.IsOn || app.PlacesNote)
+                    app.Measure(false);
                 else
                     app.Select(null);
             }
             if (keys.mKey.wasPressedThisFrame)
-                app.Tape.IsOn = !app.Tape.IsOn;
+                app.Measure(!app.Tape.IsOn);
+            if (keys.nKey.wasPressedThisFrame && !app.Table.IsOn)
+                app.PlaceNote(!app.PlacesNote);
             if (keys.fKey.wasPressedThisFrame)
                 app.Show(app.Rig.Walks ? StudioView.Overview : StudioView.Walk);
             if (keys.qKey.wasPressedThisFrame)
