@@ -60,7 +60,7 @@ namespace Vistara.Studio
             }
         }
 
-        /// The model as a GLB, or the reason why there is none, a key of the texts is "shape.failed." and this.
+        /// The model as a GLB, or the reason why there is none, a key of the texts is "photos.failed." and this.
         public static async Task<(byte[]? Glb, string? Failed)> Make(string photo, Vec3 size, CancellationToken cancel)
         {
             var file = Path.Combine(Path.GetTempPath(), "vistara-" + Guid.NewGuid().ToString("N") + ".glb");

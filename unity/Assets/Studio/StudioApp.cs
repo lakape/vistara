@@ -487,7 +487,7 @@ namespace Vistara.Studio
                     return false;
                 if (glb == null)
                 {
-                    Say(failed is "no_ground" or "no_shape" ? "shape.failed." + failed : "shape.failed.internal");
+                    Say(failed == "internal" ? "shape.failed.internal" : "photos.failed." + failed);
                     return false;
                 }
                 var (asset, _) = await KeepModel(glb);
