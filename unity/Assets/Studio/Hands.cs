@@ -31,8 +31,10 @@ namespace Vistara.Studio
         {
             if (app.IsOpen)
             {
-                if (Mouse.current is { } mouse)
-                    Point(mouse);
+                if (Mouse.current is { } mouse && app.Table.IsOn)
+                    app.Table.Point(mouse, ui.Covers(mouse.position.ReadValue()), Keyboard.current?.shiftKey.isPressed == true);
+                else if (Mouse.current != null)
+                    Point(Mouse.current);
                 if (Keyboard.current is { } keys && !ui.IsTyping)
                     Press(keys);
             }
@@ -122,11 +124,17 @@ namespace Vistara.Studio
                     app.Duplicate();
                 return;
             }
+            if (app.Table.IsOn && keys.enterKey.wasPressedThisFrame && app.Table.Corners > 2)
+                app.Table.CloseRoom();
+            if (keys.backspaceKey.wasPressedThisFrame && app.Table.StepBack())
+                return;
             if (keys.deleteKey.wasPressedThisFrame || keys.backspaceKey.wasPressedThisFrame)
                 app.Delete();
             if (keys.escapeKey.wasPressedThisFrame)
             {
-                if (app.HasPreview)
+                if (app.Table.IsOn)
+                    app.Table.Escape();
+                else if (app.HasPreview)
                 {
                     app.Cancel();
                     (pressed, piece) = (false, null);
@@ -139,7 +147,7 @@ namespace Vistara.Studio
             if (keys.mKey.wasPressedThisFrame)
                 app.Tape.IsOn = !app.Tape.IsOn;
             if (keys.fKey.wasPressedThisFrame)
-                app.Rig.Walk(!app.Rig.Walks);
+                app.Show(app.Rig.Walks ? StudioView.Overview : StudioView.Walk);
             if (keys.qKey.wasPressedThisFrame)
                 Rotate(-15);
             if (keys.eKey.wasPressedThisFrame)

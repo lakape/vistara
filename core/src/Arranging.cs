@@ -105,6 +105,8 @@ namespace Vistara.Core
                 }
                 changes.Add(Change.Replace(light, isAdded || !(light.Area is { } area) ? after : after with { Area = Times(area, by) }));
             }
+            foreach (var plan in project.Plans)
+                changes.Add(Change.Replace(plan, plan with { Corner = Times(plan.Corner, by), Size = Times(plan.Size, by), Level = plan.Level * by }));
             return new Edit { Changes = changes };
         }
 

@@ -10,6 +10,9 @@ namespace Vistara.Studio
     public sealed class Rig : MonoBehaviour
     {
         const float Radius = 0.2f;
+        /// The right side is positive x of the home, the lower side positive z.
+        public static readonly Quaternion Down = Quaternion.Euler(90, 180, 0);
+        static readonly float HalfHeight = Mathf.Tan(20 * Mathf.Deg2Rad);
 
         Camera eye = null!;
         CharacterController body = null!;
@@ -17,9 +20,13 @@ namespace Vistara.Studio
         Vector3 target;
         float distance = 10, yaw = 35, pitch = 50;
         Quaternion look = Quaternion.identity;
+        /// Fills the picture until the user moves it.
+        Plan? fit;
 
         public Camera Camera => eye;
         public bool Walks { get; private set; }
+        /// Straight from above and without perspective, the way a floor plan is drawn.
+        public bool IsFlat { get; private set; }
         public EyeHeight Height { get; set; }
 
         float EyeLevel => Height switch { EyeHeight.Sitting => 1.2f, EyeHeight.Child => 1.1f, _ => 1.65f };
@@ -46,7 +53,8 @@ namespace Vistara.Studio
         /// Shows the whole home.
         public void Frame(Project project)
         {
-            Walks = body.enabled = false;
+            (Walks, IsFlat, fit) = (false, false, null);
+            body.enabled = false;
             var corners = project.Rooms.SelectMany(r => r.Floor.Select(c => c.ToUnity(r.Level))).ToArray();
             if (corners.Length == 0)
                 corners = project.Furniture.Select(f => f.Position.ToUnity()).DefaultIfEmpty(Vector3.zero).ToArray();
@@ -62,10 +70,25 @@ namespace Vistara.Studio
             Place();
         }
 
+        public void Lay(Plan plan)
+        {
+            (Walks, IsFlat, fit) = (false, true, plan);
+            body.enabled = false;
+            Fit();
+        }
+
+        void Fit()
+        {
+            var plan = fit!;
+            target = new Vec2(plan.Corner.X + plan.Size.X / 2, plan.Corner.Y + plan.Size.Y / 2).ToUnity(plan.Level);
+            distance = Mathf.Max((float)plan.Size.Y, (float)plan.Size.X / eye.aspect) * 0.53f / HalfHeight;
+            Place();
+        }
+
         /// The home got another scale, seen from the same place in it.
         public void Scale(float by)
         {
-            (target, distance) = (target * by, distance * by);
+            (target, distance, fit) = (target * by, distance * by, null);
             if (Walks)
             {
                 body.enabled = false;
@@ -137,16 +160,28 @@ namespace Vistara.Studio
         {
             if (Walks)
                 return;
+            fit = pixels == Vector2.zero ? fit : null;
+            if (IsFlat)
+            {
+                target -= Down * pixels * (eye.orthographicSize * 2 / eye.pixelHeight);
+                Place();
+                return;
+            }
             var forward = Quaternion.Euler(0, yaw, 0);
             target -= forward * new Vector3(pixels.x, 0, pixels.y) * (distance * 0.0012f);
             Place();
         }
 
-        public void Zoom(float steps)
+        /// What is below the pointer stays there on a plan.
+        public void Zoom(float steps, Vector2? pointer = null)
         {
-            if (Walks)
+            if (Walks || steps == 0)
                 return;
-            distance = Mathf.Clamp(distance * Mathf.Pow(0.88f, steps), 1, 80);
+            var before = distance;
+            distance = Mathf.Clamp(distance * Mathf.Pow(0.88f, steps), 1, IsFlat ? 180 : 80);
+            if (IsFlat && pointer is { } at)
+                target += (target - Vector3.Scale(eye.ScreenPointToRay(at).origin, new Vector3(1, 0, 1)) - Vector3.up * target.y) * (distance / before - 1);
+            fit = null;
             Place();
         }
 
@@ -175,18 +210,23 @@ namespace Vistara.Studio
         {
             if (Walks)
             {
+                eye.orthographic = false;
                 (body.height, body.center) = (EyeLevel, Vector3.up * (EyeLevel / 2 + 0.05f));
                 eye.transform.SetPositionAndRotation(transform.position + Vector3.up * EyeLevel, look);
                 eye.fieldOfView = 70;
                 return;
             }
-            var turn = Quaternion.Euler(pitch, yaw, 0);
+            (eye.orthographic, eye.orthographicSize) = (IsFlat, distance * HalfHeight);
+            eye.GetComponent<UniversalAdditionalCameraData>().renderPostProcessing = !IsFlat;
+            var turn = IsFlat ? Down : Quaternion.Euler(pitch, yaw, 0);
             eye.transform.SetPositionAndRotation(target - turn * Vector3.forward * distance, turn);
             eye.fieldOfView = 40;
         }
 
         void LateUpdate()
         {
+            if (fit != null)
+                Fit();
             // Outside of a home there is nothing to see, so it is calm. Through a window it is the sky.
             var levels = new LightLevels(app.Project);
             var day = Mathf.Clamp01((float)levels.Sun.SkyLux / 8000);

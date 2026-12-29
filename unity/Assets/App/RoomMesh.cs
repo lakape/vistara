@@ -173,7 +173,7 @@ namespace Vistara.App
         }
 
         /// Cuts off one ear after the other. Floors have few corners.
-        static IEnumerable<(int, int, int)> Triangles(Vector3[] corners)
+        public static IEnumerable<(int, int, int)> Triangles(Vector3[] corners)
         {
             static float Cross(Vector3 a, Vector3 b, Vector3 c) => (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
             var left = Enumerable.Range(0, corners.Length).ToList();
