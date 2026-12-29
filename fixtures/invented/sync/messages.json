@@ -106,5 +106,11 @@
     "name": "Unpaired",
     "from": "studio",
     "content": "{}\n"
+  },
+  {
+    "kind": 19,
+    "name": "ScanWaits",
+    "from": "studio",
+    "content": "{\n  \"id\": \"flat\"\n}\n"
   }
 ]

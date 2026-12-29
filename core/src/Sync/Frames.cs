@@ -23,7 +23,7 @@ namespace Vistara.Core.Sync
     sealed class Frames : IDisposable
     {
         public const int MostPlain = ushort.MaxValue - Cipher.Tag;
-        public const byte Version = 1;
+        public const byte Version = 2;
 
         static readonly byte[] Magic = Bytes.Ascii("vistara");
 

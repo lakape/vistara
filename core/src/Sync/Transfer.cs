@@ -214,7 +214,7 @@ namespace Vistara.Core.Sync
         {
             if (!IsAcceptable(offer) || (!scans.ContainsKey(offer.Id) && scans.Count >= MostOffers))
             {
-                send(new ScanResult { Id = Rules.IsId(offer.Id) ? offer.Id : "" });
+                send(new ScanResult { Id = Rules.IsId(offer.Id) ? offer.Id : "", Reason = IsAcceptable(offer) ? (ScanProblem?)null : ScanProblem.Unfit });
                 return;
             }
             if (scans.ContainsKey(offer.Id))
@@ -223,6 +223,8 @@ namespace Vistara.Core.Sync
             scans.Add(offer.Id, scan);
             if (clock() >= stoppedUntil)
                 Start(scan);
+            else
+                send(new ScanWaits { Id = offer.Id });
             Ask();
         }
 
@@ -252,7 +254,7 @@ namespace Vistara.Core.Sync
                 }
                 // Another phone can have used the id. "Arrived" would let it delete a scan that is nowhere else.
                 scans.Remove(id);
-                send(new ScanResult { Id = id, Ok = same });
+                send(new ScanResult { Id = id, Ok = same, Reason = same ? (ScanProblem?)null : ScanProblem.Taken });
                 return;
             }
             // Another connection may still be busy with it. The next tick tries again.
@@ -446,9 +448,9 @@ namespace Vistara.Core.Sync
             if (--scan.Left > 0)
                 return;
             var folderOf = Unfinished(item.Scan);
-            if (!IsComplete(folderOf, scan.Offer))
+            if (ProblemOf(folderOf, scan.Offer) is { } problem)
             {
-                Refuse(item.Scan);
+                Refuse(item.Scan, problem);
                 return;
             }
             Directory.Move(folderOf, folder.ScanFolder(item.Scan));
@@ -458,16 +460,20 @@ namespace Vistara.Core.Sync
             send(new ScanResult { Id = item.Scan, Ok = true });
         }
 
-        static bool IsComplete(string path, ScanOffer offer)
+        static ScanProblem? ProblemOf(string path, ScanOffer offer)
         {
             try
             {
                 var scan = ProjectFolder.ReadScan(path);
-                return scan.Id == offer.Id && new HashSet<string>(FilesOf(scan)).SetEquals(offer.Files.Select(f => f.Name));
+                return scan.Id == offer.Id && new HashSet<string>(FilesOf(scan)).SetEquals(offer.Files.Select(f => f.Name)) ? (ScanProblem?)null : ScanProblem.Damaged;
             }
-            catch (Exception e) when (e is FormatException || e is NewerFormatException || e is NullReferenceException || e is ArgumentException)
+            catch (NewerFormatException)
             {
-                return false;
+                return ScanProblem.Newer;
+            }
+            catch (Exception e) when (e is FormatException || e is NullReferenceException || e is ArgumentException)
+            {
+                return ScanProblem.Damaged;
             }
         }
 
@@ -475,7 +481,7 @@ namespace Vistara.Core.Sync
         {
             if (item.Scan != null)
             {
-                Refuse(item.Scan);
+                Refuse(item.Scan, ScanProblem.Damaged);
                 return;
             }
             Drop(item);
@@ -483,7 +489,7 @@ namespace Vistara.Core.Sync
             Unclaim(item.Name);
         }
 
-        void Refuse(string id)
+        void Refuse(string id, ScanProblem reason)
         {
             foreach (var item in items.Concat(asked.Select(a => a.Item)).Append(next).Append(writing).OfType<Item>().Where(i => i.Scan == id).ToArray())
                 Drop(item);
@@ -498,7 +504,7 @@ namespace Vistara.Core.Sync
             scans.Remove(id);
             Unclaim(ClaimOf(id));
             notices.Add(new Notice(NoticeKind.ScanRefused, id));
-            send(new ScanResult { Id = id });
+            send(new ScanResult { Id = id, Reason = reason });
         }
 
         void Drop(Item item)
@@ -522,6 +528,8 @@ namespace Vistara.Core.Sync
                 scan.Started = false;
             stoppedUntil = clock() + RetryMilliseconds;
             notices.Add(new Notice(NoticeKind.StorageFailed));
+            foreach (var scan in scans.Keys)
+                send(new ScanWaits { Id = scan });
         }
 
         /// A dot is not allowed in the id of a scan, so this folder is never taken for one.

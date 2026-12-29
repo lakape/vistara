@@ -77,12 +77,12 @@ final class SyncTests: XCTestCase {
     func testMessagesMatchTheVectors() throws {
         struct Example: Decodable { var kind: UInt8, name, from, content: String }
         let examples: [Example] = try vector("messages.json")
-        XCTAssertEqual(examples.map(\.kind), Array(1...18))
+        XCTAssertEqual(examples.map(\.kind), Array(1...19))
         let file = Message.ScanOffer.File(name: "scan.json", size: 5, hash: "a0d5b1d283deb3666314daff4bcc72968cbb13cf3f23434b633f936f78977879")
         let known: [UInt8: Message] = [
             1: .open(.init(project: "invented", log: "log-1")), 12: .ping, 13: .scanOffer(.init(id: "flat", files: [file])),
             14: .scanResult(.init(id: "flat", ok: true)), 15: .get(.init(scan: "flat", name: "scan.json", from: 0, count: 61440)),
-            16: .data(from: 0, size: 5, content: Data("scan\n".utf8)), 17: .missing, 18: .unpaired,
+            16: .data(from: 0, size: 5, content: Data("scan\n".utf8)), 17: .missing, 18: .unpaired, 19: .scanWaits(.init(id: "flat")),
         ]
         for example in examples {
             let content = example.kind == 16 ? Data(hex: example.content) : Data(example.content.utf8)
@@ -98,7 +98,7 @@ final class SyncTests: XCTestCase {
                 XCTAssertEqual(try JSONSerialization.jsonObject(with: mine.dropFirst()) as? NSDictionary,
                                try JSONSerialization.jsonObject(with: content) as? NSDictionary, example.name)
             }
-            if [1, 12, 14, 15, 18].contains(example.kind) { XCTAssertEqual(try Message(bytes), message) } else { XCTAssertThrowsError(try Message(bytes)) }
+            if [1, 12, 14, 15, 18, 19].contains(example.kind) { XCTAssertEqual(try Message(bytes), message) } else { XCTAssertThrowsError(try Message(bytes)) }
         }
         for bad in ["\u{0C}", "\u{0C}{\"x\": 1}", "\u{0E}{\"id\": \"flat\"}", "\u{0E}{\"id\": \"flat\", \"ok\": true, \"x\": 1}", "\u{13}{}", "\u{00}{}", ""] {
             XCTAssertThrowsError(try Message(Data(bad.utf8)))
@@ -215,8 +215,8 @@ final class SyncTests: XCTestCase {
             try await Task.sleep(for: .seconds(1))
         }
         try Data("secret".utf8).write(to: root.appending(path: "secret"))
-        let arrived = try await Session.deliver(scan, over: self.open(studio), me: paired(studio)) { _ in }
-        XCTAssertFalse(arrived)
+        let result = try await Session.deliver(scan, over: self.open(studio), me: paired(studio)) { _ in }
+        XCTAssertFalse(result.ok)
         await fulfillment(of: [answers], timeout: 1)
     }
 
@@ -297,8 +297,8 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(scan.offer.files.map(\.name), ["mesh.ply", "photos/0001.jpg", "depth/0001.png", "scan.json"])
         let target = root.appending(path: "target")
         let studio = try await TestStudio { _ = try await $0.fetch(try await $0.shake($1).0, into: target) }
-        let arrived = try await Session.deliver(scan, over: self.open(studio), me: paired(studio)) { _ in }
-        XCTAssertTrue(arrived)
+        let result = try await Session.deliver(scan, over: self.open(studio), me: paired(studio)) { _ in }
+        XCTAssertTrue(result.ok)
         for file in scan.offer.files {
             XCTAssertEqual(try Data(contentsOf: target.appending(path: file.name)), try Data(contentsOf: folder.url.appending(path: file.name)))
         }
@@ -336,19 +336,33 @@ final class SyncTests: XCTestCase {
     func testUnpairedAndRefusedScansSayWhy() async throws {
         let folder = try scan(bytes: 100)
         let target = root.appending(path: "target")
-        let refusing = try await TestStudio { _ = try await $0.fetch(try await $0.shake($1).0, into: target, result: false) }
+        let refusing = try await TestStudio { _ = try await $0.fetch(try await $0.shake($1).0, into: target, refuses: "damaged") }
+        let strange = try await TestStudio { _ = try await $0.fetch(try await $0.shake($1).0, into: target, refuses: "from later") }
         let unpaired = try await TestStudio { try await $0.shake($1).0.send(.unpaired) }
         let link = link()
         link.open()
         link.send(folder)
         XCTAssertEqual(link.states["flat"], .queued)
         try await until { link.states["flat"] == .failed(.unpaired) }
-        for (studio, problem) in [(refusing, StudioLink.Problem.refused), (unpaired, .unpaired)] {
+        for (studio, problem) in [(refusing, StudioLink.Problem.damaged), (strange, .refused), (unpaired, .unpaired)] {
             try link.add(PairedStudio(key: studio.publicKey, since: .now, address: studio.address))
             link.send(folder)
             try await until { link.states["flat"] == .failed(problem) }
             if problem == .unpaired { XCTAssertEqual(link.paired, []) } else { try link.remove(link.paired[0]) }
         }
+    }
+
+    @MainActor
+    func testAFullStudioSaysSoAndGoesOn() async throws {
+        let folder = try scan(bytes: 100)
+        let target = root.appending(path: "target")
+        let studio = try await TestStudio { _ = try await $0.fetch(try await $0.shake($1).0, into: target, waits: true) }
+        let link = link()
+        try link.add(PairedStudio(key: studio.publicKey, since: .now, address: studio.address))
+        link.open()
+        link.send(folder)
+        try await until { link.states["flat"] == .blocked(0) }
+        try await until { link.states["flat"] == .arrived }
     }
 
     func testAStudioThatIsGoneHoldsNobodyUp() async throws {

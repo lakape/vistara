@@ -131,13 +131,14 @@ public sealed class SyncTest(ITestOutputHelper output) : IDisposable
             ("both", new Data { From = 0, Size = 5, Content = Bytes.Ascii("scan\n") }),
             ("both", new Missing()),
             ("studio", new Unpaired()),
+            ("studio", new ScanWaits { Id = "flat" }),
         }.Select(m =>
         {
             var bytes = Wire.Encode(m.Message);
             Assert.Equal(bytes, Wire.Encode(Wire.Decode(bytes)));
             return new MessageVector(bytes[0], m.Message.GetType().Name, m.From, m.Message is Data ? Bytes.Hex(bytes[1..]) : Encoding.UTF8.GetString(bytes[1..]));
         }).ToArray();
-        Assert.Equal(Enumerable.Range(1, 18), messages.Select(m => m.Kind));
+        Assert.Equal(Enumerable.Range(1, 19), messages.Select(m => m.Kind));
 
         foreach (var (file, content) in new (string, object)[] { ("pairing.json", pairing), ("session.json", session), ("messages.json", messages) })
         {
@@ -779,6 +780,7 @@ public sealed class SyncTest(ITestOutputHelper output) : IDisposable
         }
 
         public ScanResult? Result { get; private set; }
+        public int Waits { get; private set; }
 
         public void Run(string[]? missing = null, int cut = int.MaxValue)
         {
@@ -788,6 +790,8 @@ public sealed class SyncTest(ITestOutputHelper output) : IDisposable
                 while (toDevice.TryDequeue(out var message))
                     if (message is ScanResult result)
                         Result = result;
+                    else if (message is ScanWaits)
+                        Waits++;
                     else
                         device.Receive(message);
                 if (!toStudio.TryDequeue(out var answer))
@@ -928,6 +932,7 @@ public sealed class SyncTest(ITestOutputHelper output) : IDisposable
         {
             wires.Run();
             Assert.False(wires.Result!.Ok);
+            Assert.Equal(ScanProblem.Damaged, wires.Result.Reason);
         }
         Assert.Empty(Directory.GetDirectories(Path.Combine(studio.Path, "scans")));
 
@@ -948,7 +953,7 @@ public sealed class SyncTest(ITestOutputHelper output) : IDisposable
             var answers = new List<object>();
             using var transfer = new Transfer(studio, new(), new ConcurrentDictionary<string, Outgoing>(), answers.Add, () => 0, new());
             transfer.Receive(bad);
-            Assert.False(Assert.IsType<ScanResult>(Assert.Single(answers)).Ok);
+            Assert.Equal((false, ScanProblem.Unfit), (Assert.IsType<ScanResult>(Assert.Single(answers)).Ok, ((ScanResult)answers[0]).Reason));
         }
         Assert.Empty(Directory.GetFiles(dir, "*evil*", SearchOption.AllDirectories));
     }
@@ -982,6 +987,8 @@ public sealed class SyncTest(ITestOutputHelper output) : IDisposable
         Assert.True(wires.Notices.TryTake(out var notice));
         Assert.Equal(NoticeKind.StorageFailed, notice.Kind);
         Assert.Null(wires.Result);
+        // The phone can say it as well.
+        Assert.Equal(1, wires.Waits);
         File.Delete(Path.Combine(studio.Path, "scans"));
         wires.Now = 20_000;
         wires.Run();

@@ -15,3 +15,4 @@ All notable user-visible changes to this project are documented here.
 - The Studio opens the building model of an architect (IFC) with its rooms, doors and windows. The rooms of every home can be changed from above, scanned ones too. (#57)
 - An AI assistant like Claude Code can build and change the open home: rooms, doors, furniture, colours and light, with undo for each step. (#58)
 - Doors and windows stay where they are when a corner of a room moves. (#58)
+- The iPhone says when the disk of the Studio is full, and why the Studio does not take a scan. (#61)

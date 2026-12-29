@@ -251,6 +251,9 @@ namespace Vistara.Core.Sync
                             lastStudio = (IPEndPoint)client.Client.RemoteEndPoint!;
                             used.Replica.Connect(open.Log, link.Send);
                             break;
+                        // It goes on by itself.
+                        case ScanWaits _:
+                            break;
                         case ScanResult result:
                             if (scans.TryRemove(result.Id, out _))
                                 Notices.Add(new Notice(result.Ok ? NoticeKind.ScanArrived : NoticeKind.ScanRefused, result.Id));

@@ -52,7 +52,7 @@ struct SendingLabel: View {
 
     private var progress: Double? {
         switch state {
-        case .sending(let progress): progress
+        case .sending(let progress), .blocked(let progress): progress
         case .searching(let progress): progress
         default: nil
         }
@@ -69,6 +69,7 @@ struct SendingLabel: View {
         case .searching(nil): return settings.text("link.searching")
         case .searching(let progress?): return settings.text("link.lost", percent(progress))
         case .sending(let progress): return settings.text("link.sending", percent(progress))
+        case .blocked: return settings.text("link.blocked")
         case .arrived: return settings.text("link.arrived")
         case .failed(let problem): return settings.text(problem.rawValue)
         }
@@ -77,6 +78,7 @@ struct SendingLabel: View {
     private var image: String {
         switch state {
         case .queued, .preparing: "clock"
+        case .blocked: "externaldrive.badge.exclamationmark"
         case .searching: "magnifyingglass"
         case .sending: "arrow.up"
         case .arrived: "checkmark.circle.fill"
