@@ -83,7 +83,8 @@ sealed class PieceShape
 
         static Matrix4x4 Turn(float yaw, float pitch) => Matrix4x4.CreateRotationX(pitch * MathF.PI / 180) * Matrix4x4.CreateRotationY(yaw * MathF.PI / 180);
 
-        float Score(float yaw, float pitch)
+        // Of its box only when the rough direction is still open: that is a little askew from the perspective.
+        float Score(float yaw, float pitch, bool isRough)
         {
             var (turn, along, low, high) = (Turn(yaw, pitch), 0f, new Vector3(float.MaxValue), new Vector3(float.MinValue));
             foreach (var (middle, normal) in faces)
@@ -96,6 +97,8 @@ sealed class PieceShape
                 n = n * n / (length * length);
                 along += length * Vector3.Dot(n, n);
             }
+            if (!isRough)
+                return along;
             var box = high - low;
             var off = new Vector3(MathF.Log(box.X), MathF.Log(box.Y), MathF.Log(box.Z)) - wanted;
             off -= new Vector3((off.X + off.Y + off.Z) / 3);
@@ -103,9 +106,9 @@ sealed class PieceShape
         }
 
         var tries = from yaw in Enumerable.Range(-18, 37) from pitch in Enumerable.Range(-3, 15) select (Yaw: yaw * 5f, Pitch: pitch * 5f);
-        var best = tries.AsParallel().MaxBy(t => Score(t.Yaw, t.Pitch));
-        foreach (var fine in new[] { 2.5f, 1.25f, 0.6f })
-            best = (from yaw in Enumerable.Range(-2, 5) from pitch in Enumerable.Range(-2, 5) select (Yaw: best.Yaw + yaw * fine, Pitch: best.Pitch + pitch * fine)).AsParallel().MaxBy(t => Score(t.Yaw, t.Pitch));
+        var best = tries.AsParallel().MaxBy(t => Score(t.Yaw, t.Pitch, true));
+        foreach (var fine in new[] { 4f, 2f, 1f, 0.5f })
+            best = (from yaw in Enumerable.Range(-2, 5) from pitch in Enumerable.Range(-2, 5) select (Yaw: best.Yaw + yaw * fine, Pitch: best.Pitch + pitch * fine)).AsParallel().MaxBy(t => Score(t.Yaw, t.Pitch, false));
         return Turn(best.Yaw, best.Pitch);
     }
 
