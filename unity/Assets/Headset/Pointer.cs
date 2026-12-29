@@ -96,8 +96,14 @@ namespace Vistara.Headset
             if (waits)
                 return;
             var part = hits ? hit.collider.GetComponentInParent<PartRef>() : null;
-            if (pulls)
-                work.Select(part == null ? null : new Selection(part.Id, part.IsSurface, part.Area, part.Wall));
+            if (work.Tape.IsOn && hits)
+            {
+                work.Tape.Aim(hit, this);
+                if (pulls)
+                    work.Tape.Press(hit, this);
+            }
+            else if (pulls && !work.Tape.IsOn)
+                work.Choose(hits ? hit : (RaycastHit?)null);
             if (grips && part is { IsSurface: false } && work.Project.Furniture.FirstOrDefault(f => f.Id == part.Id) is { } furniture)
                 Grab(furniture, hit);
         }

@@ -15,10 +15,15 @@ Planned features are in [plan.md](plan.md).
 | Key | |
 | --- | --- |
 | `F` | Overview or walk |
+| `M` | Measure |
 | `Q` `E` | Rotate the selected furniture by 15° |
 | `Ctrl Z`, `Ctrl Y` | Undo, redo |
 | `Ctrl D`, `Del` | Duplicate, delete |
 | `Esc` | Let go, or select nothing |
+
+**What does not fit.** With nothing selected, the panel lists passages below 60 cm, doors that hit furniture, and furniture that stands in other furniture or in a wall. Each one has a sign in the room, also in VR. Choosing one in the list goes there. A chair under a table or something on a shelf does not count.
+
+**Measure.** Choose two points on any surface. A line that is nearly at a right angle to the first surface becomes exactly that, which gives the width of a room or a niche. In VR, *Measure* is on the panel and the trigger sets the points.
 
 **Furniture.** Sizes can be typed in any unit, for example `1.2 m`, `120` or `4 ft 1 in`. A number alone is centimetres, or inches with imperial units. With *Keep proportions* the other 2 sizes follow. A lamp that belongs to a piece moves with it.
 

@@ -28,6 +28,8 @@ namespace Vistara.Studio
         {
             var rig = new GameObject("Rig").AddComponent<Rig>();
             rig.app = app;
+            // Rays of the tape measure go through the user.
+            rig.gameObject.layer = LayerMask.NameToLayer("Ignore Raycast");
             rig.body = rig.gameObject.AddComponent<CharacterController>();
             (rig.body.radius, rig.body.height, rig.body.stepOffset, rig.body.enabled) = (Radius, 1.5f, 0.1f, false);
             rig.eye = new GameObject("Eye") { tag = "MainCamera" }.AddComponent<Camera>();
@@ -57,6 +59,16 @@ namespace Vistara.Studio
             var narrow = Mathf.Atan(Mathf.Tan(angle) * Mathf.Min(1, eye.aspect));
             distance = Mathf.Max(4, (bounds.size.magnitude / 2 + 0.6f) / Mathf.Sin(narrow));
             (yaw, pitch) = (35, 50);
+            Place();
+        }
+
+        /// Near enough to see one piece and what is around it.
+        public void LookAt(Vector3 place)
+        {
+            if (Walks)
+                look = Quaternion.LookRotation(place + Vector3.up * 0.5f - eye.transform.position);
+            else
+                (target, distance) = (place, Mathf.Min(distance, 6));
             Place();
         }
 

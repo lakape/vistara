@@ -47,7 +47,7 @@ namespace Vistara.Headset
                 messageUntil = 0;
             }
             Measure();
-            var state = (app.IsOpen, app.Selected, app.Project, app.Body.Height, settings, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Body.Height, settings, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn);
             if (IsUsed || (!changed && state.Equals(drawn)))
                 return;
             (drawn, changed) = (state, false);
@@ -74,6 +74,7 @@ namespace Vistara.Headset
             Button(bar, "studio.undo", app.Undo);
             Button(bar, "studio.redo", app.Redo);
             Add(bar, "space");
+            Button(bar, "measure.title", ToggleTape).EnableInClassList("main", app.Tape.IsOn);
             Button(bar, settings ? "settings.done" : "settings.title", () => settings = !settings);
             if (settings)
             {

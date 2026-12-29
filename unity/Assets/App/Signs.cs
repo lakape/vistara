@@ -1,0 +1,204 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Vistara.Core;
+
+namespace Vistara.App
+{
+    /// A short text in the room that turns to the user and stays readable from far away.
+    sealed class Sign
+    {
+        /// Of the height of the picture.
+        const float Share = 0.042f;
+
+        readonly Transform root, back;
+        readonly TextMesh text;
+        readonly MeshRenderer words;
+        string shown = "";
+
+        public Sign(string name, Transform parent, AppAssets assets, UnityEngine.Material ground)
+        {
+            root = new GameObject(name).transform;
+            root.SetParent(parent, false);
+            back = Shape(PrimitiveType.Quad, root, ground);
+            var front = new GameObject("Text");
+            front.transform.SetParent(root, false);
+            front.transform.localPosition = Vector3.back * 0.02f;
+            text = front.AddComponent<TextMesh>();
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            (text.fontSize, text.anchor, text.alignment, text.color) = (64, TextAnchor.MiddleCenter, TextAlignment.Center, Color.white);
+            words = front.GetComponent<MeshRenderer>();
+            words.sharedMaterial = new UnityEngine.Material(assets.letters) { mainTexture = text.font.material.mainTexture };
+            words.shadowCastingMode = ShadowCastingMode.Off;
+        }
+
+        public void Show(Vector3 at, string what, Camera eye)
+        {
+            root.gameObject.SetActive(true);
+            var from = eye.transform.position;
+            // On a flat picture it is straight everywhere. In a headset it must not roll with the head.
+            root.SetPositionAndRotation(at, eye.stereoEnabled ? Quaternion.LookRotation(at - from, Vector3.up) : eye.transform.rotation);
+            if (what != shown)
+            {
+                (text.text, shown, text.characterSize) = (what, what, 1);
+                var size = words.localBounds.size;
+                var scale = size.y > 0 ? 0.6f / size.y : 0.1f;
+                text.characterSize = scale;
+                back.localScale = new Vector3(size.x * scale + 0.5f, 1, 1);
+            }
+            root.localScale = Vector3.one * Mathf.Max(0.04f, Vector3.Distance(at, from) * 2 * Mathf.Tan(eye.fieldOfView * Mathf.Deg2Rad / 2) * Share);
+        }
+
+        public void Hide() => root.gameObject.SetActive(false);
+
+        /// Without a collider and a shadow.
+        public static Transform Shape(PrimitiveType type, Transform parent, UnityEngine.Material material)
+        {
+            var shape = GameObject.CreatePrimitive(type);
+            Object.Destroy(shape.GetComponent<Collider>());
+            shape.transform.SetParent(parent, false);
+            var renderer = shape.GetComponent<MeshRenderer>();
+            (renderer.sharedMaterial, renderer.shadowCastingMode) = (material, ShadowCastingMode.Off);
+            return shape.transform;
+        }
+
+        public static UnityEngine.Material Plain(AppAssets assets, Color color)
+        {
+            var material = new UnityEngine.Material(assets.line);
+            material.SetColor("_BaseColor", color);
+            return material;
+        }
+    }
+
+    /// Marks what does not fit where it is, with the number that matters.
+    sealed class Warnings
+    {
+        readonly Workbench work;
+        readonly AppAssets assets;
+        readonly Transform root;
+        readonly UnityEngine.Material color;
+        readonly List<(Transform Foot, Transform Pole, Sign Sign)> marks = new List<(Transform, Transform, Sign)>();
+
+        public Warnings(Workbench work, AppAssets assets)
+        {
+            (this.work, this.assets) = (work, assets);
+            root = new GameObject("Warnings").transform;
+            color = Sign.Plain(assets, new Color(0.72f, 0.3f, 0.05f));
+        }
+
+        public void Update(Camera eye)
+        {
+            var found = work.Problems;
+            while (marks.Count < found.Count)
+                marks.Add((Sign.Shape(PrimitiveType.Cylinder, root, color), Sign.Shape(PrimitiveType.Cylinder, root, color), new Sign("Sign", root, assets, color)));
+            for (var i = 0; i < marks.Count; i++)
+            {
+                var (foot, pole, sign) = marks[i];
+                foot.gameObject.SetActive(i < found.Count);
+                pole.gameObject.SetActive(i < found.Count);
+                if (i >= found.Count)
+                {
+                    sign.Hide();
+                    continue;
+                }
+                // On the floor in the passage, and higher than the leaf of a door. What stands in something else has its sign above it, as the place itself is inside of both.
+                var (place, height) = (found[i].Place.ToUnity(), found[i].Kind == FindingKind.DoorHitsFurniture ? 2.15f : 0.9f);
+                if (found[i].Kind == FindingKind.Overlap && work.Project.Furniture.FirstOrDefault(f => f.Id == found[i].Furniture) is { } piece)
+                    (place, height) = (piece.Position.ToUnity() + Vector3.up * ((float)piece.Size.Y / 2), 0.25f);
+                (foot.position, foot.localScale) = (place + Vector3.up * 0.006f, new Vector3(0.2f, 0.004f, 0.2f));
+                (pole.position, pole.localScale) = (place + Vector3.up * (height / 2), new Vector3(0.012f, height / 2, 0.012f));
+                sign.Show(place + Vector3.up * height, found[i].Kind == FindingKind.DoorHitsFurniture ? $"{found[i].Degrees:0}°" : Texts.Show(found[i].Metres), eye);
+            }
+        }
+
+        /// The whole sentence.
+        public static string Describe(Finding finding, Project project)
+        {
+            string Name(string id) => project.Furniture.FirstOrDefault(f => f.Id == id) is { } piece ? Texts.NameOf(piece) : Texts.Get("furniture.unknown");
+            return finding.Kind switch
+            {
+                FindingKind.NarrowPassage when finding.Metres < 0.01 => Texts.Get("check.closed", ("furniture", Name(finding.Furniture))),
+                FindingKind.NarrowPassage => Texts.Get("check.passage", ("width", Texts.Show(finding.Metres))),
+                FindingKind.DoorHitsFurniture => Texts.Get("check.door", ("furniture", Name(finding.Furniture)), ("angle", $"{finding.Degrees:0}")),
+                _ when finding.Other == null => Texts.Get("check.wall", ("furniture", Name(finding.Furniture)), ("depth", Texts.Show(finding.Metres))),
+                _ => Texts.Get("check.overlap", ("first", Name(finding.Furniture)), ("second", Name(finding.Other)), ("depth", Texts.Show(finding.Metres))),
+            };
+        }
+    }
+
+    /// Two points and the distance between them.
+    public sealed class Tape
+    {
+        /// So nearly at a right angle to the first surface means exactly at a right angle, as from wall to wall.
+        const float Straight = 8;
+
+        readonly LineRenderer line;
+        readonly Transform[] ends;
+        readonly Sign sign;
+        Vector3 from, to, away;
+        object? hand;
+        int points;
+        bool isOn;
+
+        internal Tape(AppAssets assets)
+        {
+            var root = new GameObject("Tape").transform;
+            var color = Sign.Plain(assets, new Color(0.1f, 0.38f, 0.7f));
+            line = root.gameObject.AddComponent<LineRenderer>();
+            (line.useWorldSpace, line.sharedMaterial, line.shadowCastingMode) = (true, color, ShadowCastingMode.Off);
+            ends = new[] { Sign.Shape(PrimitiveType.Sphere, root, color), Sign.Shape(PrimitiveType.Sphere, root, color) };
+            sign = new Sign("Length", root, assets, color);
+        }
+
+        public bool IsOn
+        {
+            get => isOn;
+            set => (isOn, points) = (value, 0);
+        }
+
+        /// Null while there is nothing to measure.
+        public double? Metres => isOn && points > 0 ? Vector3.Distance(from, to) : (double?)null;
+
+        /// Where the user points right now. Only the hand that set the first point moves the other end.
+        public void Aim(RaycastHit hit, object by)
+        {
+            if (points != 1 || by != hand)
+                return;
+            to = hit.point;
+            if (Vector3.Angle(to - from, away) < Straight && Physics.Raycast(from + away * 0.01f, away, out var across))
+                to = across.point;
+        }
+
+        /// The first point, then the second one, then a new first one.
+        public void Press(RaycastHit hit, object by)
+        {
+            if (points == 1 && by == hand)
+            {
+                Aim(hit, by);
+                points = 2;
+            }
+            else
+                (from, to, away, hand, points) = (hit.point, hit.point, hit.normal, by, 1);
+        }
+
+        internal void Update(Camera eye)
+        {
+            line.enabled = isOn && points > 0;
+            foreach (var end in ends)
+                end.gameObject.SetActive(line.enabled);
+            sign.Hide();
+            if (!line.enabled)
+                return;
+            var seen = eye.transform.position;
+            float Size(Vector3 at) => Mathf.Max(0.004f, Vector3.Distance(at, seen) * 0.004f);
+            line.SetPosition(0, from);
+            line.SetPosition(1, to);
+            (line.startWidth, line.endWidth) = (Size(from), Size(to));
+            (ends[0].position, ends[0].localScale) = (from, Vector3.one * (Size(from) * 3));
+            (ends[1].position, ends[1].localScale) = (to, Vector3.one * (Size(to) * 3));
+            if (Vector3.Distance(from, to) > 0.005f)
+                sign.Show(Vector3.MoveTowards((from + to) / 2, seen, 0.05f), Texts.Show(Vector3.Distance(from, to)), eye);
+        }
+    }
+}

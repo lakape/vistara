@@ -40,7 +40,13 @@ namespace Vistara.App
         /// Help is a key of the texts, shown when nothing is selected.
         protected void DrawSelection(string help)
         {
-            if (work.SelectedFurniture is { } piece)
+            if (work.Tape.IsOn)
+            {
+                Title(Texts.Get("measure.title"));
+                Help("measure.help");
+                Buttons(("measure.end", ToggleTape));
+            }
+            else if (work.SelectedFurniture is { } piece)
                 DrawFurniture(piece);
             else if (work.SelectedLight is { } lamp)
             {
@@ -54,9 +60,13 @@ namespace Vistara.App
                 DrawHome(help);
         }
 
+        protected void ToggleTape() => work.Tape.IsOn = !work.Tape.IsOn;
+
         void DrawFurniture(Furniture piece)
         {
             Title(Texts.NameOf(piece));
+            foreach (var finding in work.Problems.Where(f => f.Furniture == piece.Id || f.Other == piece.Id))
+                Add(panel, "hint").Add(new Label(Warnings.Describe(finding, work.Project)));
             if (!piece.HasOriginalSize)
             {
                 var hint = Add(panel, "hint");
@@ -177,7 +187,8 @@ namespace Vistara.App
 
         void DrawHome(string help)
         {
-            Title(Texts.Get("daylight.title"));
+            DrawProblems();
+            Subtitle("daylight.title");
             var day = work.Project.Daylight;
             var time = DateTime.ParseExact(day.Time, "yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture);
             static string Write(DateTime t) => t.ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture);
@@ -193,9 +204,32 @@ namespace Vistara.App
                 Buttons(("furniture.add", add), ("light.add", work.AddLamp));
             else
                 Buttons(("light.add", work.AddLamp));
-            var label = new Label(Texts.Get(help));
+            Help(help);
+        }
+
+        void Help(string key)
+        {
+            var label = new Label(Texts.Get(key));
             label.AddToClassList("help");
             panel.Add(label);
+        }
+
+        void DrawProblems()
+        {
+            Title(Texts.Get("check.title"));
+            var show = new Toggle(Texts.Get("check.show")) { name = "check.show", value = work.ShowsProblems };
+            show.RegisterValueChangedCallback(e => (work.ShowsProblems, changed) = (e.newValue, true));
+            panel.Add(show);
+            if (!work.ShowsProblems)
+                return;
+            foreach (var finding in work.Problems)
+            {
+                var entry = new Button(() => work.Choose(finding)) { text = Warnings.Describe(finding, work.Project) };
+                entry.AddToClassList("problem");
+                panel.Add(entry);
+            }
+            if (work.Problems.Count == 0)
+                panel.Add(new Label(Texts.Get("check.none")));
         }
 
         static int Five(float minutes) => Mathf.RoundToInt(minutes / 5) * 5;
