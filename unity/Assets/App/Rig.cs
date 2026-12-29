@@ -79,7 +79,7 @@ namespace Vistara.App
 
         /// What is seen through a window.
         public static Color Sky(Project project) =>
-            Color.Lerp(new Color(0.02f, 0.03f, 0.07f), new Color(0.62f, 0.78f, 0.95f), Mathf.Sqrt(Mathf.Clamp01((float)new LightLevels(project).Sun.SkyLux / 8000)));
+            Color.Lerp(new Color(0.02f, 0.03f, 0.07f), new Color(0.62f, 0.78f, 0.95f), new LightLevels(project).Sky);
 
         /// Outside of a home there is nothing to see, so it is calm.
         public static readonly Color Calm = new Color(0.16f, 0.175f, 0.2f);

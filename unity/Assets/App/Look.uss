@@ -12,6 +12,10 @@
 .bar { position: absolute; left: 0; right: 0; top: 0; height: 48px; padding: 0 12px; flex-direction: row; align-items: center; background-color: var(--ground); border-bottom-width: 1px; border-color: var(--line); }
 .title { margin: 0 12px; -unity-font-style: bold; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .space { flex-grow: 1; }
+/* With large letters and German words everything still fits, and the name of the project gives way first. */
+.bar > Button, .bar > .choice { flex-shrink: 0; }
+.bar > Button, .bar > .choice > Button { padding: 4px 8px; }
+.bar > .title { flex-shrink: 1; min-width: 0; margin: 0 8px; }
 
 .panel { position: absolute; right: 0; top: 48px; bottom: 0; width: 320px; padding: 16px; background-color: var(--ground); border-left-width: 1px; border-color: var(--line); }
 .gap { height: 20px; }

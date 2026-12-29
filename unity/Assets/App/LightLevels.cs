@@ -23,6 +23,8 @@ namespace Vistara.App
 
         public Sun Sun { get; }
         public double Ambient { get; }
+        /// How bright it looks outside: 0 at night, 1 by day.
+        public float Sky => Mathf.Sqrt(Mathf.Clamp01((float)Sun.SkyLux / 8000));
         public double Reflected { get; }
         /// Multiplied with lux it gives the brightness of a white surface.
         public float Exposure { get; }
