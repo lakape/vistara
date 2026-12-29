@@ -68,6 +68,9 @@ Button:focus { border-color: var(--accent); }
 .folders { width: 620px; height: 70%; }
 .list { flex-grow: 1; margin: 8px 0; border-width: 1px; border-color: var(--line); border-radius: 6px; }
 .path { flex-grow: 4; margin: 3px; }
+.folders > Label { white-space: normal; }
+.left { max-height: 160px; margin: 8px 0; padding: 8px; border-width: 1px; border-color: var(--line); border-radius: 6px; }
+.left Label { white-space: normal; margin-bottom: 4px; color: var(--quiet); }
 .folder { -unity-text-align: middle-left; margin: 0; border-width: 0; border-radius: 0; background-color: rgba(0, 0, 0, 0); }
 .fits { -unity-font-style: bold; background-color: rgba(74, 144, 217, 0.22); }
 

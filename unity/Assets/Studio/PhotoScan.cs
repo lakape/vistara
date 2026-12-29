@@ -1,0 +1,163 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+namespace Vistara.Studio
+{
+    /// What the photo program says at the end. The names are those of docs/photos.md.
+    public sealed class PhotoReport
+    {
+        /// Null if it worked, otherwise a code, or "cancelled".
+        public string? Failed;
+        /// Goes into the text of the code.
+        public string Detail = "";
+        public string Scale = "";
+        public int Photos, Placed;
+        public (string Photo, string Reason, string Near)[] Left = Array.Empty<(string, string, string)>();
+        public string[] Advice = Array.Empty<string>();
+    }
+
+    /// The program that turns a folder of photos into a scan. It lies beside the Studio, because it needs libraries that Unity cannot load.
+    public sealed class PhotoScan
+    {
+        static readonly bool IsWindows = Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor;
+        static string Named(string program) => IsWindows ? program + ".exe" : program;
+
+        readonly Process process;
+        readonly object gate = new object();
+        volatile string step = "photos";
+        volatile float done;
+        PhotoReport report = new PhotoReport { Failed = "internal" };
+
+        /// A key of the texts is "photos.step." and this.
+        public string Step => step;
+        public float Done => done;
+
+        /// Null if this Studio was built without it.
+        public static string? Program
+        {
+            get
+            {
+                var beside = Path.Combine(Application.dataPath, "..", Application.platform == RuntimePlatform.OSXPlayer ? ".." : ".", "Photos", Named("vistara-photos"));
+                return new[] { Environment.GetEnvironmentVariable("VISTARA_PHOTOS"), beside }.FirstOrDefault(File.Exists);
+            }
+        }
+
+        public static string ColmapName => Named("colmap");
+
+        /// Paths of the user. Empty means that the program looks for them itself.
+        public static string Colmap
+        {
+            get => PlayerPrefs.GetString("colmap", "");
+            set => PlayerPrefs.SetString("colmap", value);
+        }
+
+        public static string DepthModel
+        {
+            get => PlayerPrefs.GetString("depth_model", "");
+            set => PlayerPrefs.SetString("depth_model", value);
+        }
+
+        static readonly string[] Pictures = { ".jpg", ".jpeg", ".png" };
+
+        public static string[] In(string folder) => Directory.EnumerateFiles(folder).Where(f => Pictures.Contains(Path.GetExtension(f).ToLowerInvariant())).ToArray();
+
+        /// Where the scan of these photos grows. The same photos get the same folder, so what was stopped goes on.
+        public static string Workplace(string photos)
+        {
+            var about = string.Join("\n", In(photos).OrderBy(f => f, StringComparer.Ordinal).Select(f => $"{f}|{new FileInfo(f).Length}|{File.GetLastWriteTimeUtc(f).Ticks}"));
+            using var hash = SHA256.Create();
+            var name = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(about)), 0, 8).Replace("-", "").ToLowerInvariant();
+            return Path.Combine(Application.persistentDataPath, "photos", name);
+        }
+
+        public PhotoScan(string program, string photos, string scan)
+        {
+            var arguments = new List<string> { photos, scan };
+            if (Colmap != "")
+                arguments.AddRange(new[] { "--colmap", Colmap });
+            if (DepthModel != "")
+                arguments.AddRange(new[] { "--depth-model", DepthModel });
+            process = new Process
+            {
+                StartInfo = new ProcessStartInfo(program, string.Join(" ", arguments.Select(Quoted)))
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardInput = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                },
+            };
+            process.OutputDataReceived += (_, e) => Read(e.Data);
+            // Nobody reads it, but a full pipe would stop the program.
+            process.ErrorDataReceived += (_, e) => { };
+            process.Start();
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+        }
+
+        /// A path may hold blanks, and one that ends in a backslash must not swallow the closing quote.
+        static string Quoted(string text)
+        {
+            var end = text.Length - text.TrimEnd('\\').Length;
+            return "\"" + text.Replace("\"", "\\\"") + new string('\\', end) + "\"";
+        }
+
+        void Read(string? line)
+        {
+            if (string.IsNullOrEmpty(line) || line![0] != '{')
+                return;
+            var said = JObject.Parse(line);
+            if ((string?)said["step"] is { } now)
+            {
+                (step, done) = (now, (float?)said["done"] ?? 0);
+                return;
+            }
+            var result = (string?)said["result"];
+            var next = new PhotoReport
+            {
+                Failed = result == "done" ? null : result == "failed" ? (string?)said["reason"] ?? "internal" : result,
+                Detail = (string?)said["detail"] ?? "",
+                Scale = (string?)said["scale"] ?? "",
+                Photos = (int?)said["photos"] ?? 0,
+                Placed = (int?)said["placed"] ?? 0,
+                Left = (said["left"] ?? new JArray()).Select(l => ((string?)l["photo"] ?? "", (string?)l["reason"] ?? "", (string?)l["near"] ?? "")).ToArray(),
+                Advice = (said["advice"] ?? new JArray()).Select(a => (string?)a ?? "").ToArray(),
+            };
+            lock (gate)
+                report = next;
+        }
+
+        public Task<PhotoReport> End() => Task.Run(() =>
+        {
+            // Without a time it also waits for the last lines.
+            process.WaitForExit();
+            process.Dispose();
+            lock (gate)
+                return report;
+        });
+
+        /// What is done by then is kept.
+        public void Cancel()
+        {
+            try
+            {
+                process.StandardInput.WriteLine("cancel");
+                process.StandardInput.Flush();
+            }
+            catch (Exception e) when (e is IOException || e is InvalidOperationException)
+            {
+                // It has just ended.
+            }
+        }
+    }
+}
