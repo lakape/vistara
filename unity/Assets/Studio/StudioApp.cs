@@ -286,9 +286,7 @@ namespace Vistara.Studio
         {
             try
             {
-                if (new FileInfo(file).Length > MostPicture)
-                    throw new FormatException("Too big.");
-                var bytes = File.ReadAllBytes(file);
+                var bytes = ReadPicture(file);
                 var picture = Read(bytes);
                 // Nobody knows the scale yet. This is about right for a flat.
                 var by = 15.0 / Math.Max(picture.width, picture.height);
@@ -297,7 +295,7 @@ namespace Vistara.Studio
                 var target = into ?? Free(System.IO.Path.Combine(Projects, System.IO.Path.GetFileNameWithoutExtension(file).Trim()));
                 var name = System.IO.Path.GetFileName(target);
                 var made = ProjectFolder.Create(target, new Project { Name = name });
-                var image = made.AddAsset(new MemoryStream(bytes), bytes[0] == 0x89 ? "png" : "jpg");
+                var image = made.AddAsset(new MemoryStream(bytes), TypeOf(bytes));
                 made.Save(made.Load().Apply(Edit.Of(Change.Add(new Plan { Id = Part.NewId(), Image = image, Size = size }))));
                 return Open(target);
             }
@@ -305,6 +303,23 @@ namespace Vistara.Studio
             {
                 ui.Say("plan.failed");
                 return false;
+            }
+        }
+
+        static byte[] ReadPicture(string file) => new FileInfo(file).Length <= MostPicture ? File.ReadAllBytes(file) : throw new FormatException("Too big.");
+
+        static string TypeOf(byte[] picture) => picture[0] == 0x89 ? "png" : "jpg";
+
+        /// To show it before it is used. Null if it is not a picture.
+        public static Texture2D? Look(string file)
+        {
+            try
+            {
+                return Read(ReadPicture(file));
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException)
+            {
+                return null;
             }
         }
 
@@ -409,29 +424,11 @@ namespace Vistara.Studio
                 if (new FileInfo(file).Length > MostModel)
                     throw new FormatException("Too big.");
                 var bytes = await Task.Run(() => File.ReadAllBytes(file));
-                if (bytes.Length < 12 || BitConverter.ToUInt32(bytes, 0) != 0x46546C67) // glTF
-                    throw new FormatException("Not a binary glTF.");
-                var kept = await view.Keep(bytes, () => to.AddAsset(new MemoryStream(bytes), "glb"));
                 if (into != server)
                     return false;
-                if (!(kept is { } model) || !(model.Size.magnitude > 0 && model.Size.magnitude < 1e6f))
-                    throw new FormatException("Nothing to see.");
-                var size = Metres(model.Size);
-                var spot = RoomInView() is { } room ? RoomMesh.FreeSpot(room, size) : Vector3.zero;
-                var real = new Vec3(Math.Round(size.x, 4), Math.Round(size.y, 4), Math.Round(size.z, 4));
-                var piece = new Furniture
-                {
-                    Id = Part.NewId(),
-                    Name = System.IO.Path.GetFileNameWithoutExtension(file).Replace('_', ' ').Trim(),
-                    Source = FurnitureSource.Added,
-                    Model = model.Asset,
-                    Position = (spot + Vector3.up * (size.y / 2)).ToVistara(),
-                    Size = real,
-                    OriginalSize = real,
-                };
-                Do(_ => Edit.Of(Change.Add(piece)));
-                Select(new Selection(piece.Id));
-                return true;
+                if (bytes.Length < 12 || BitConverter.ToUInt32(bytes, 0) != 0x46546C67) // glTF
+                    throw new FormatException("Not a binary glTF.");
+                return await Put(bytes, new Furniture { Name = NameOf(file) }, into, to);
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException)
             {
@@ -444,6 +441,72 @@ namespace Vistara.Studio
             }
         }
 
+        public static string NameOf(string file) => System.IO.Path.GetFileNameWithoutExtension(file).Replace('_', ' ').Trim();
+
+        /// Puts a stand-in for a piece into the room in view: what the photo shows of it, in the size that the shop gives.
+        public async Task<bool> AddPhoto(string file, string name, Vec3 size)
+        {
+            if (Busy != null || server == null)
+                return false;
+            var (into, to) = (server, folder!);
+            (Busy, Progress) = ("photo_piece.adding", -1);
+            try
+            {
+                var bytes = ReadPicture(file);
+                var picture = Read(bytes);
+                var (width, height, pixels) = (picture.width, picture.height, picture.GetPixels32());
+                Destroy(picture);
+                var (glb, photo) = await Task.Run(() =>
+                {
+                    var rgb = new byte[pixels.Length * 3];
+                    for (var i = 0; i < pixels.Length; i++)
+                    {
+                        // Rows start at the bottom.
+                        var at = ((height - 1 - i / width) * width + i % width) * 3;
+                        (rgb[at], rgb[at + 1], rgb[at + 2]) = (pixels[i].r, pixels[i].g, pixels[i].b);
+                    }
+                    var piece = new PhotoPiece(width, height, rgb);
+                    using var model = new MemoryStream();
+                    Glb.Write(model, piece.Mesh(size), piece.Png());
+                    return (model.ToArray(), to.AddAsset(new MemoryStream(bytes), TypeOf(bytes)));
+                });
+                return into == server && await Put(glb, new Furniture { Name = name, Photo = photo, Size = size }, into, to);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException)
+            {
+                ui.Say("photo_piece.failed");
+                return false;
+            }
+            finally
+            {
+                Busy = null;
+            }
+        }
+
+        /// Keeps the model and has the piece stand at a free place. Without a size it gets that of the model.
+        async Task<bool> Put(byte[] glb, Furniture like, StudioServer into, ProjectFolder to)
+        {
+            var kept = await view.Keep(glb, () => to.AddAsset(new MemoryStream(glb), "glb"));
+            if (into != server)
+                return false;
+            if (!(kept is { } model) || !(model.Size.magnitude > 0 && model.Size.magnitude < 1e6f))
+                throw new FormatException("Nothing to see.");
+            var size = like.Size.X > 0 ? like.Size.SizeToUnity() : Metres(model.Size);
+            var spot = RoomInView() is { } room ? RoomMesh.FreeSpot(room, size) : Vector3.zero;
+            var real = new Vec3(Math.Round(size.x, 4), Math.Round(size.y, 4), Math.Round(size.z, 4));
+            var piece = like with
+            {
+                Id = Part.NewId(),
+                Source = FurnitureSource.Added,
+                Model = model.Asset,
+                Position = (spot + Vector3.up * (size.y / 2)).ToVistara(),
+                Size = real,
+                OriginalSize = real,
+            };
+            Do(_ => Edit.Of(Change.Add(piece)));
+            Select(new Selection(piece.Id));
+            return true;
+        }
         /// glTF counts in metres, but many files are in centimetres or millimetres. No piece is 20 m long.
         static Vector3 Metres(Vector3 size)
         {

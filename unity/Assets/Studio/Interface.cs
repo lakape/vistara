@@ -16,7 +16,7 @@ namespace Vistara.Studio
     /// The bar, the panel on the right and what lies in front of them. It is built again when something has changed.
     public sealed class Interface : Forms
     {
-        enum Window { None, Project, Scan, Photos, Plan, Model, Colmap, DepthModel, Connect, Settings }
+        enum Window { None, Project, Scan, Photos, Plan, Model, Piece, Colmap, DepthModel, Connect, Settings }
 
         readonly StudioApp app;
         readonly VisualElement root, bar, front, message;
@@ -26,6 +26,10 @@ namespace Vistara.Studio
         /// Where the last model came from.
         string models = Path.Combine(Home, "Downloads");
         float messageUntil;
+        /// The photo of a piece that is being added, and what the shop says about it: width, height, depth.
+        (string File, Texture2D Look) photo;
+        string pieceName = "";
+        readonly double?[] pieceSize = new double?[3];
 
         public Interface(StudioApp app, VisualElement root) : base(app, true)
         {
@@ -244,6 +248,8 @@ namespace Vistara.Studio
                 DrawConnect(pairing);
             else if (IsBrowsing)
                 DrawFolders();
+            else if (window == Window.Piece && app.IsOpen)
+                DrawPiece();
             else if (!app.IsOpen)
             {
                 var card = Card(null);
@@ -347,6 +353,58 @@ namespace Vistara.Studio
             Button(card, "settings.done", () => app.Report = null);
         }
 
+        static readonly string[] PictureEndings = { ".png", ".jpg", ".jpeg" };
+
+        void BeginPiece(string file)
+        {
+            var look = StudioApp.Look(file);
+            if (look == null)
+            {
+                Say("photo_piece.failed");
+                window = Window.None;
+                return;
+            }
+            if (photo.Look != null)
+                UnityEngine.Object.Destroy(photo.Look);
+            (photo, pieceName, window) = ((file, look), StudioApp.NameOf(file), Window.Piece);
+            Array.Clear(pieceSize, 0, 3);
+        }
+
+        /// What cannot be seen in the photo.
+        void DrawPiece()
+        {
+            var card = Card("furniture.add");
+            var picture = new Image { image = photo.Look, scaleMode = ScaleMode.ScaleToFit };
+            picture.AddToClassList("photo");
+            card.Add(picture);
+            Entered(Field(card, "plan.name", pieceName), text =>
+            {
+                pieceName = text.Trim();
+                return true;
+            });
+            Size("size.width", 0);
+            Size("size.depth", 2);
+            Size("size.height", 1);
+            card.Add(new Label(Texts.Get("photo_piece.help")));
+            var row = Add(card, "row");
+            Button(row, "scan.close", () => window = Window.None);
+            var add = Button(row, "photo_piece.add", () =>
+            {
+                window = Window.None;
+                _ = app.AddPhoto(photo.File, pieceName, new Vec3(pieceSize[0]!.Value, pieceSize[1]!.Value, pieceSize[2]!.Value));
+            });
+            add.AddToClassList("main");
+            add.SetEnabled(pieceSize.All(s => s != null));
+
+            void Size(string key, int axis) => Entered(Field(card, key, pieceSize[axis] is { } metres ? Texts.Show(metres) : ""), text =>
+            {
+                if (!Core.Length.TryRead(text, Texts.Units, out var wanted) || !Fits(wanted))
+                    return false;
+                pieceSize[axis] = wanted;
+                return true;
+            });
+        }
+
         static string Pictures => Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
         static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
@@ -360,8 +418,8 @@ namespace Vistara.Studio
             // The ends of the names of what is looked for. Null if it is a folder.
             var endings = what switch
             {
-                Window.Model => new[] { ".glb" },
-                Window.Plan => new[] { ".png", ".jpg", ".jpeg" },
+                Window.Model => PictureEndings.Append(".glb").ToArray(),
+                Window.Plan => PictureEndings,
                 Window.DepthModel => new[] { ".onnx" },
                 Window.Colmap => new[] { PhotoScan.ColmapName },
                 _ => null,
@@ -379,8 +437,8 @@ namespace Vistara.Studio
             card.AddToClassList("folders");
             if (what == Window.Photos || what == Window.Colmap || what == Window.DepthModel)
                 card.Add(new Label(Texts.Get(what == Window.Photos ? "photos.hint" : what == Window.Colmap ? "photos.colmap.hint" : "photos.depth_model.hint")));
-            if (what == Window.Plan)
-                card.Add(new Label(Texts.Get("plan.hint")));
+            if (what == Window.Plan || what == Window.Model)
+                card.Add(new Label(Texts.Get(what == Window.Plan ? "plan.hint" : "furniture.add.hint")));
             var row = Add(card, "row");
             Button(row, "studio.folder.up", () => browsing = Directory.GetParent(browsing)?.FullName ?? "");
             var path = new TextField { value = browsing };
@@ -434,7 +492,10 @@ namespace Vistara.Studio
                     else
                     {
                         models = Path.GetDirectoryName(folder)!;
-                        _ = app.Add(folder);
+                        if (PictureEndings.Any(e => folder.EndsWith(e, StringComparison.OrdinalIgnoreCase)))
+                            BeginPiece(folder);
+                        else
+                            _ = app.Add(folder);
                     }
                 }
                 else if (what == Window.Scan && StudioApp.IsScan(folder))

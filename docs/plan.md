@@ -64,7 +64,8 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [ ] Outdoor model from drone photos, aligned with the rooms inside
 - [x] Floor plans: draw the rooms over a picture of the plan (#39)
 - [ ] Floor plans as PDF, DXF and IFC, and with several storeys
-- [ ] Furniture from a product photo and its dimensions: first a placeholder in the right size, then a 3D model
+- [x] Furniture from a product photo and its dimensions, as an outline in the right size (#41)
+- [ ] A real 3D model from a product photo
 
 **Checks in the room**
 
