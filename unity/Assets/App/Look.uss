@@ -68,6 +68,7 @@ Button:focus { border-color: var(--accent); }
 .card > Label { white-space: normal; margin-bottom: 8px; }
 .name { font-size: 34px; -unity-font-style: bold; -unity-text-align: middle-center; }
 .code { font-size: 44px; -unity-font-style: bold; -unity-text-align: middle-center; letter-spacing: 6px; margin: 8px 0 16px 0; }
+.photo { height: 130px; margin: 0 0 12px 0; background-color: rgb(255, 255, 255); border-radius: 6px; }
 .folders { width: 620px; height: 70%; }
 .list { flex-grow: 1; margin: 8px 0; border-width: 1px; border-color: var(--line); border-radius: 6px; }
 .path { flex-grow: 4; flex-basis: 0; margin: 3px; }

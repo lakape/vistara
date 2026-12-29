@@ -33,6 +33,8 @@ Planned features are in [plan.md](plan.md).
 
 **Add furniture.** With nothing selected, *Add furniture* takes a `.glb` file. The piece appears on a free place of the room in view, in the size that the file gives, and that size becomes its original size. A file in centimetres or millimetres is recognised because the piece would be longer than 20 m. If the size is still wrong, type the right one and choose *Set as original size*. Only what is in the file itself is shown: links to other files or to the internet are not followed.
 
+**Furniture from a photo.** *Add furniture* also takes a product photo as `.png` or `.jpg` and asks for the size that the shop gives. The even background is cut away, and what is left is as deep as the piece. So it has the right size and looks right from the front, but not from the side. A photo at an angle or with a room behind it works less well: with a room behind it, the whole photo stands on a box. Background that the piece encloses completely, as between the boards of a shelf, stays.
+
 **Colours.** A colour goes on the wall that was clicked, on all walls of the room, on the floor or on the ceiling. Other rooms with the same paint keep it.
 
 **Light.** With nothing selected, the panel has time, day, latitude and the direction of north. The sun stands where it really would and shines in through the windows only. The picture adapts to the brightness like an eye, but a night stays darker than a day.

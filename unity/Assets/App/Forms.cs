@@ -121,7 +121,7 @@ namespace Vistara.App
             }
         }
 
-        static bool Fits(double metres) => metres >= 0.01 && metres <= 20;
+        protected static bool Fits(double metres) => metres >= 0.01 && metres <= 20;
 
         /// A length with a button to each side that goes on while it is held.
         void Steps(string key, double metres, Func<double, Func<Project, Edit?>> change)
