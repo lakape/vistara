@@ -1,6 +1,7 @@
 using System.IO;
 using System.Linq;
 using UnityEditor;
+using UnityEditor.Android;
 using UnityEditor.Build;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -51,6 +52,7 @@ namespace Vistara.Editor
             Levels(("Basic", basic), ("Comfort", comfort), ("Phone", phone), ("PC", pc));
             Contact(pc);
             Letters();
+            Icons();
             Scenes();
             AssetDatabase.SaveAssets();
             Debug.Log("Setup: done");
@@ -80,6 +82,26 @@ namespace Vistara.Editor
             hidden.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(asset);
             return asset;
+        }
+
+        /// The icon of the iPhone app, assets/icon.svg. A phone with Android cuts the edge off and moves the letter over the ground.
+        static void Icons()
+        {
+            Texture2D Load(string name)
+            {
+                var path = $"Assets/App/Icon/{name}.png";
+                var file = (TextureImporter)AssetImporter.GetAtPath(path);
+                (file.textureType, file.mipmapEnabled, file.alphaIsTransparency, file.textureCompression) = (TextureImporterType.GUI, false, true, TextureImporterCompression.Uncompressed);
+                file.SaveAndReimport();
+                return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            }
+            PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { Load("Icon") }, IconKind.Any);
+            var (ground, letter) = (Load("Ground"), Load("Letter"));
+            var icons = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, AndroidPlatformIconKind.Adaptive);
+            // The third is for phones that show every icon in one colour.
+            foreach (var icon in icons)
+                icon.SetTextures(ground, letter, letter);
+            PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, AndroidPlatformIconKind.Adaptive, icons);
         }
 
         /// Darkens where surfaces meet. Without it furniture seems to float. Only the PC has the time for it.
