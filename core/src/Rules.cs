@@ -96,6 +96,8 @@ namespace Vistara.Core
                 Require(Between(f.Confidence, 0, 1), f, "confidence is not between 0 and 1");
             }
             var photos = new HashSet<string>();
+            foreach (var photo in scan.Loose ?? Array.Empty<string>())
+                Require(Photo.IsMatch(photo) && photos.Add(photo), "photo", "name is malformed or used twice");
             foreach (var f in scan.Frames)
             {
                 Require(Photo.IsMatch(f.Photo) && photos.Add(f.Photo), "frame", "photo is malformed or used twice");
