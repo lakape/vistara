@@ -58,15 +58,18 @@ namespace Vistara.App
         /// Null for a kind of picture that the apps cannot read.
         static byte[]? Shrink(byte[] image, Model.Shows shows)
         {
+            var isWebP = ModelFile.IsWebP(image);
+            if (!((isWebP ? Workbench.FromWebP(image) : image) is { } plain))
+                return null;
             var isColor = shows == Model.Shows.Color || shows == Model.Shows.ColorWithHoles;
             var full = new Texture2D(2, 2, TextureFormat.RGBA32, true, !isColor);
             try
             {
-                if (!full.LoadImage(image))
+                if (!full.LoadImage(plain))
                     return null;
                 // Of the roughness only the average is used.
-                var by = (shows == Model.Shows.Roughness ? 64f : MostPicture) / Mathf.Max(full.width, full.height);
-                if (by >= 1)
+                var by = Mathf.Min(1, (shows == Model.Shows.Roughness ? 64f : MostPicture) / Mathf.Max(full.width, full.height));
+                if (by == 1 && !isWebP)
                     return image;
                 var (width, height) = (Mathf.Max(1, Mathf.RoundToInt(full.width * by)), Mathf.Max(1, Mathf.RoundToInt(full.height * by)));
                 full.filterMode = FilterMode.Trilinear;

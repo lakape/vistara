@@ -70,6 +70,7 @@ namespace Vistara.Phone
             Begin("phone");
             Application.targetFrameRate = 60;
             QualitySettings.SetQualityLevel(Array.IndexOf(QualitySettings.names, "Phone"));
+            FromWebP = Inbox.FromWebP;
             Rig = Rig.Create(this);
             var document = gameObject.AddComponent<UIDocument>();
             var settings = Instantiate(panel);

@@ -5,6 +5,7 @@ import android.content.ClipData;
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.ImageDecoder;
 import android.media.ExifInterface;
 import android.net.Uri;
@@ -14,6 +15,7 @@ import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.view.WindowInsets;
 import android.widget.ProgressBar;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -158,6 +160,24 @@ public final class Door extends Activity {
         } finally {
             raw.delete();
         }
+    }
+
+    /** The picture of a model as a PNG, which Unity can read. Null if it cannot be read or is far too large. */
+    static byte[] fromWebP(byte[] picture) {
+        BitmapFactory.Options size = new BitmapFactory.Options();
+        size.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(picture, 0, picture.length, size);
+        if (size.outWidth <= 0 || (long) size.outWidth * size.outHeight > 1 << 26)
+            return null;
+        // Larger pictures than this are made smaller anyway.
+        size.inSampleSize = Math.max(1, Integer.highestOneBit(Math.max(size.outWidth, size.outHeight) / 1024));
+        size.inJustDecodeBounds = false;
+        Bitmap read = BitmapFactory.decodeByteArray(picture, 0, picture.length, size);
+        if (read == null)
+            return null;
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        read.compress(Bitmap.CompressFormat.PNG, 100, png);
+        return png.toByteArray();
     }
 
     /** The program that finds out where a photo was taken needs its size and what the camera wrote about its lens. */

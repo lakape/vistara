@@ -93,10 +93,10 @@ namespace Vistara.Core.Agent
                 ("room", "string", "For the view room: id or name. Without from it is seen from the best corner.", false), ("from", "place", "[x, z] of the eyes.", false), ("to", "place", "[x, z] or [x, z, height] to look at.", false)),
             Tool("list_projects", "The names of the projects of the user.", true),
             Tool("open_project", "Opens a project instead of the one that is open now, which is saved.", false, ("name", "string", "From list_projects.", true)),
-            Tool("create_project", "A new empty project, or one from a file: .ifc brings rooms, doors and windows. .pdf, .dxf, .png and .jpg bring the picture of a floor plan, over which you draw the rooms.", false,
+            Tool("create_project", "A new empty project, or one from a file: .ifc brings rooms, doors and windows. .pdf, .dxf, .png, .jpg and .webp bring the picture of a floor plan, over which you draw the rooms.", false,
                 ("name", "string", "Not needed with a file.", false), ("file", "string", "Absolute path.", false), ("page", "integer", "Of a PDF, from 1.", false)),
             Tool("add_floor_plan", "Puts another floor plan on top of the home as a new storey, or below it.", false,
-                ("file", "string", "Absolute path of a .pdf, .dxf, .png or .jpg.", true), ("page", "integer", "Of a PDF, from 1.", false), ("below", "boolean", "Below the home, as a basement.", false)),
+                ("file", "string", "Absolute path of a .pdf, .dxf, .png, .jpg or .webp.", true), ("page", "integer", "Of a PDF, from 1.", false), ("below", "boolean", "Below the home, as a basement.", false)),
             Tool("place_floor_plan", "Moves the picture of a floor plan or gives it the right scale, before rooms are drawn over it. Compare a length that is written in the plan with the grid of look.", false,
                 ("storey", "integer", "Index from get_home.", true), ("x", "number", "Left edge of the picture.", false), ("z", "number", "Upper edge of the picture.", false), ("width", "number", "Width of the whole picture in metres.", false)),
             Tool("add_room", "Draws a room. Either a rectangle with x, z, width and depth, or corners.", false,
@@ -118,7 +118,7 @@ namespace Vistara.Core.Agent
                 ("x", "number", "Middle of the piece.", false), ("z", "number", "Middle of the piece.", false), ("wall", "integer", "Stands with its back to this wall of the room.", false), ("along", "number", "With wall: from the start of the wall to the middle of the piece. The middle of the wall if left out.", false),
                 ("turn", "number", "Degrees clockwise. With wall it looks into the room by itself.", false), ("above_floor", "number", "Height of its lower side above the floor, for pictures, wall cupboards and hanging lamps.", false),
                 ("width", "number", "Real width, seen from the front. Needed for a photo.", false), ("depth", "number", "", false), ("height", "number", "", false),
-                ("model", "string", "Absolute path of a .glb file.", false), ("photo", "string", "Absolute path of a product photo with an even background, .png or .jpg.", false),
+                ("model", "string", "Absolute path of a .glb file.", false), ("photo", "string", "Absolute path of a product photo with an even background, .png, .jpg or .webp.", false),
                 ("parts", "parts", "Builds the piece from bodies. x is to the right for who looks at its front, y up and z to the front, x 0 and z 0 is its middle, y 0 the floor. x, y, z of a part is the middle of its LOWER side. cushion is a soft box. Colours are #rrggbb.", false)),
             Tool("change_furniture", "Moves, turns, resizes or renames a piece. What is left out stays.", false,
                 ("id", "string", "", true), ("name", "string", "", false), ("room", "string", "", false), ("x", "number", "", false), ("z", "number", "", false), ("wall", "integer", "With its back to this wall of the room.", false), ("along", "number", "", false),
@@ -171,13 +171,13 @@ namespace Vistara.Core.Agent
                     return new Answer(Describe(Home));
                 case "create_project":
                     if (v.Text("file") is { } file)
-                        await studio.Import(File(file, ".ifc", ".pdf", ".dxf", ".png", ".jpg", ".jpeg"), v.Whole("page") ?? 1, false, false);
+                        await studio.Import(File(file, ".ifc", ".pdf", ".dxf", ".png", ".jpg", ".jpeg", ".webp"), v.Whole("page") ?? 1, false, false);
                     else
                         await studio.CreateProject(v.Need("name"));
                     return new Answer(Describe(Home));
                 case "add_floor_plan":
                     _ = Home;
-                    await studio.Import(File(v.Need("file"), ".pdf", ".dxf", ".png", ".jpg", ".jpeg"), v.Whole("page") ?? 1, true, v.Flag("below") ?? false);
+                    await studio.Import(File(v.Need("file"), ".pdf", ".dxf", ".png", ".jpg", ".jpeg", ".webp"), v.Whole("page") ?? 1, true, v.Flag("below") ?? false);
                     return new Answer(Describe(Home));
                 case "place_floor_plan":
                     return Do(p => PlacePlan(p, v), "The plan is placed.");
@@ -623,7 +623,7 @@ namespace Vistara.Core.Agent
             if (v.Text("photo") is { } picture)
             {
                 size = width == null || depth == null || height == null ? throw new FormatException("A photo does not say how large the piece is. Give width, depth and height.") : new Vec3(Fits(width.Value), Fits(height.Value), Fits(depth.Value));
-                (asset, photo) = await studio.KeepPhoto(File(picture, ".png", ".jpg", ".jpeg"), size);
+                (asset, photo) = await studio.KeepPhoto(File(picture, ".png", ".jpg", ".jpeg", ".webp"), size);
             }
             else
             {

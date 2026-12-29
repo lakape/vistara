@@ -192,7 +192,17 @@ namespace Vistara.App
             }
         }
 
-        protected static byte[] ReadPicture(string file) => new FileInfo(file).Length <= MostPicture ? File.ReadAllBytes(file) : throw new FormatException("Too big.");
+        /// Makes a PNG of a WebP, which Unity cannot read. Null if it does not work. Every app has another way to do it.
+        public static Func<byte[], byte[]?> FromWebP { get; protected set; } = _ => null;
+
+        /// A PNG or JPEG.
+        protected static byte[] ReadPicture(string file)
+        {
+            if (new FileInfo(file).Length > MostPicture)
+                throw new FormatException("Too big.");
+            var bytes = File.ReadAllBytes(file);
+            return !ModelFile.IsWebP(bytes) ? bytes : FromWebP(bytes) ?? throw new FormatException("Not a picture.");
+        }
 
         protected static string TypeOf(byte[] picture) => picture[0] == 0x89 ? "png" : "jpg";
 

@@ -170,6 +170,33 @@ namespace Vistara.Studio
             return ((string?)said["result"] == "done" ? null : (string?)said["reason"] ?? "internal", (int?)said["pages"] ?? 0, (double?)said["metres"] ?? 0, (bool?)said["exact"] ?? false);
         });
 
+        /// A PNG of a WebP, or null. It takes less than a second, so the caller waits.
+        public static byte[]? FromWebP(byte[] picture)
+        {
+            var file = Path.Combine(Path.GetTempPath(), "vistara-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                if (!(Program is { } program))
+                    return null;
+                File.WriteAllBytes(file, picture);
+                using var process = Process.Start(new ProcessStartInfo(program, $"--picture {Quoted(file)} {Quoted(file + ".png")}") { UseShellExecute = false, CreateNoWindow = true })!;
+                if (!process.WaitForExit(20_000))
+                    process.Kill();
+                else if (process.ExitCode == 0)
+                    return File.ReadAllBytes(file + ".png");
+                return null;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is System.ComponentModel.Win32Exception || e is InvalidOperationException)
+            {
+                return null;
+            }
+            finally
+            {
+                File.Delete(file);
+                File.Delete(file + ".png");
+            }
+        }
+
         /// What is done by then is kept.
         public void Cancel()
         {

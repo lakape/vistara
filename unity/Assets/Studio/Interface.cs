@@ -427,7 +427,7 @@ namespace Vistara.Studio
             Button(card, "settings.done", () => app.Report = null);
         }
 
-        static readonly string[] PictureEndings = { ".png", ".jpg", ".jpeg" };
+        static readonly string[] PictureEndings = { ".png", ".jpg", ".jpeg", ".webp" };
         static readonly string[] PlanEndings = PictureEndings.Concat(new[] { ".pdf", ".dxf" }).ToArray();
 
         /// Files or folders that were dropped on the window: whatever they are, as if they were chosen in the dialog for it.
