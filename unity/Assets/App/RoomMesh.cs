@@ -16,6 +16,12 @@ namespace Vistara.App
 
         public static UnityEngine.Mesh Ceiling(Room room) => Flat(room, room.Level + room.Height, false);
 
+        /// Never seen: a shadow starts only a few centimetres behind what throws it, on a headset and a phone more than on a PC,
+        /// so under the ceiling alone the sun would shine on the top of the walls.
+        public static UnityEngine.Mesh Lid(Room room) => Flat(room, room.Level + room.Height + Above, true);
+
+        const float Above = 0.12f;
+
         static UnityEngine.Mesh Flat(Room room, double y, bool up)
         {
             var corners = room.Floor.Select(c => c.ToUnity(y)).ToArray();
@@ -52,7 +58,7 @@ namespace Vistara.App
         /// Never seen: overlaps the neighbouring walls, the floor and the ceiling, so that no sun shines through the seams.
         public static UnityEngine.Mesh Shade(Room room, Wall wall)
         {
-            const float behind = 0.05f, over = 0.1f;
+            const float behind = 0.07f, over = 0.15f;
             var (start, along, length, inward) = Frame(room, wall);
             var height = (float)room.Height;
             var build = new Builder();
@@ -65,7 +71,7 @@ namespace Vistara.App
             }
             foreach (var part in Around(Holes(wall, length, height), -over, length + over, -over, height + over))
                 Both(At(part.xMin, part.yMin, behind), At(part.xMax, part.yMin, behind), At(part.xMax, part.yMax, behind), At(part.xMin, part.yMax, behind), inward);
-            foreach (var y in new[] { -0.02f, height + 0.02f })
+            foreach (var y in new[] { -0.02f, height + Above })
                 Both(At(-over, y, -over), At(length + over, y, -over), At(length + over, y, over), At(-over, y, over), Vector3.up);
             return build.Mesh();
         }
