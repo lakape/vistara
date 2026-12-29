@@ -8,6 +8,8 @@ Planned features are in [plan.md](plan.md).
 
 **Projects.** *Import a scan* takes the folder of a scan, copies it into a new project in `Documents/Vistara` and splits it into rooms and furniture. The folder of the scan stays as it is. *Open a project* takes a project folder. Everything is saved at once, there is no save button.
 
+**Rooms from photos.** Takes a folder of ordinary photos. [photos.md](photos.md) says how to take them and what to expect. It needs COLMAP, chosen once in the settings, and without an NVIDIA graphics card also the depth model. It can take an hour. *Stop* keeps what is done, and the same photos go on from there. The photos stay where they are, and the project gets copies without places and camera data. Afterwards correct the scale with *Measure*.
+
 **Overview.** Click something to change it, drag furniture to move it. Dragging beside it turns the view, scrolling zooms, the middle button pans. Walls are only drawn from the inside, so no wall is ever in the way.
 
 **Walk.** `W` `A` `S` `D` or the arrow keys, `Shift` to go faster. Furniture and walls stop you, so a passage that is too narrow shows. The eye height can be standing, sitting or that of a child.
@@ -23,7 +25,7 @@ Planned features are in [plan.md](plan.md).
 
 **What does not fit.** With nothing selected, the panel lists passages below 60 cm, doors that hit furniture, and furniture that stands in other furniture or in a wall. Each one has a sign in the room, also in VR. Choosing one in the list goes there. A chair under a table or something on a shelf does not count.
 
-**Measure.** Choose two points on any surface. A line that is nearly at a right angle to the first surface becomes exactly that, which gives the width of a room or a niche. In VR, *Measure* is on the panel and the trigger sets the points.
+**Measure.** Choose two points on any surface. A line that is nearly at a right angle to the first surface becomes exactly that, which gives the width of a room or a niche. In VR, *Measure* is on the panel and the trigger sets the points. If the line has another length in reality, type it in the Studio: the whole home gets that scale. Furniture that was added keeps its size and only moves along.
 
 **Furniture.** Sizes can be typed in any unit, for example `1.2 m`, `120` or `4 ft 1 in`. A number alone is centimetres, or inches with imperial units. With *Keep proportions* the other 2 sizes follow. A lamp that belongs to a piece moves with it.
 
