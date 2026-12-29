@@ -1,7 +1,12 @@
 // The letters of a font in the room. The shader that comes with Unity draws them over everything that stands in front.
 Shader "Vistara/Letters"
 {
-    Properties { _MainTex("Letters", 2D) = "white" {} }
+    Properties
+    {
+        _MainTex("Letters", 2D) = "white" {}
+        // 8 draws over everything.
+        _ZTest("Depth", Float) = 4
+    }
     SubShader
     {
         Tags { "RenderPipeline" = "UniversalPipeline" "Queue" = "Transparent" "RenderType" = "Transparent" }
@@ -9,6 +14,7 @@ Shader "Vistara/Letters"
         {
             Blend SrcAlpha OneMinusSrcAlpha
             ZWrite Off
+            ZTest [_ZTest]
             Cull Off
             Offset -1, -1
 

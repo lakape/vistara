@@ -16,7 +16,7 @@ namespace Vistara.Studio
     /// The bar, the panel on the right and what lies in front of them. It is built again when something has changed.
     public sealed class Interface : Forms
     {
-        enum Window { None, Project, Scan, Photos, Plan, Above, Below, Model, Piece, Picture, Colmap, DepthModel, Connect, Settings }
+        enum Window { None, Project, Scan, Photos, Outside, Plan, Above, Below, Model, Piece, Picture, Colmap, DepthModel, Connect, Settings }
 
         readonly StudioApp app;
         readonly VisualElement root, bar, front, message;
@@ -80,7 +80,7 @@ namespace Vistara.Studio
                 app.Rig.Camera.rect = new Rect(0, 0, 1 - right / all.width, 1 - top / all.height);
 
             var pairing = app.Server?.Pairing;
-            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Report, app.Shown, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, app.View, app.Storey, app.Table.Tool, app.Table.Choice, app.Table.Corners);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Report, app.Shown, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, app.View, app.Storey, app.Table.Tool, app.Table.Choice, app.Table.Corners, app.ShowsOutside);
             if (IsUsed || (!changed && state.Equals(drawn)))
             {
                 if (app.Busy != null && front.Q<ProgressBar>() is { } progress)
@@ -133,6 +133,10 @@ namespace Vistara.Studio
         // Panel
 
         protected override Action AddFurniture => () => Browse(Window.Model, Directory.Exists(models) ? models : Home);
+
+        protected override Action AddOutside => () => Browse(Window.Outside, Directory.Exists(Pictures) ? Pictures : Home);
+
+        protected override string OutsideHelp => "outside.help.studio";
 
         protected override Action AddPicture => () => Browse(Window.Picture, Directory.Exists(models) ? models : Home);
 
@@ -488,7 +492,7 @@ namespace Vistara.Studio
 
         void Browse(Window what, string path) => (window, browsing) = (what, path);
 
-        bool IsBrowsing => window == Window.Project || window == Window.Scan || window == Window.Photos || window == Window.Plan || window == Window.Colmap || window == Window.DepthModel || ((window == Window.Model || window == Window.Picture || window == Window.Above || window == Window.Below) && app.IsOpen);
+        bool IsBrowsing => window == Window.Project || window == Window.Scan || window == Window.Photos || window == Window.Plan || window == Window.Colmap || window == Window.DepthModel || ((window == Window.Model || window == Window.Picture || window == Window.Above || window == Window.Below || window == Window.Outside) && app.IsOpen);
 
         void DrawFolders()
         {
@@ -509,6 +513,7 @@ namespace Vistara.Studio
                 Window.Model => "furniture.add",
                 Window.Scan => "studio.import",
                 Window.Photos => "photos.start",
+                Window.Outside => "outside.add",
                 Window.Plan => "plan.start",
                 Window.Above => "storey.above",
                 Window.Below => "storey.below",
@@ -518,6 +523,8 @@ namespace Vistara.Studio
                 _ => "studio.open",
             });
             card.AddToClassList("folders");
+            if (what == Window.Outside)
+                card.Add(new Label(Texts.Get("outside.hint")));
             if (what == Window.Photos || what == Window.Colmap || what == Window.DepthModel)
                 card.Add(new Label(Texts.Get(what == Window.Photos ? "photos.hint" : what == Window.Colmap ? "photos.colmap.hint" : "photos.depth_model.hint")));
             if (IsPlan(what) || what == Window.Model || what == Window.Picture)
@@ -539,14 +546,14 @@ namespace Vistara.Studio
             card.Add(list);
             foreach (var folder in endings != null ? Folders().Concat(Files()) : Folders())
             {
-                var fits = endings != null ? File.Exists(folder) : what == Window.Scan ? StudioApp.IsScan(folder) : what == Window.Project && StudioApp.IsProject(folder);
+                var fits = endings != null ? File.Exists(folder) : what == Window.Scan || what == Window.Outside ? StudioApp.IsScan(folder) : what == Window.Project && StudioApp.IsProject(folder);
                 var name = System.IO.Path.GetFileName(folder.TrimEnd('/', '\\'));
                 var entry = new Button(() => Go(folder)) { text = name == "" ? folder : name };
                 entry.AddToClassList("folder");
                 entry.EnableInClassList("fits", fits);
                 list.Add(entry);
             }
-            var photos = what == Window.Photos ? Photos() : 0;
+            var photos = what == Window.Photos || what == Window.Outside ? Photos() : 0;
             if (list.childCount == 0 && photos == 0)
                 list.Add(new Label(Texts.Get(what == Window.Model ? "furniture.add.empty" : IsPlan(what) || what == Window.Picture ? "plan.empty" : "studio.folder.empty")));
             if (photos > 0)
@@ -554,7 +561,7 @@ namespace Vistara.Studio
                 var use = Button(card, "photos.use", () =>
                 {
                     window = Window.None;
-                    _ = app.FromPhotos(browsing);
+                    _ = what == Window.Outside ? app.OutsideFrom(browsing) : app.FromPhotos(browsing);
                 });
                 use.text = Texts.Get("photos.use", ("count", photos.ToString(Texts.Culture)));
                 use.AddToClassList("main");
@@ -593,6 +600,11 @@ namespace Vistara.Studio
                 {
                     window = Window.None;
                     _ = app.New(folder);
+                }
+                else if (what == Window.Outside && StudioApp.IsScan(folder))
+                {
+                    window = Window.None;
+                    _ = app.OutsideFrom(folder);
                 }
                 else if (what == Window.Project && StudioApp.IsProject(folder))
                 {

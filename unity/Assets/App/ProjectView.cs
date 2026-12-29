@@ -210,20 +210,24 @@ namespace Vistara.App
                 root.AddComponent<PartRef>().Id = furniture.Id;
                 root.AddComponent<BoxCollider>();
                 // A box until the model is there, and for good if there is none.
-                var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                Destroy(box.GetComponent<Collider>());
-                box.name = "Model";
-                box.transform.SetParent(root.transform, false);
-                box.GetComponent<MeshRenderer>().sharedMaterial = plain;
+                var stand = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Destroy(stand.GetComponent<Collider>());
+                stand.name = "Model";
+                stand.transform.SetParent(root.transform, false);
+                stand.GetComponent<MeshRenderer>().sharedMaterial = plain;
                 if (furniture.Model != null)
                     _ = Load(root, furniture.Model);
             }
             root.transform.SetPositionAndRotation(furniture.Position.ToUnity(), furniture.Rotation.ToUnity());
-            root.GetComponent<BoxCollider>().size = furniture.Size.SizeToUnity();
+            var box = root.GetComponent<BoxCollider>();
+            box.size = furniture.Size.SizeToUnity();
+            // All rooms are in this box, and nobody could touch what is in them.
+            var isOutside = furniture.Source == FurnitureSource.Outside;
+            box.enabled = !isOutside;
             Fit(root, furniture.Size.SizeToUnity());
             foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>())
-                // The light of a lamp is inside of it.
-                renderer.shadowCastingMode = isLamp ? ShadowCastingMode.Off : ShadowCastingMode.On;
+                // The light of a lamp is inside of it. The outside has its shadows in its colours, and must not keep the sun from the windows.
+                renderer.shadowCastingMode = isLamp || isOutside ? ShadowCastingMode.Off : ShadowCastingMode.On;
             return root;
         }
 

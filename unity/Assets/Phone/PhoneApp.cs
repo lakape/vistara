@@ -27,6 +27,7 @@ namespace Vistara.Phone
         public PhonePanel Panel => ui;
         protected override DeviceKind Kind => DeviceKind.Phone;
         protected override Room? RoomInView() => Rig.RoomInView();
+        public override bool IsInside => Rig.Walks;
         protected override void Say(string key) => ui.Say(key);
         protected override void LookAt(Vector3 place) => Rig.LookAt(place);
         protected override void Scaled(float by) => Rig.Scale(by);

@@ -37,6 +37,7 @@ namespace Vistara.Studio
         protected override ProjectFolder? Folder => folder;
         protected override void Say(string key) => ui.Say(key);
         protected override Room? RoomInView() => Rig.RoomInView();
+        public override bool IsInside => Rig.Walks;
         protected override void Opened()
         {
             Rig.Frame(Project);
@@ -393,15 +394,15 @@ namespace Vistara.Studio
             }
         }
 
-        /// A new project from ordinary photos. They stay as they are.
-        public async Task<bool> FromPhotos(string folder)
+        /// The folder of the scan that a folder of photos becomes, which nobody else uses. Null if it does not work, and the user knows why.
+        async Task<string?> Rebuild(string folder)
         {
             if (Busy != null)
-                return false;
+                return null;
             if (!(PhotoScan.Program is { } program))
             {
                 ui.Say("photos.no_program");
-                return false;
+                return null;
             }
             string scan;
             PhotoReport? report = null;
@@ -420,7 +421,7 @@ namespace Vistara.Studio
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is System.ComponentModel.Win32Exception)
             {
                 ui.Say("photos.failed.internal");
-                return false;
+                return null;
             }
             finally
             {
@@ -431,11 +432,76 @@ namespace Vistara.Studio
             else
                 Report = report;
             // The app can be closed by now.
-            if (this == null || report?.Failed != null || !await New(scan))
+            return this == null || report?.Failed != null ? null : scan;
+        }
+
+        /// A new project from ordinary photos. They stay as they are.
+        public async Task<bool> FromPhotos(string folder)
+        {
+            if (!(await Rebuild(folder) is { } scan) || !await New(scan))
                 return false;
             // The project has its own copy.
             await Task.Run(() => Directory.Delete(scan, true));
             return true;
+        }
+
+        /// The house from outside, from the photos of a drone or from a scan of them. It takes the place of the one before.
+        public async Task<bool> OutsideFrom(string photosOrScan)
+        {
+            var (into, from) = (server, folder);
+            if (into == null || from == null || Busy != null)
+                return false;
+            var isScan = IsScan(photosOrScan);
+            if (!((isScan ? photosOrScan : await Rebuild(photosOrScan)) is { } scan) || into != server)
+                return false;
+            (Busy, Progress) = ("outside.importing", 0);
+            try
+            {
+                var progress = new Progress<double>(p => Progress = (float)p);
+                var home = Project;
+                var edit = await Task.Run(() =>
+                {
+                    var id = ProjectFolder.ReadScan(scan).Id;
+                    var kept = from.ScanFolder(id);
+                    if (!IsScan(kept))
+                        Copy(scan, kept);
+                    return OutsideImport.Run(from, home, id, Jpeg, progress);
+                });
+                if (into != server)
+                    return false;
+                if (Outside is { } before)
+                    edit = Edit.Of(edit.Changes.Prepend(Change.Delete(before)).ToArray());
+                if (!into.Shared.Edit(edit))
+                {
+                    ui.Say("notice.held");
+                    return false;
+                }
+                Draw();
+                ChooseOutside();
+                Rig.Frame(Project);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is NewerFormatException)
+            {
+                ui.Say("outside.failed");
+                return false;
+            }
+            finally
+            {
+                Busy = null;
+            }
+            if (!isScan)
+                await Task.Run(() => Directory.Delete(scan, true));
+            return true;
+        }
+
+        /// A picture of the outside is so large that a png would take as much as all the rest of the project.
+        static byte[] Jpeg(int width, int height, byte[] rgb)
+        {
+            var row = width * 3;
+            var turned = new byte[rgb.Length];
+            for (var y = 0; y < height; y++)
+                Buffer.BlockCopy(rgb, y * row, turned, (height - 1 - y) * row, row);
+            return ImageConversion.EncodeArrayToJPG(turned, UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8_SRGB, (uint)width, (uint)height, (uint)row, 88);
         }
 
         /// One page of a drawing, as the user looks at it before it is used.

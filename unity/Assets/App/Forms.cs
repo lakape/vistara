@@ -232,6 +232,7 @@ namespace Vistara.App
 
         void DrawFurniture(Furniture piece)
         {
+            var isOutside = piece.Source == FurnitureSource.Outside;
             Title(Texts.NameOf(piece));
             foreach (var finding in work.Problems.Where(f => f.Furniture == piece.Id || f.Other == piece.Id))
                 Add(panel, "hint").Add(new Label(Warnings.Describe(finding, work.Project)));
@@ -246,14 +247,26 @@ namespace Vistara.App
             Size("size.width", piece.Size.X, (s, v) => new Vec3(v, s.Y, s.Z));
             Size("size.depth", piece.Size.Z, (s, v) => new Vec3(s.X, s.Y, v));
             Size("size.height", piece.Size.Y, (s, v) => new Vec3(s.X, v, s.Z));
-            var shape = new Toggle(Texts.Get("size.proportions")) { value = keepsShape };
-            shape.RegisterValueChangedCallback(e => keepsShape = e.newValue);
-            panel.Add(shape);
+            if (!isOutside)
+            {
+                var shape = new Toggle(Texts.Get("size.proportions")) { value = keepsShape };
+                shape.RegisterValueChangedCallback(e => keepsShape = e.newValue);
+                panel.Add(shape);
+            }
 
             var forward = piece.Rotation.ToUnity() * Vector3.forward;
             var turn = Mathf.Repeat(Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg, 360);
             Slider("furniture.turn", 0, 359, Mathf.Repeat(Mathf.Round(turn), 360), v => v.ToString("0") + "°",
                 v => work.Piece(piece.Id, f => f with { Rotation = Workbench.Turned(f.Rotation, v - turn) }));
+            if (isOutside)
+            {
+                var lowest = (float)(piece.Position.Y - piece.Size.Y / 2);
+                Slider("outside.level", Mathf.Min(-5, lowest), Mathf.Max(2, lowest), lowest, v => Texts.Show(v),
+                    v => work.Piece(piece.Id, f => f with { Position = new Vec3(f.Position.X, f.Position.Y + v - lowest, f.Position.Z) }));
+                Buttons(("scan.delete", work.Delete));
+                Help(OutsideHelp);
+                return;
+            }
             Buttons(("furniture.duplicate", work.Duplicate), ("scan.delete", work.Delete));
             if (work.SelectedLight is { } lamp)
             {
@@ -266,27 +279,28 @@ namespace Vistara.App
                 Func<Project, Edit?> To(double wanted) => work.Piece(piece.Id, f =>
                 {
                     var k = wanted / metres;
-                    return Math.Abs(k - 1) < 1e-6 ? f : f.Resize(keepsShape ? new Vec3(f.Size.X * k, f.Size.Y * k, f.Size.Z * k) : with(f.Size, wanted));
+                    return Math.Abs(k - 1) < 1e-6 ? f : f.Resize(keepsShape || isOutside ? new Vec3(f.Size.X * k, f.Size.Y * k, f.Size.Z * k) : with(f.Size, wanted));
                 });
                 if (hasKeyboard)
                     Entered(Digits(Field(panel, key, Texts.Show(metres))), text =>
                     {
-                        if (!Core.Length.TryRead(text, Texts.Units, out var wanted) || !Fits(wanted))
+                        if (!Core.Length.TryRead(text, Texts.Units, out var wanted) || !Fits(wanted, isOutside))
                             return false;
                         work.Do(To(wanted));
                         return true;
                     });
                 else
-                    Steps(key, metres, To);
+                    Steps(key, metres, To, isOutside);
             }
         }
 
-        protected static bool Fits(double metres) => metres >= 0.01 && metres <= 20;
+        /// A garden is larger than any piece of furniture.
+        protected static bool Fits(double metres, bool isOutside = false) => isOutside ? metres >= 1 && metres <= 500 : metres >= 0.01 && metres <= 20;
 
         /// A length with a button to each side that goes on while it is held.
-        void Steps(string key, double metres, Func<double, Func<Project, Edit?>> change)
+        void Steps(string key, double metres, Func<double, Func<Project, Edit?>> change, bool isOutside = false)
         {
-            var step = Texts.Units == Units.Imperial ? 0.0254 / 2 : 0.01;
+            var step = (Texts.Units == Units.Imperial ? 0.0254 / 2 : 0.01) * (isOutside ? 10 : 1);
             var wanted = metres;
             var row = Add(panel, "steps");
             row.Add(new Label(Texts.Get(key)));
@@ -302,7 +316,7 @@ namespace Vistara.App
                 {
                     // To the next full step first.
                     var next = (by > 0 ? Math.Floor(wanted / step + 1e-6) + 1 : Math.Ceiling(wanted / step - 1e-6) - 1) * step;
-                    if (!Fits(next))
+                    if (!Fits(next, isOutside))
                         return;
                     wanted = next;
                     number.text = Texts.Show(wanted);
@@ -440,7 +454,33 @@ namespace Vistara.App
                 Buttons(("furniture.add", add), ("light.add", work.AddLamp));
             else
                 Buttons(("light.add", work.AddLamp));
+            DrawOutside();
             Help(help);
+        }
+
+        /// Null where it cannot be made.
+        protected virtual Action? AddOutside => null;
+        /// A key of the texts.
+        protected virtual string OutsideHelp => "outside.help";
+
+        void DrawOutside()
+        {
+            var isThere = work.Outside != null;
+            if (!isThere && AddOutside == null)
+                return;
+            Subtitle("outside.title");
+            if (!isThere)
+            {
+                Buttons(("outside.add", AddOutside!));
+                return;
+            }
+            if (!work.IsInside)
+            {
+                var show = new Toggle(Texts.Get("outside.show")) { name = "outside.show", value = work.ShowsOutside };
+                show.RegisterValueChangedCallback(e => (work.ShowsOutside, changed) = (e.newValue, true));
+                panel.Add(show);
+            }
+            Buttons(("outside.adjust", work.ChooseOutside));
         }
 
         protected void Help(string key)
