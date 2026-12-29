@@ -85,7 +85,7 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 
 - **Unity** drives the Studio, the VR app and the Android app from one code base. It needs a licence for CI and does not build in the Nix shell, so shared logic lives in plain C# that is tested without Unity. `unity/` uses `core/src` as a local package, so there is no copy to keep in step.
 - **The view is a function of the project.** `ProjectView` in `unity/Assets/App/` gets a project and builds again what is another object than before. A change that is still being made is an edit that is only applied to what is shown. `Workbench` holds what a user can do with a project and `Forms` the panel for it. The Studio and the VR app are built on these three and add their own way to look and point.
-- **A floor plan is only a picture below the home.** What is drawn over it are ordinary rooms and ordinary edits, so a home from a plan can do all that a scanned one can. `core/src/Tracing.cs` holds the rules for it.
+- **A floor plan is only a picture below the home.** What is drawn over it are ordinary rooms and ordinary edits, so a home from a plan can do all that a scanned one can. `core/src/Tracing.cs` holds the rules for it. PDF and DXF are turned into that picture by the photo program: PDFium (Apache-2.0) is native code, and a broken file must not take the Studio with it. DXF has an own reader for lines, arcs and blocks. Texts and hatches are left out, DWG and binary DXF are not read.
 - **The Unity project is not linked to an account.** No cloud project, no analytics. `scripts/privacy` refuses a link.
 - **The iPhone app is native.** It uses RoomPlan, ARKit and Metal directly.
 - **Rooms and furniture are meshes.** They can be split, relit and drawn on a standalone headset.

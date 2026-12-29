@@ -79,7 +79,7 @@ namespace Vistara.Studio
                 app.Rig.Camera.rect = new Rect(0, 0, 1 - right / all.width, 1 - top / all.height);
 
             var pairing = app.Server?.Pairing;
-            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Report, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, app.View, app.Table.Tool, app.Table.Choice, app.Table.Corners);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Report, app.Shown, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, app.View, app.Table.Tool, app.Table.Choice, app.Table.Corners);
             if (IsUsed || (!changed && state.Equals(drawn)))
             {
                 if (app.Busy != null && front.Q<ProgressBar>() is { } progress)
@@ -240,6 +240,8 @@ namespace Vistara.Studio
             }
             else if (app.Report is { } report)
                 DrawReport(report);
+            else if (app.Shown is { } sheet)
+                DrawSheet(sheet);
             else if (window == Window.Settings)
             {
                 var card = Card("settings.title");
@@ -340,6 +342,22 @@ namespace Vistara.Studio
             }
         }
 
+        void DrawSheet(StudioApp.Sheet sheet)
+        {
+            var card = Card("plan.page.title");
+            var picture = new Image { image = sheet.Look, scaleMode = ScaleMode.ScaleToFit };
+            picture.AddToClassList("photo");
+            picture.AddToClassList("sheet");
+            card.Add(picture);
+            card.Add(new Label(Texts.Get("plan.page", ("page", sheet.Page.ToString(Texts.Culture)), ("pages", sheet.Pages.ToString(Texts.Culture)))));
+            var turn = Add(card, "row");
+            Button(turn, "plan.page.back", () => _ = app.FromPlan(sheet.File, sheet.Page - 1)).SetEnabled(sheet.Page > 1);
+            Button(turn, "plan.page.next", () => _ = app.FromPlan(sheet.File, sheet.Page + 1)).SetEnabled(sheet.Page < sheet.Pages);
+            var row = Add(card, "row");
+            Button(row, "scan.close", app.CloseSheet);
+            Button(row, "plan.page.use", () => app.UseSheet()).AddToClassList("main");
+        }
+
         void DrawReport(PhotoReport report)
         {
             var card = Card(report.Failed == null ? "photos.done" : "photos.failed");
@@ -366,6 +384,7 @@ namespace Vistara.Studio
         }
 
         static readonly string[] PictureEndings = { ".png", ".jpg", ".jpeg" };
+        static readonly string[] PlanEndings = PictureEndings.Concat(new[] { ".pdf", ".dxf" }).ToArray();
 
         void BeginPiece(string file)
         {
@@ -450,12 +469,15 @@ namespace Vistara.Studio
             else if (Directory.Exists(path) && !app.IsOpen)
                 // Rooms from photos take long, so this asks first.
                 Browse(Window.Photos, path);
+            else if (!app.IsOpen && PlanEndings.Any(e => Ends(path, e)))
+            {
+                window = Window.None;
+                _ = app.FromPlan(path);
+            }
             else if (PictureEndings.Any(e => Ends(path, e)))
             {
                 window = Window.None;
-                if (!app.IsOpen)
-                    app.FromPlan(path);
-                else if (app.SelectedRoom != null)
+                if (app.SelectedRoom != null)
                     app.CoverWith(path);
                 else
                     BeginPiece(path);
@@ -480,7 +502,7 @@ namespace Vistara.Studio
             var endings = what switch
             {
                 Window.Model => PictureEndings.Append(".glb").ToArray(),
-                Window.Plan => PictureEndings,
+                Window.Plan => PlanEndings,
                 Window.Picture => PictureEndings,
                 Window.DepthModel => new[] { ".onnx" },
                 Window.Colmap => new[] { PhotoScan.ColmapName },
@@ -551,7 +573,7 @@ namespace Vistara.Studio
                     else if (what == Window.DepthModel)
                         PhotoScan.DepthModel = folder;
                     else if (what == Window.Plan)
-                        app.FromPlan(folder);
+                        _ = app.FromPlan(folder);
                     else if (what == Window.Picture)
                     {
                         models = Path.GetDirectoryName(folder)!;

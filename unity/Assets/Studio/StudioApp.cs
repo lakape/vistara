@@ -120,10 +120,10 @@ namespace Vistara.Studio
         /// A key of the texts.
         public void Tell(string key) => ui.Say(key);
 
-        /// For tests: no port in the network and an own folder for the keys.
+        /// For tests: no port in the network, an own folder for the keys, and nothing in the documents of the user.
         public static bool IsPrivate { get; set; }
         static string Keys => System.IO.Path.Combine(Application.persistentDataPath, "identity");
-        public static string Projects => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Vistara");
+        public static string Projects => IsPrivate ? System.IO.Path.Combine(Application.temporaryCachePath, "projects") : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Vistara");
 
         void Awake()
         {
@@ -318,15 +318,92 @@ namespace Vistara.Studio
         /// A larger picture does not fit onto every graphics card.
         const long MostPicture = 64L << 20;
 
-        /// A new project with the picture of a floor plan below it, to draw the rooms over it.
-        public bool FromPlan(string file, string? into = null)
+        /// One page of a drawing, as the user looks at it before it is used.
+        public sealed class Sheet
+        {
+            public string File = "";
+            public int Page, Pages;
+            public double Metres;
+            public bool Exact;
+            public byte[] Png = Array.Empty<byte>();
+            public Texture2D Look = null!;
+        }
+
+        /// While the user chooses a page.
+        public Sheet? Shown { get; private set; }
+
+        /// A new project with a floor plan below it, to draw the rooms over it. Of a file with several pages the user chooses one.
+        public async Task<bool> FromPlan(string file, int page = 1)
+        {
+            if (!file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) && !file.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase))
+                return FromPicture(file);
+            if (Busy != null)
+                return false;
+            if (!(PhotoScan.Program is { } program))
+            {
+                ui.Say("photos.no_program");
+                return false;
+            }
+            (Busy, Progress) = ("plan.reading", -1);
+            var drawn = System.IO.Path.Combine(Application.temporaryCachePath, Part.NewId() + ".png");
+            try
+            {
+                var (failed, pages, metres, exact) = await PhotoScan.DrawPlan(program, file, drawn, page);
+                if (this == null)
+                    return false;
+                if (failed != null)
+                {
+                    ui.Say("photos.failed." + failed);
+                    return false;
+                }
+                var bytes = File.ReadAllBytes(drawn);
+                CloseSheet();
+                var sheet = new Sheet { File = file, Page = page, Pages = pages, Metres = metres, Exact = exact, Png = bytes, Look = Read(bytes) };
+                Shown = sheet;
+                return pages > 1 || UseSheet();
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is System.ComponentModel.Win32Exception)
+            {
+                ui.Say("plan.failed");
+                return false;
+            }
+            finally
+            {
+                Busy = null;
+                File.Delete(drawn);
+            }
+        }
+
+        public void CloseSheet()
+        {
+            if (Shown != null)
+                Destroy(Shown.Look);
+            Shown = null;
+        }
+
+        public bool UseSheet()
+        {
+            var sheet = Shown!;
+            CloseSheet();
+            if (!FromPicture(sheet.File, null, sheet.Png, sheet.Metres))
+                return false;
+            if (sheet.Exact)
+            {
+                Table.Tool = PlanTool.Room;
+                ui.Say("plan.scaled");
+            }
+            return true;
+        }
+
+        /// Metres is the width of the picture, or 0 if nobody knows it.
+        public bool FromPicture(string file, string? into = null, byte[]? drawn = null, double metres = 0)
         {
             try
             {
-                var bytes = ReadPicture(file);
+                var bytes = drawn ?? ReadPicture(file);
                 var picture = Read(bytes);
-                // Nobody knows the scale yet. This is about right for a flat.
-                var by = 15.0 / Math.Max(picture.width, picture.height);
+                // Without a scale this is about right for a flat.
+                var by = metres > 0 ? metres / picture.width : 15.0 / Math.Max(picture.width, picture.height);
                 var size = new Vec2(picture.width * by, picture.height * by);
                 Destroy(picture);
                 var target = into ?? Free(System.IO.Path.Combine(Projects, System.IO.Path.GetFileNameWithoutExtension(file).Trim()));
