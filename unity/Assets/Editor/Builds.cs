@@ -17,7 +17,7 @@ using UnityEngine.XR.OpenXR.Features;
 
 namespace Vistara.Editor
 {
-    /// unity run unity -- -executeMethod Vistara.Editor.Builds.Windows -quit
+    /// unity run unity -- -executeMethod Vistara.Editor.Builds.Windows
     public static class Builds
     {
         public const string StartScene = "Assets/Headset/Start.unity";

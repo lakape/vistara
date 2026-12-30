@@ -18,7 +18,7 @@ using Vistara.Studio;
 namespace Vistara.Editor
 {
     /// Writes the settings of the project, so that they are readable here and can be made again:
-    /// unity run unity -- -executeMethod Vistara.Editor.Setup.Run -quit
+    /// unity run unity -- -executeMethod Vistara.Editor.Setup.Run
     public static class Setup
     {
         const string Folder = "Assets/Settings";
