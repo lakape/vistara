@@ -9,6 +9,9 @@ namespace Vistara.Core
     /// Turns a scan into rooms and furniture that can be edited at once.
     public static class Import
     {
+        /// Photos and nothing else. The photo program has to make another scan from them first.
+        public static bool IsOnlyPhotos(Scan scan) => scan.Loose != null || (!scan.HasMesh && scan.Rooms.Count == 0 && scan.Frames.Count > 0);
+
         /// Writes the models to assets/ and returns everything as one step. The project does not change until the edit is applied.
         /// Rooms, materials and furniture get new ids, so a scan can be imported again next to the first result.
         public static Edit Run(ProjectFolder folder, string scanId, IProgress<double>? progress = null, CancellationToken cancel = default)

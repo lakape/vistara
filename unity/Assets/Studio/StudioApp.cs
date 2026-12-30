@@ -30,7 +30,7 @@ namespace Vistara.Studio
         public PlanTable Table { get; private set; } = null!;
         public StudioServer? Server => server;
         public string Path => folder?.Path ?? "";
-        public bool CanCancel => photos != null || IsLoadingLink || loadingShapes != null;
+        public bool CanCancel => photos != null || IsLoadingLink || loadingParts != null;
         /// How the last photos went, until the user has read it.
         public PhotoReport? Report { get; set; }
         protected override SharedProject? Shared => server?.Shared;
@@ -350,6 +350,7 @@ namespace Vistara.Studio
             if (server != null)
                 StopPhotos();
             StopShapes();
+            AnswerTools(false);
             server?.Dispose();
             (server, folder) = (null, null);
             Draw();
@@ -372,7 +373,9 @@ namespace Vistara.Studio
                     var made = ProjectFolder.Create(target, new Project { Name = System.IO.Path.GetFileName(target) });
                     started = target;
                     Copy(scanFolder, made.ScanFolder(scan.Id));
-                    made.Save(made.Load().Apply(Import.Run(made, scan.Id, progress)));
+                    // Photos become rooms once the project is open, like those a phone sends.
+                    if (!Import.IsOnlyPhotos(scan))
+                        made.Save(made.Load().Apply(Import.Run(made, scan.Id, progress)));
                 });
                 return Open(target);
             }
@@ -406,6 +409,8 @@ namespace Vistara.Studio
                 ui.Say("photos.no_program");
                 return null;
             }
+            if (!await HasTools())
+                return null;
             string scan;
             PhotoReport? report = null;
             (Busy, Progress) = ("photos.step.photos", 0);
@@ -513,33 +518,58 @@ namespace Vistara.Studio
             }
         }
 
-        async Task<bool> LoadShapes()
+        Task<bool> LoadShapes() => Busy != null ? Task.FromResult(false) : LoadParts("shape.loading", Shapes.Load);
+
+        /// Files that the user has agreed to load.
+        async Task<bool> LoadParts(string busy, Func<Action<float>, System.Threading.CancellationToken, Task> load)
         {
-            if (Busy != null)
-                return false;
-            (Busy, Progress) = ("shape.loading", 0);
-            using var stop = loadingShapes = new System.Threading.CancellationTokenSource();
+            var before = Busy;
+            (Busy, Progress) = (busy, 0);
+            using var stop = loadingParts = new System.Threading.CancellationTokenSource();
             try
             {
-                await Shapes.Load(p => Progress = p, stop.Token);
+                await load(p => Progress = p, stop.Token);
                 return this != null;
             }
             catch (OperationCanceledException)
             {
                 return false;
             }
-            catch (Exception e) when (e is System.Net.Http.HttpRequestException || e is IOException || e is UnauthorizedAccessException || e is System.Net.WebException)
+            catch (Exception e) when (e is System.Net.Http.HttpRequestException || e is IOException || e is UnauthorizedAccessException || e is InvalidDataException || e is System.Net.WebException)
             {
                 Say("shape.failed.load");
                 return false;
             }
             finally
             {
-                (Busy, loadingShapes) = (null, null);
+                (Busy, loadingParts) = (before, null);
             }
         }
 
-        System.Threading.CancellationTokenSource? loadingShapes;
+        System.Threading.CancellationTokenSource? loadingParts;
+
+        // What rooms from photos need
+
+        TaskCompletionSource<bool>? asked;
+
+        /// The user has to say whether the Studio may load it.
+        public bool AsksForTools => asked != null;
+
+        public void AnswerTools(bool load)
+        {
+            var answered = asked;
+            asked = null;
+            answered?.TrySetResult(load);
+        }
+
+        async Task<bool> HasTools()
+        {
+            if (PhotoTools.IsReady)
+                return true;
+            AnswerTools(false);
+            asked = new TaskCompletionSource<bool>();
+            return await asked.Task && this != null && await LoadParts("photos.tools.loading", PhotoTools.Load);
+        }
 
         void StopShapes()
         {
@@ -855,7 +885,7 @@ namespace Vistara.Studio
         {
             photos?.Cancel();
             StopLink();
-            loadingShapes?.Cancel();
+            loadingParts?.Cancel();
         }
 
         /// A scan that a phone has sent becomes rooms and furniture beside what is there already.
@@ -865,7 +895,7 @@ namespace Vistara.Studio
             (Busy, Progress) = ("studio.importing", 0);
             try
             {
-                if (await Task.Run(() => from.LoadScan(scan).Loose != null))
+                if (await Task.Run(() => Import.IsOnlyPhotos(from.LoadScan(scan))))
                 {
                     if (!await Build(from, scan))
                         return;
@@ -890,7 +920,7 @@ namespace Vistara.Studio
             }
         }
 
-        // Photos from a phone. They arrive as a scan of which nobody knows where its photos were taken, and become another one.
+        // Photos from a phone. They arrive as a scan without a surface, and become another one.
 
         static string RoomsOf(string photos) => photos + "-rooms";
         /// With this file, the same photos do not fail again each time the project is opened.
@@ -903,14 +933,14 @@ namespace Vistara.Studio
             if (!Directory.Exists(scans))
                 return Array.Empty<string>();
             return Directory.GetDirectories(scans).Where(IsScan).Select(System.IO.Path.GetFileName)
-                .Where(id => Rules.IsId(id) && !Directory.Exists(from.ScanFolder(id) + "-rooms") && !File.Exists(Hopeless(from, id)) && IsLoose(from, id)).ToArray();
+                .Where(id => Rules.IsId(id) && !Directory.Exists(from.ScanFolder(id) + "-rooms") && !File.Exists(Hopeless(from, id)) && IsOnlyPhotos(from, id)).ToArray();
         }
 
-        static bool IsLoose(ProjectFolder from, string scan)
+        static bool IsOnlyPhotos(ProjectFolder from, string scan)
         {
             try
             {
-                return from.LoadScan(scan).Loose != null;
+                return Import.IsOnlyPhotos(from.LoadScan(scan));
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is NewerFormatException)
             {
@@ -929,8 +959,17 @@ namespace Vistara.Studio
             var work = System.IO.Path.Combine(from.Cache, "photos", RoomsOf(scan));
             if (!IsScan(work))
             {
+                if (!await HasTools())
+                {
+                    if (this != null && from == folder)
+                        ui.Say("photos.tools.waiting");
+                    return false;
+                }
+                if (from != folder)
+                    return false;
                 Directory.CreateDirectory(System.IO.Path.GetDirectoryName(work)!);
-                photos = new PhotoScan(program, System.IO.Path.Combine(from.ScanFolder(scan), "photos"), work);
+                var places = from.LoadScan(scan).Frames.Count > 0 ? from.ScanFolder(scan) : null;
+                photos = new PhotoScan(program, System.IO.Path.Combine(from.ScanFolder(scan), "photos"), work, places);
                 var report = await photos.End();
                 photos = null;
                 // The project can be closed by now. The next time it goes on from here.

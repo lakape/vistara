@@ -3,12 +3,13 @@ using Vistara.Core;
 using Vistara.Photos;
 
 const string Usage = """
-    vistara-photos <folder with photos> <scan folder> [--distance <file.json>] [--colmap <path>] [--depth-model <file.onnx>]
+    vistara-photos <folder with photos> <scan folder> [--distance <file.json>] [--colmap <path>] [--depth-model <file.onnx>] [--places <scan folder>]
 
       --distance     one measured distance: { "metres": 2.5, "points": [[{ "photo": "a.jpg", "x": 1, "y": 2 }, ...], [...]] }
                      Each of the 2 points is marked in at least 2 photos, in pixels from the upper left corner of the upright photo.
       --colmap       otherwise VISTARA_COLMAP, then PATH
       --depth-model  Depth Anything 3 Metric as ONNX, otherwise VISTARA_DEPTH_MODEL
+      --places       the scan of a phone that noted where it took these photos
 
     vistara-photos --plan <file.pdf|file.dxf> <picture.png> [--page <number>]
 
@@ -41,7 +42,7 @@ try
     for (var i = isPlan || isPicture || isPiece ? 1 : 0; i < args.Length; i++)
         if (!args[i].StartsWith("--", StringComparison.Ordinal))
             folders.Add(args[i]);
-        else if ((isPlan ? args[i] is "--page" : isPiece ? args[i] is "--size" or "--shape-model" : !isPicture && args[i] is "--distance" or "--colmap" or "--depth-model") && i + 1 < args.Length)
+        else if ((isPlan ? args[i] is "--page" : isPiece ? args[i] is "--size" or "--shape-model" : !isPicture && args[i] is "--distance" or "--colmap" or "--depth-model" or "--places") && i + 1 < args.Length)
             options[args[i]] = args[++i];
         else
             folders.Clear();
@@ -84,6 +85,7 @@ try
         Distance = options.TryGetValue("--distance", out var file) ? Measured.Read(file) : null,
         Colmap = options.GetValueOrDefault("--colmap"),
         DepthModel = options.GetValueOrDefault("--depth-model"),
+        Places = options.GetValueOrDefault("--places"),
     };
     var result = new Reconstruction(order, report, stop.Token).Run();
     Directory.Delete(Path.Combine(folder, "work"), true);

@@ -66,6 +66,14 @@ sealed class InventedPhotos
             feature_extractor) echo focal >matches.db ;;
             exhaustive_matcher) test -f matches.db ;;
             mapper) mkdir -p sparse/0 && cp "{{answer}}"/sparse/* sparse/0/ ;;
+            matches_importer) test -f matches.db && test -s group.txt ;;
+            point_triangulator)
+              for a; do case $before in --input_path) from=$a ;; esac; before=$a; done
+              # What the phone noted has to arrive.
+              if [ "$from" = noted ]; then cp noted/images.txt "{{answer}}"/noted.txt; fi ;;
+            bundle_adjuster)
+              for a; do case $before in --output_path) to=$a ;; esac; before=$a; done
+              cp "{{answer}}"/sparse/* "$to/" ;;
             image_undistorter)
               for a; do case $before in --output_path) to=$a ;; esac; before=$a; done
               mkdir -p "$to/sparse" "$to/images" && cp sparse/0/* "$to/sparse/" && cp images/* "$to/images/" ;;
@@ -106,7 +114,20 @@ sealed class InventedPhotos
                 file.Write(v);
         }
         using (var file = new BinaryWriter(File.Create(Path.Combine(folder, "points3D.bin"))))
-            file.Write(0UL);
+        {
+            file.Write(200UL);
+            for (var i = 0; i < 200; i++)
+            {
+                file.Write((long)i);
+                var place = Model.Apply(Low + new Vector3(i % 20 * 0.25f, 0, i / 20 * 0.4f));
+                foreach (var v in new double[] { place.X, place.Y, place.Z })
+                    file.Write(v);
+                file.Write(new byte[3]);
+                file.Write(0.5);
+                file.Write(3UL);
+                file.Write(new byte[24]);
+            }
+        }
         using (var file = new BinaryWriter(File.Create(Path.Combine(folder, "images.bin"))))
         {
             file.Write((ulong)Views.Length);

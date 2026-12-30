@@ -118,13 +118,18 @@ namespace Vistara.App
             return (to.ToArray(), answer.RequestMessage.RequestUri, charset);
         }
 
-        /// A file whose length is known, too large for the memory.
+        /// A file whose length is known, too large for the memory. What is there already is not loaded again.
         public static async Task Save(Uri link, string file, long length, Action<long> progress, CancellationToken cancel)
         {
-            using var answer = await client.GetAsync(link, HttpCompletionOption.ResponseHeadersRead, cancel);
+            var before = new FileInfo(file) is { Exists: true } there && there.Length < length ? there.Length : 0;
+            using var request = new HttpRequestMessage(HttpMethod.Get, link);
+            if (before > 0)
+                request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(before, null);
+            using var answer = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel);
             answer.EnsureSuccessStatusCode();
             using var from = await answer.Content.ReadAsStreamAsync();
-            using var to = File.Create(file);
+            // A server that cannot go on from there sends all of it.
+            using var to = new FileStream(file, before > 0 && answer.StatusCode == System.Net.HttpStatusCode.PartialContent ? FileMode.Append : FileMode.Create, FileAccess.Write);
             var part = new byte[1 << 18];
             for (int read; (read = await from.ReadAsync(part, 0, part.Length, cancel)) > 0;)
             {

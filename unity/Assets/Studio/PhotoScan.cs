@@ -82,13 +82,16 @@ namespace Vistara.Studio
             return Path.Combine(Application.persistentDataPath, "photos", name);
         }
 
-        public PhotoScan(string program, string photos, string scan)
+        /// Places is the folder of a scan that says where the photos were taken, if there is one.
+        public PhotoScan(string program, string photos, string scan, string? places = null)
         {
             var arguments = new List<string> { photos, scan };
-            if (Colmap != "")
-                arguments.AddRange(new[] { "--colmap", Colmap });
-            if (DepthModel != "")
-                arguments.AddRange(new[] { "--depth-model", DepthModel });
+            if (PhotoTools.ColmapPath != "")
+                arguments.AddRange(new[] { "--colmap", PhotoTools.ColmapPath });
+            if (PhotoTools.DepthPath != "")
+                arguments.AddRange(new[] { "--depth-model", PhotoTools.DepthPath });
+            if (places != null)
+                arguments.AddRange(new[] { "--places", places });
             process = new Process
             {
                 StartInfo = new ProcessStartInfo(program, string.Join(" ", arguments.Select(Quoted)))

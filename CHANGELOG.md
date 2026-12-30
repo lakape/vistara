@@ -28,3 +28,6 @@ All notable user-visible changes to this project are documented here.
 - The packages carry the licences of the PDF reader and of everything inside it. (#85)
 - Stairs between the storeys, in five shapes, to walk up and down in the Studio, on a phone and in VR. An AI assistant can add them too. (#86)
 - The first start of the Studio takes 13 seconds instead of 23, later ones 3 instead of 5. (#89)
+- *Scan my home with a phone* leads from the start page of the Studio to the first scan. (#91)
+- The Studio loads what rooms from photos need by itself, after asking once. On Windows every graphics card speeds them up. (#91)
+- Photos of a phone that noted where it took them become rooms in the right size, and none is left out. (#91)

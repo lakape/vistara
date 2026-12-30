@@ -82,6 +82,43 @@ public sealed class PhotosTest : IDisposable
         }
     }
 
+    /// A phone without a depth sensor. No distance is measured here, and the model of COLMAP is turned and in a scale of its own.
+    [Fact]
+    public void What_the_phone_noted_gives_the_size_and_the_way_up()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var photos = new InventedPhotos(dir);
+        ProjectFolder.WriteScan(Directory.CreateDirectory(In("phone")).FullName, new Scan
+        {
+            Id = "phone",
+            Frames = [.. photos.Views.Select(v =>
+            {
+                var turn = v.Turn * new Quaternion(1, 0, 0, 0);
+                return new Frame { Photo = "photos/photo-" + v.Name, Position = new(v.Position.X, v.Position.Y, v.Position.Z), Rotation = new(turn.X, turn.Y, turn.Z, turn.W), Width = 640, Height = 480, Focal = new(400, 400), Center = new(320, 240) };
+            })],
+        });
+        var result = new Reconstruction(new Order(photos.Photos, In("scan")) { Colmap = photos.Colmap, DepthModel = "", Places = In("phone") }, new Report(TextWriter.Null), default).Run();
+        Assert.Equal(("phone", 24, 24), (result.Scale, result.Photos, result.Placed));
+
+        Vector3[] vertices = [.. Ply.Read(In("scan", "mesh.ply")).Positions.Chunk(3).Select(p => new Vector3(p[0], p[1], p[2]))];
+        var size = vertices.Aggregate(Vector3.Max) - vertices.Aggregate(Vector3.Min);
+        Assert.InRange(MathF.Max(size.X, size.Z), 4.9f, 5.1f);
+        Assert.InRange(MathF.Min(size.X, size.Z), 3.9f, 4.1f);
+        Assert.InRange(size.Y, 2.4f, 2.6f);
+
+        // COLMAP is told the same places, seen from the camera.
+        var noted = File.ReadAllLines(In("answer", "noted.txt")).Where(l => l != "").Select(l => l.Split(' ')).ToArray();
+        Assert.Equal(24, noted.Length);
+        foreach (var (line, view) in noted.Zip(photos.Views))
+        {
+            float At(int i) => float.Parse(line[i], System.Globalization.CultureInfo.InvariantCulture);
+            var into = new Quaternion(At(2), At(3), At(4), At(1));
+            Assert.True(Vector3.Distance(view.Position, -Vector3.Transform(new(At(5), At(6), At(7)), Quaternion.Conjugate(into))) < 0.001f);
+            Assert.True(MathF.Abs(Quaternion.Dot(into, Quaternion.Conjugate(view.Turn))) > 0.9999f);
+        }
+    }
+
     [Fact]
     public void What_is_cancelled_leaves_no_scan_and_goes_on_from_there()
     {

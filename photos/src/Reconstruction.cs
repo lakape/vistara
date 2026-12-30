@@ -8,6 +8,8 @@ sealed record Order(string Photos, string Scan)
     public Measured? Distance { get; init; }
     public string? Colmap { get; init; }
     public string? DepthModel { get; init; }
+    /// The folder of a scan that says where the photos were taken.
+    public string? Places { get; init; }
 }
 
 sealed record Left(string Photo, string Reason, string? Near);
@@ -27,6 +29,7 @@ sealed class Reconstruction(Order order, Report report, CancellationToken cancel
     const int Dense = 800;
 
     readonly string work = Path.Combine(order.Scan, "work");
+    readonly Places? noted = Places.Read(order.Places);
 
     public Result Run()
     {
@@ -94,8 +97,9 @@ sealed class Reconstruction(Order order, Report report, CancellationToken cancel
         cancel.ThrowIfCancellationRequested();
 
         var places = Scale.FromPlaces([.. taken.Views.Where(v => exif[v.Name[..4]].Place != null).Select(v => (v.Position, exif[v.Name[..4]].Place!.Value))]);
-        var kind = measured != null ? "distance" : places != null ? "gps" : "guess";
-        var (views, vertices, triangles, classes) = Surface(flat, guesses, measured ?? places?.Fit.Scale, places is { Wide: true } p ? p.Fit : null);
+        var phone = noted?.Fit([.. taken.Views.Select(v => (v, used.First(p => p.Number == v.Name[..4])))]);
+        var kind = measured != null ? "distance" : phone != null ? "phone" : places != null ? "gps" : "guess";
+        var (views, vertices, triangles, classes) = Surface(flat, guesses, measured ?? phone?.Scale ?? places?.Fit.Scale, phone ?? (places is { Wide: true } p ? p.Fit : null));
         if (triangles.Length < 300)
             throw new Problem("no_surface");
 
@@ -134,6 +138,14 @@ sealed class Reconstruction(Order order, Report report, CancellationToken cancel
             try
             {
                 void Step(double from, double to, double done) => report.Step("cameras", from + (to - from) * done);
+                if (noted != null && noted.Know(used) && WithPlaces(colmap, used, noted, Step))
+                {
+                    Finish("cameras");
+                    return "sparse/0";
+                }
+                foreach (var file in Directory.GetFiles(work, "matches.db*"))
+                    File.Delete(file);
+                Fresh("sparse");
                 var seen = 0;
                 foreach (var group in used.GroupBy(p => (p.Width, p.Height, exif[p.Number].Camera)))
                 {
@@ -171,6 +183,42 @@ sealed class Reconstruction(Order order, Report report, CancellationToken cancel
         report.Step("cameras", 1);
         var best = Directory.GetDirectories(Path.Combine(work, "sparse")).Where(d => File.Exists(Path.Combine(d, "images.bin"))).MaxBy(Model.Count);
         return best != null && Model.Count(best) >= 3 ? "sparse/" + Path.GetFileName(best) : throw new Problem("no_overlap");
+    }
+
+    /// The phone has noted where the photos were taken, and the photos themselves make that exact. False if they do not fit to it.
+    bool WithPlaces(Colmap colmap, Photo[] used, Places noted, Action<double, double, double> step)
+    {
+        var list = Path.Combine(work, "group.txt");
+        File.WriteAllLines(list, used.Select(p => p.Number + ".jpg"));
+        OnGpuOrNot(colmap, "FeatureExtraction", d => step(0, 0.4, d), used.Length, ["feature_extractor", "--database_path", "matches.db", "--image_path", "images", "--image_list_path", "group.txt",
+            "--ImageReader.single_camera_per_image", "1", "--ImageReader.camera_model", "PINHOLE", "--ImageReader.camera_params", string.Join(",", noted.Lens(used[0]).Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)))]);
+        File.WriteAllLines(list, noted.Pairs(used));
+        OnGpuOrNot(colmap, "FeatureMatching", d => step(0.4, 0.7, d), 1, ["matches_importer", "--database_path", "matches.db", "--match_list_path", "group.txt", "--match_type", "pairs"]);
+
+        Fresh("noted");
+        noted.Write(Path.Combine(work, "noted"), used);
+        // A phone is a few pixels off, so the first round accepts more than the second.
+        var from = "noted";
+        for (var round = 0; round < 2; round++)
+        {
+            var (most, to) = (round == 0 ? "16" : "4", "sparse/" + round);
+            Directory.CreateDirectory(Path.Combine(work, "near"));
+            Directory.CreateDirectory(Path.Combine(work, to));
+            if (colmap.Try(null, 1, "point_triangulator", "--database_path", "matches.db", "--image_path", "images", "--input_path", from, "--output_path", "near",
+                    "--Mapper.filter_max_reproj_error", most, "--Mapper.tri_merge_max_reproj_error", most, "--Mapper.tri_complete_max_reproj_error", most) == null
+                || colmap.Try(null, 1, "bundle_adjuster", "--input_path", "near", "--output_path", to,
+                    "--BundleAdjustment.refine_focal_length", "0", "--BundleAdjustment.refine_extra_params", "0") == null)
+                return false;
+            step(0.7, 1, (round + 1) / 2.0);
+            Fresh("near");
+            from = to;
+        }
+        Fresh("noted");
+        Fresh("sparse/0");
+        Directory.Move(Path.Combine(work, "sparse/1"), Path.Combine(work, "sparse/0"));
+        var model = Model.Read(Path.Combine(work, "sparse/0"));
+        // Without anything in common the photos are of something else than the places.
+        return model.Views.Count >= 3 && model.Points.Count >= used.Length * 5;
     }
 
     /// On the processor each thread needs about a gigabyte for a photo, so there it gets smaller photos and few threads.
