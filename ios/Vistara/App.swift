@@ -242,8 +242,6 @@ struct ScanDetail: View {
             Group {
                 if let scene = scenes[look] {
                     RoomScene(scene: scene)
-                        .accessibilityElement()
-                        .accessibilityLabel(settings.text("scan.view"))
                 } else if isLoading {
                     ProgressView()
                 } else {
@@ -318,6 +316,7 @@ struct SettingsView: View {
                 Picker(settings.text("settings.units"), selection: $settings.units) {
                     ForEach(Units.allCases, id: \.self) { Text(settings.text("settings.units.\($0.rawValue)")) }
                 }
+                Section { Toggle(settings.text("settings.axes"), isOn: $settings.showsAxes) }
                 Section(settings.text("link.title")) {
                     ForEach(link.paired) { PairedRow(studio: $0) }
                     Button(settings.text("link.pair")) { isPairing = true }
