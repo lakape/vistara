@@ -62,7 +62,7 @@ namespace Vistara.Phone
             {
                 moved = false;
                 // Only the chosen piece: a finger that looks around lies on furniture all the time.
-                if (!app.Tape.IsOn && !app.PlacesNote && app.SelectedFurniture is { } chosen && Hit(at, out var hit) is { IsSurface: false } part && part.Id == chosen.Id)
+                if (!app.Tape.IsOn && !app.Places && app.SelectedFurniture is { } chosen && Hit(at, out var hit) is { IsSurface: false } part && part.Id == chosen.Id)
                     (piece, grabbed, from, plane) = (chosen.Id, hit.point, chosen.Position.ToUnity(), new Plane(Vector3.up, hit.point));
             }
             if (!moved && Vector2.Distance(at, touch.startScreenPosition) > Tap * scale)

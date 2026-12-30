@@ -50,10 +50,10 @@ namespace Vistara.Studio
             {
                 ui.Leave();
                 (pressed, moved, pressedAt, piece) = (true, false, at, null);
-                if (!app.Tape.IsOn && !app.PlacesNote && app.SelectedFurniture is { Source: FurnitureSource.Outside } outside)
+                if (!app.Tape.IsOn && !app.Places && app.SelectedFurniture is { Source: FurnitureSource.Outside } outside)
                     // Nobody can touch it, so it moves wherever the mouse is. The right button still turns the view.
                     GrabGround(outside, at);
-                else if (!app.Tape.IsOn && !app.PlacesNote && Hit(at, out var hit) is { IsSurface: false } part && app.Project.Furniture.Any(f => f.Id == part.Id))
+                else if (!app.Tape.IsOn && !app.Places && Hit(at, out var hit) is { IsSurface: false } part && app.Project.Furniture.Any(f => f.Id == part.Id))
                     Grab(part.Id, hit.point);
             }
             if (pressed && mouse.leftButton.isPressed)
@@ -150,7 +150,7 @@ namespace Vistara.Studio
                     app.Cancel();
                     (pressed, piece) = (false, null);
                 }
-                else if (app.Tape.IsOn || app.PlacesNote)
+                else if (app.Tape.IsOn || app.Places)
                     app.Measure(false);
                 else
                     app.Select(null);

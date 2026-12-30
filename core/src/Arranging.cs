@@ -181,17 +181,17 @@ namespace Vistara.Core
             };
         }
 
-        static Vec3 Add(Vec3 a, Vec3 b, double times = 1) => new Vec3(a.X + b.X * times, a.Y + b.Y * times, a.Z + b.Z * times);
+        internal static Vec3 Add(Vec3 a, Vec3 b, double times = 1) => new Vec3(a.X + b.X * times, a.Y + b.Y * times, a.Z + b.Z * times);
 
-        static Rotation Inverse(Rotation r) => new Rotation(-r.X, -r.Y, -r.Z, r.W);
+        internal static Rotation Inverse(Rotation r) => new Rotation(-r.X, -r.Y, -r.Z, r.W);
 
-        static Vec3 Turn(Rotation r, Vec3 v)
+        internal static Vec3 Turn(Rotation r, Vec3 v)
         {
             var t = Times(Times(r, new Rotation(v.X, v.Y, v.Z, 0)), Inverse(r));
             return new Vec3(t.X, t.Y, t.Z);
         }
 
-        static Rotation Times(Rotation a, Rotation b) => new Rotation(
+        internal static Rotation Times(Rotation a, Rotation b) => new Rotation(
             a.W * b.X + a.X * b.W + a.Y * b.Z - a.Z * b.Y,
             a.W * b.Y - a.X * b.Z + a.Y * b.W + a.Z * b.X,
             a.W * b.Z + a.X * b.Y - a.Y * b.X + a.Z * b.W,

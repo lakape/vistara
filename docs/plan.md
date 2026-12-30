@@ -55,7 +55,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [x] WebP pictures, on their own and in 3D files (#70)
 - [x] Original size: a hint when an object differs from it, one click back to it, one click to make the current size the original (#18)
 - [x] Axes that show how the view is turned (#98)
-- [ ] A list of the furniture, and adding what the scan missed (#99)
+- [x] A list of the furniture, and adding what the scan missed (#99)
 - [x] Walk through the rooms in first person, with the eye height standing, sitting and as a child (#18)
 - [x] Export rooms, storeys or furniture as 3D printable files (3MF and STL) (#103)
 

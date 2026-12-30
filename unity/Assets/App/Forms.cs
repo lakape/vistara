@@ -33,6 +33,8 @@ namespace Vistara.App
         protected bool sliding, changed;
         bool pressed;
         bool keepsShape = true;
+        /// The piece whose kind is asked for, and the room whose furniture is listed.
+        string? asksWhat, opened;
         /// The note whose text is being typed.
         string? writes;
         /// Enter was pressed, so nothing more is written.
@@ -153,6 +155,14 @@ namespace Vistara.App
                 Help("note.place");
                 Buttons(("note.cancel", () => work.PlaceNote(false)));
             }
+            else if (work.Missing.IsOn)
+            {
+                Title(Texts.Get("pieces.missing"));
+                Help(work.Missing.Kind == null ? "pieces.kind" : "pieces.place");
+                DrawLeft();
+                DrawKinds(work.Missing.Kind, kind => work.PlaceMissing(true, kind));
+                Buttons(("note.cancel", () => work.PlaceMissing(false)));
+            }
             else if (work.SelectedNote is { } note)
                 DrawNote(note);
             else if (work.SelectedFurniture is { } piece)
@@ -247,6 +257,8 @@ namespace Vistara.App
                 Button(hint, "size.reset", () => work.Do(work.Piece(piece.Id, f => f.ResetSize())));
                 Button(hint, "size.set_original", () => work.Do(work.Piece(piece.Id, f => f.SetSizeAsOriginal())));
             }
+            if (!isOutside && piece.Stairs == null)
+                DrawWhat(piece);
             Size("size.width", piece.Size.X, (s, v) => new Vec3(v, s.Y, s.Z));
             Size("size.depth", piece.Size.Z, (s, v) => new Vec3(s.X, s.Y, v));
             Size("size.height", piece.Size.Y, (s, v) => new Vec3(s.X, v, s.Z));
@@ -298,6 +310,77 @@ namespace Vistara.App
             }
         }
 
+        /// A scan does not always know what it has found.
+        void DrawWhat(Furniture piece)
+        {
+            if (hasKeyboard)
+                Entered(Field(panel, "plan.name", piece.Name), text =>
+                {
+                    work.Do(work.Piece(piece.Id, f => f with { Name = text.Trim() }));
+                    return true;
+                });
+            var isKnown = piece.Name != "" || Texts.Knows(piece.Category);
+            if (!isKnown || asksWhat == piece.Id)
+            {
+                Help("pieces.what");
+                DrawKinds(isKnown ? piece.Category : null, kind =>
+                {
+                    asksWhat = null;
+                    work.Do(work.Piece(piece.Id, f => f with { Category = kind }));
+                });
+            }
+            else
+                Buttons(("pieces.what", () => (asksWhat, changed) = (piece.Id, true)));
+        }
+
+        void DrawKinds(string? chosen, Action<string> choose)
+        {
+            var row = Add(panel, "row");
+            foreach (var (category, _) in Kinds.All)
+                Button(row, category == "" ? "furniture.unknown" : "furniture." + category, () =>
+                {
+                    choose(category);
+                    changed = true;
+                }).EnableInClassList("chosen", category == chosen);
+        }
+
+        /// Everything that stands in the rooms of the storey in view.
+        void DrawPieces()
+        {
+            Title(Texts.Get("pieces.title"));
+            if (work.Project.Rooms.Count > 0)
+                Buttons(("pieces.missing", () => work.PlaceMissing(true)));
+            var rooms = Kinds.ByRoom(work.Project);
+            for (var i = 0; i < rooms.Count; i++)
+            {
+                var (room, pieces) = rooms[i];
+                if (room != null && work.Levels.Count > 1 && Storeys.At(work.Levels, room.Level) != work.Storey)
+                    continue;
+                VisualElement list = panel;
+                if (rooms.Count > 1)
+                {
+                    var key = room?.Id ?? "";
+                    var name = room == null ? Texts.Get("pieces.beside") : room.Name != "" ? room.Name : Texts.Get("room.number", ("number", (i + 1).ToString(Texts.Culture)));
+                    var fold = new Foldout { name = "pieces " + key, text = Texts.Get("pieces.room", ("room", name), ("count", pieces.Count.ToString(Texts.Culture))), value = opened == key };
+                    fold.RegisterValueChangedCallback(e => (opened, changed) = (e.newValue ? key : null, true));
+                    panel.Add(fold);
+                    if (opened != key)
+                        continue;
+                    list = fold;
+                }
+                foreach (var piece in pieces.OrderBy(Texts.NameOf).ThenByDescending(p => p.Size.X * p.Size.Z))
+                {
+                    var entry = new Button(() => work.Choose(piece)) { name = "piece " + piece.Id, text = Texts.NameOf(piece) };
+                    entry.AddToClassList("piece");
+                    var size = new Label($"{Texts.Show(piece.Size.X)} \u00d7 {Texts.Show(piece.Size.Z)}") { pickingMode = PickingMode.Ignore };
+                    size.AddToClassList("measure");
+                    entry.Add(size);
+                    list.Add(entry);
+                }
+            }
+            Add(panel, "gap");
+        }
+
         void DrawSteps(Furniture piece, StairsShape now)
         {
             var row = Add(panel, "covers");
@@ -312,6 +395,9 @@ namespace Vistara.App
             if (!work.Levels.Any(l => Math.Abs(l - Stairs.Top(piece)) <= 0.05))
                 Add(panel, "hint").Add(new Label(Texts.Get("stairs.nowhere")));
         }
+
+        /// Says what is shown of the scan while a piece is added.
+        protected virtual void DrawLeft() { }
 
         /// For a piece from a photo, where a 3D model can be made of it.
         protected virtual void DrawShape(Furniture piece) { }
@@ -458,6 +544,7 @@ namespace Vistara.App
         }
         void DrawHome(string help)
         {
+            DrawPieces();
             DrawProblems();
             DrawNotes();
             Subtitle("daylight.title");

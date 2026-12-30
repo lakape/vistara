@@ -109,6 +109,44 @@ public sealed class ImportTest(ITestOutputHelper output) : IDisposable
         }
     }
 
+    /// A chair under the table that the device did not recognise. The home was scaled and the table moved before the user says so.
+    [Fact]
+    public void A_missed_piece_is_cut_out_of_the_one_it_was_a_part_of()
+    {
+        const double Scale = 1.1;
+        var invented = InventedScan.OneRoom(new(), cell: 0.03f);
+        var chair = invented.Things[3];
+        var folder = ProjectFolder.Create(Path.Combine(dir, "home"), new Project { Name = "Invented" });
+        ProjectFolder.WriteScan(folder.ScanFolder("invented"), invented.Scan with { Furniture = invented.Scan.Furniture.Where(f => f.Id != "thing-3").ToArray() });
+        File.WriteAllBytes(Path.Combine(folder.ScanFolder("invented"), Scan.Mesh), PlyBytes(invented.Mesh));
+        var project = folder.Load().Apply(Import.Run(folder, "invented"));
+        project = project.Apply(Arranging.Scale(project, Scale));
+        var count = project.Furniture.Count;
+        Assert.Equal(["invented"], Import.Surfaces(folder));
+
+        var place = chair.Place * (float)Scale;
+        var marked = Kinds.Missed(project, "chair", new(place.X, 0, place.Z)) with { Position = new(place.X, 0.5, place.Z), Rotation = Rotation.None };
+        project = project.Apply(Edit.Of(Change.Add(marked)));
+        var edit = Import.Cut(folder, "invented", project, marked.Id)!;
+        var after = project.Apply(edit);
+        folder.Save(after);
+        var found = after.Furniture.Single(f => f.Id == marked.Id);
+        output.WriteLine($"{found.Size} instead of {chair.Size * 1.1f}, at {found.Position} instead of {chair.Centre * 1.1f}, {edit.Changes.Count} changes, {count} pieces before");
+        Assert.NotNull(found.Model);
+        Assert.Equal(chair.Size.Y * Scale, found.Size.Y, 0.06);
+        Assert.True(Math.Max(found.Size.X, found.Size.Z) < 0.55, "Only the chair, not the table over it.");
+        var table = after.Furniture.Where(f => f.Category == "table").MaxBy(f => f.Size.X)!;
+        Assert.Equal(invented.Things[2].Size.X * Scale, table.Size.X, 0.06);
+        Assert.Equal(invented.Things[2].Size.Z * Scale, table.Size.Z, 0.06);
+        Assert.Equal(chair.Centre.X * Scale, found.Position.X, 0.08);
+        Assert.Equal(chair.Centre.Z * Scale, found.Position.Z, 0.08);
+        // Whoever had it before has lost it, and the rest is as it was.
+        var others = edit.Changes.Where(c => c.Either.Id != marked.Id).Select(c => c.Either).Cast<Furniture>().ToArray();
+        Assert.InRange(others.Length, 1, 2);
+        Assert.Equal(project.Furniture.Count(f => others.All(o => o.Id != f.Id)), after.Furniture.Count(f => others.All(o => o.Id != f.Id)));
+        Assert.Null(Import.Cut(folder, "invented", project.Apply(Edit.Of(Change.Replace(marked, marked with { Position = new(3.3, 1.5, 2.8) }))), marked.Id));
+    }
+
     [Fact]
     public void Furniture_and_shell_are_told_apart_with_and_without_rooms_and_classes()
     {

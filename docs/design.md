@@ -12,6 +12,7 @@ Only document what no linter or test checks. Nothing here may be reversed withou
 - **The logo is two walls that meet as a V,** with an open white door in the right one, on graphite: `assets/icon.svg`. It uses the blues of the Studio and no warm colour.
 - **A scan is editable at once.** Furniture, walls, floors and light can be changed as soon as the scan is open in the Studio. No step asks the user to cut out or mark anything first.
 - **Scanned and added furniture behave the same.** Both are moved, resized, deleted and lit in the same way.
+- **All furniture is listed by room** while nothing is selected, one room open at a time. *Add a missing piece* on top of the list is for what the scan did not recognise: a kind and a place are enough. While a place is chosen, the Studio shows in orange what the scan saw and no piece has. Taking the shape from the scan is one step to undo.
 - **Resizing is free, with a way back.** When an object differs from its original size, a hint shows it with 2 buttons:
   - *Reset to original size*
   - *Set as original size*, for dimensions that arrived wrong

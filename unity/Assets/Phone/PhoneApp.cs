@@ -195,7 +195,7 @@ namespace Vistara.Phone
                 return;
             if (HasPreview)
                 Cancel();
-            else if (Tape.IsOn || PlacesNote)
+            else if (Tape.IsOn || Places)
                 Measure(false);
             else if (Selected != null)
                 Select(null);

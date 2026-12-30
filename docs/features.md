@@ -46,6 +46,10 @@ Planned features are in [plan.md](plan.md).
 
 **Furniture.** Sizes can be typed in any unit, for example `1.2 m`, `120` or `4 ft 1 in`. A number alone is centimetres, or inches with imperial units. With *Keep proportions* the other 2 sizes follow. A lamp that belongs to a piece moves with it.
 
+**List of furniture.** With nothing selected, the panel lists what stands in each room of the storey in view, with its size. Choosing a piece goes there. *What is it?* corrects what the scan took it for.
+
+**What the scan missed.** *Add a missing piece* asks what it is and where it stands. Near a wall it turns its back to it. The piece is a box in the usual size, which can be moved, turned and resized. In the Studio, *Take its shape from the scan* then cuts out what lies in the box, with its colours, also when it was a part of another piece. That needs the scan the project was made from and takes about a minute.
+
 **Add furniture.** With nothing selected, *Add furniture* takes a `.glb` file. The piece appears on a free place of the room in view, in the size that the file gives, and that size becomes its original size. A file in centimetres or millimetres is recognised because the piece would be longer than 20 m. If the size is still wrong, type the right one and choose *Set as original size*. Only what is in the file itself is shown: links to other files or to the internet are not followed. Models packed with Draco or meshopt are unpacked, and WebP pictures in them become ordinary ones. KTX2 pictures are not read. A model with more than 40,000 triangles or pictures larger than 1024 pixels is simplified so that a headset can draw it, and the Studio says so. The file it came from stays as it is.
 
 **Drop files on the window** (Windows). Models become furniture, several at once too. A picture covers the selected surface, or becomes furniture from a photo if nothing is selected. With no project open, a project, a scan, a folder with photos or a floor plan starts what the button for it would start.
