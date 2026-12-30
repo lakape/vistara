@@ -6,7 +6,7 @@ Planned features are in [plan.md](plan.md).
 
 ## Studio
 
-**Projects.** *Import a scan* takes the folder of a scan, copies it into a new project in `Documents/Vistara` and splits it into rooms and furniture. The folder of the scan stays as it is. *Open a project* takes a project folder. Everything is saved at once, there is no save button.
+**Projects.** *Import a scan* takes the folder of a scan, copies it into a new project in `Documents/Vistara` and splits it into rooms and furniture. Where the scan has depth from LiDAR, the Studio first builds the surface finer than the phone could. The folder of the scan stays as it is. *Open a project* takes a project folder. Everything is saved at once, there is no save button.
 
 **Scan with a phone.** *Scan my home with a phone* makes an empty home, says what to do on the phone and waits for it. What the phone sends becomes the rooms by itself. That also goes for a phone without a depth sensor, which sends photos.
 

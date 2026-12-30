@@ -20,6 +20,9 @@ sealed class Places(IReadOnlyDictionary<string, Frame> frames)
         return frames.Count == 0 ? null : new(frames.ToDictionary(f => Path.GetFileName(f.Photo)));
     }
 
+    /// What the camera of a frame sees. No points: nothing was compared with other photos.
+    public static View Seen(Frame f) => new(Path.GetFileName(f.Photo), new(f.Width, f.Height, [f.Focal.X, f.Focal.Y, f.Center.X, f.Center.Y]), Turn(f), Position(f), []);
+
     public bool Know(IEnumerable<Photo> photos) => photos.All(p => frames.ContainsKey(p.File));
 
     static Vector3 Position(Frame f) => new((float)f.Position.X, (float)f.Position.Y, (float)f.Position.Z);

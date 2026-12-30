@@ -32,3 +32,4 @@ All notable user-visible changes to this project are documented here.
 - The Studio loads what rooms from photos need by itself, after asking once. On Windows every graphics card speeds them up. (#91)
 - Photos of a phone that noted where it took them become rooms in the right size, and none is left out. (#91)
 - The iPhone app explains how to scan and gives one hint at a time. Without LiDAR it scans with photos, and photos that are already on the iPhone can be sent too. Not yet tried on a real iPhone. (#90)
+- The Studio builds the surface of a LiDAR scan finer than the phone does: straight edges, small things and fewer holes. Not yet tried with a scan of a real iPhone. (#95)

@@ -27,7 +27,7 @@ namespace Vistara.Core
             var scan = folder.LoadScan(scanId);
             if (!scan.HasMesh)
                 throw new FormatException("There is no surface.");
-            var mesh = Simple(Cut(Ply.Read(Path.Combine(folder.ScanFolder(scanId), Scan.Mesh)), scan.Frames));
+            var mesh = Simplifier.Lighter(Cut(Ply.Read(Path.Combine(folder.ScanFolder(scanId), Scan.Mesh)), scan.Frames), MostTriangles);
             var grown = (float)Grown(mesh, project);
             if (grown != 1)
                 (mesh, scan) = (Times(mesh, grown), Times(scan, grown));
@@ -72,27 +72,6 @@ namespace Vistara.Core
             if (least <= 0)
                 throw new FormatException("There is no surface near the cameras.");
             return new Mesh(mesh.Positions, Enumerable.Range(0, keeps.Length).Where(t => areas[group[t]] >= least).SelectMany(t => new[] { surface.Corners[t * 3], surface.Corners[t * 3 + 1], surface.Corners[t * 3 + 2] }).ToArray());
-        }
-
-        static Mesh Simple(Mesh mesh)
-        {
-            var points = Surface.Points(mesh);
-            var simple = new Simplifier(points, new Vector2[points.Length], mesh.Triangles, new int[mesh.Triangles.Length / 3]);
-            simple.Run(MostTriangles);
-            // Only the corners that are left.
-            var numbers = new Dictionary<int, int>();
-            var positions = new List<float>();
-            var triangles = simple.Corners.Select(corner =>
-            {
-                if (!numbers.TryGetValue(simple.PointOf(corner), out var number))
-                {
-                    numbers[simple.PointOf(corner)] = number = numbers.Count;
-                    var place = simple.PlaceOf(corner);
-                    positions.AddRange(new[] { place.X, place.Y, place.Z });
-                }
-                return number;
-            }).ToArray();
-            return new Mesh(positions.ToArray(), triangles);
         }
 
         static Mesh Times(Mesh mesh, float by) => new Mesh(mesh.Positions.Select(p => p * by).ToArray(), mesh.Triangles, mesh.Uvs);

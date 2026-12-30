@@ -173,6 +173,56 @@ namespace Vistara.Studio
             return ((string?)said["result"] == "done" ? null : (string?)said["reason"] ?? "internal", (int?)said["pages"] ?? 0, (double?)said["metres"] ?? 0, (bool?)said["exact"] ?? false);
         });
 
+        /// The surface of a phone scan, built again from its depth pictures. Null if that is not possible: then the one of the phone has to do.
+        /// It takes seconds for a room, and the caller waits. The file is in the way of nobody and goes when the caller is done.
+        public static string? FinerSurface(string scanFolder, string cache, Action<double> progress)
+        {
+            var made = Path.Combine(cache, "surface-" + Guid.NewGuid().ToString("N") + ".ply");
+            try
+            {
+                if (!(Program is { } program))
+                    return null;
+                Directory.CreateDirectory(cache);
+                using var process = Process.Start(new ProcessStartInfo(program, $"--surface {Quoted(scanFolder)} {Quoted(made)}")
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardInput = true,
+                    RedirectStandardOutput = true,
+                })!;
+                using var late = new Timer(_ =>
+                {
+                    try
+                    {
+                        process.Kill();
+                    }
+                    catch (Exception e) when (e is InvalidOperationException || e is System.ComponentModel.Win32Exception)
+                    {
+                        // It has just ended.
+                    }
+                }, null, 600_000, Timeout.Infinite);
+                var isDone = false;
+                while (process.StandardOutput.ReadLine() is { } line)
+                {
+                    if (!line.StartsWith("{"))
+                        continue;
+                    var said = JObject.Parse(line);
+                    isDone |= (string?)said["result"] == "done";
+                    if ((double?)said["done"] is { } share)
+                        progress(share);
+                }
+                process.WaitForExit();
+                if (isDone)
+                    return made;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is System.ComponentModel.Win32Exception || e is InvalidOperationException || e is Newtonsoft.Json.JsonException)
+            {
+                // The surface of the phone is still there.
+            }
+            File.Delete(made);
+            return null;
+        }
+
         /// A PNG of a WebP, or null. It takes less than a second, so the caller waits.
         public static byte[]? FromWebP(byte[] picture)
         {

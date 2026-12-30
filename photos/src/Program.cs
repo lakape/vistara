@@ -11,6 +11,10 @@ const string Usage = """
       --depth-model  Depth Anything 3 Metric as ONNX, otherwise VISTARA_DEPTH_MODEL
       --places       the scan of a phone that noted where it took these photos
 
+    vistara-photos --surface <scan folder> <mesh.ply>
+
+      Builds the surface of a phone scan again from its depth pictures, finer than the phone could. The scan stays as it is.
+
     vistara-photos --plan <file.pdf|file.dxf> <picture.png> [--page <number>]
 
       Draws a floor plan. The line at the end has the number of pages and the real width in metres, if the file says it.
@@ -39,10 +43,11 @@ try
     var isPlan = args.FirstOrDefault() == "--plan";
     var isPicture = args.FirstOrDefault() == "--picture";
     var isPiece = args.FirstOrDefault() == "--piece";
-    for (var i = isPlan || isPicture || isPiece ? 1 : 0; i < args.Length; i++)
+    var isSurface = args.FirstOrDefault() == "--surface";
+    for (var i = isPlan || isPicture || isPiece || isSurface ? 1 : 0; i < args.Length; i++)
         if (!args[i].StartsWith("--", StringComparison.Ordinal))
             folders.Add(args[i]);
-        else if ((isPlan ? args[i] is "--page" : isPiece ? args[i] is "--size" or "--shape-model" : !isPicture && args[i] is "--distance" or "--colmap" or "--depth-model" or "--places") && i + 1 < args.Length)
+        else if ((isPlan ? args[i] is "--page" : isPiece ? args[i] is "--size" or "--shape-model" : !isPicture && !isSurface && args[i] is "--distance" or "--colmap" or "--depth-model" or "--places") && i + 1 < args.Length)
             options[args[i]] = args[++i];
         else
             folders.Clear();
@@ -76,6 +81,14 @@ try
     if (isPiece)
     {
         File.WriteAllBytes(folders[1], PieceShape.Make(Image.OnWhite(File.ReadAllBytes(folders[0])), new Vec3(size[0], size[1], size[2]), options["--shape-model"], stop.Token));
+        report.Line(new { result = "done" });
+        return 0;
+    }
+    if (isSurface)
+    {
+        var mesh = SensorSurface.Make(folders[0], d => report.Step("surface", d), stop.Token);
+        using (var made = new BufferedStream(File.Create(folders[1]), 1 << 20))
+            Ply.Write(made, mesh);
         report.Line(new { result = "done" });
         return 0;
     }
