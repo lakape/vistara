@@ -141,7 +141,7 @@ struct ScanScreen<Camera: View>: View {
             Button(settings.text("scan.discard"), role: .destructive) { act(.discard) }
             Button(settings.text("scan.continue"), role: .cancel) {}
         }
-        .alert(settings.text("scan.room.few"), isPresented: $asksEnd) {
+        .alert(settings.text(isAlmostEmpty() ? "scan.room.few" : "scan.room.open"), isPresented: $asksEnd) {
             Button(settings.text("scan.room.end")) { act(.endRoom) }
             Button(settings.text("scan.continue"), role: .cancel) {}
         }
@@ -158,6 +158,8 @@ struct ScanScreen<Camera: View>: View {
             if state.way == .rooms || state.stage != .scanning {
                 Text(settings.text("scan.photos", ["count": "\(state.photos)"]))
                     .monospacedDigit().padding(.horizontal, 16).frame(minHeight: 48).background(.regularMaterial, in: .capsule)
+            } else if !state.map.views.isEmpty {
+                LivePhotoMap(map: state.map)
             }
         }
     }
@@ -169,7 +171,7 @@ struct ScanScreen<Camera: View>: View {
         case .scanning:
             if state.way == .photos { progress }
             BigButton(settings.text("scan.room.end")) {
-                if isAlmostEmpty() { asksEnd = true } else { act(.endRoom) }
+                if isAlmostEmpty() || isOpen { asksEnd = true } else { act(.endRoom) }
             }
         case .processing:
             panel(settings.text("scan.room.processing"), busy: true)
@@ -184,11 +186,14 @@ struct ScanScreen<Camera: View>: View {
         }
     }
 
+    /// The map says that a part of the room is missing.
+    private var isOpen: Bool { !state.map.gaps.isEmpty }
+
     /// How far the photos of this room are.
     private var progress: some View {
         let isEnough = state.roomPhotos >= ScanState.enoughPhotos
         return VStack(alignment: .leading, spacing: 8) {
-            Text(settings.text(isEnough ? "scan.photos.enough" : "scan.photos.progress",
+            Text(settings.text(isEnough ? isOpen ? "scan.photos.open" : "scan.photos.enough" : "scan.photos.progress",
                                ["count": "\(state.roomPhotos)", "all": "\(ScanState.enoughPhotos)"]))
             ProgressView(value: Double(min(state.roomPhotos, ScanState.enoughPhotos)), total: Double(ScanState.enoughPhotos))
                 .accessibilityHidden(true)

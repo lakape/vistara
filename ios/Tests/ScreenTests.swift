@@ -43,12 +43,18 @@ final class ScreenTests: XCTestCase {
             change(&state)
             return ScanScreen(state: state, isAlmostEmpty: { false }, act: { _ in }) { Room(offset: 0) }
         }
-        let photos = screen(.photos) { ($0.photos, $0.roomPhotos, $0.hint) = (94, 34, .sideways) }
+        let walk = PhotoMapTests.walk()
+        let some = PhotoMap(Array(walk.prefix(34)))
+        let photos = screen(.photos) { ($0.photos, $0.roomPhotos, $0.hint, $0.map) = (94, 34, .sideways, some) }
         try await draw("scan-photos", photos)
         try await draw("scan-photos-de", Self.german, photos)
         try await draw("scan-photos-dark", Self.dark, photos)
-        try await draw("scan-photos-de-large", Self.large, screen(.photos) { ($0.photos, $0.roomPhotos, $0.hint) = (94, 34, .back) })
-        try await draw("scan-photos-enough", screen(.photos) { ($0.photos, $0.roomPhotos) = (72, 72) })
+        try await draw("scan-photos-de-large", Self.large, screen(.photos) { ($0.photos, $0.roomPhotos, $0.hint) = (94, 34, .back)
+            $0.map = some
+        })
+        try await draw("scan-photos-enough", screen(.photos) { ($0.photos, $0.roomPhotos, $0.map) = (64, 64, PhotoMap(walk)) })
+        let open = PhotoMap(PhotoMapTests.walk { !(1...3).contains($0) } + walk.prefix(20))
+        try await draw("scan-photos-open", screen(.photos) { ($0.photos, $0.roomPhotos, $0.map) = (64, 64, open) })
         try await draw("scan-rooms", screen(.rooms) { ($0.photos, $0.hint) = (41, .slower) })
         let done = screen(.photos) { ($0.stage, $0.photos, $0.roomPhotos, $0.roomCount) = (.roomDone, 72, 72, 1) }
         try await draw("scan-room-done", done)
@@ -71,7 +77,15 @@ final class ScreenTests: XCTestCase {
         try await draw("detail-photos-de", Self.german, detail(photos))
         try await draw("detail-photos-dark", Self.dark, detail(photos))
         try await draw("detail-photos-de-large", Self.large, detail(photos))
+        try await draw("detail-photos-rooms", detail(photoScan(in: root, day: 1, rooms: [PhotoMapTests.walk(), PhotoMapTests.walk(around: [4.6, 0.4])])))
         try await draw("detail-rooms", detail(roomScan(in: root)))
+    }
+
+    func testOnePhoto() async throws {
+        let folder = try photoScan(in: folder())
+        let shots = Shot.all(of: try folder.read(), in: folder)
+        try await draw("photo", PhotoPager(shots: shots, at: shots[11].id, onClose: {}))
+        try await draw("photo-dark", Self.dark, PhotoPager(shots: shots, at: shots[0].id, onClose: {}))
     }
 
     // MARK: Drawing
@@ -114,16 +128,20 @@ final class ScreenTests: XCTestCase {
         return root
     }
 
-    private func photoScan(in root: URL) throws -> ScanFolder {
-        let folder = try ScanFolder.create(in: root, at: Date(timeIntervalSince1970: 1_800_000_000))
-        for number in 1...62 {
-            let drawing = ImageRenderer(content: Room(offset: CGFloat(number % 12) * 24 - 130).frame(width: 360, height: 480))
+    /// One side of its only room is missing, unless other rooms are given.
+    private func photoScan(in root: URL, day: Double = 0, rooms: [[PhotoMap.View]] = [PhotoMapTests.walk { !(0.3...2.6).contains($0) }]) throws -> ScanFolder {
+        let folder = try ScanFolder.create(in: root, at: Date(timeIntervalSince1970: 1_800_000_000 + day * 86400))
+        let frames = PhotoMapTests.frames(Array(rooms.joined()))
+        try folder.save(roomStarts: rooms.indices.map { frames[rooms[..<$0].joined().count].photo })
+        for (index, frame) in frames.enumerated() {
+            let drawing = ImageRenderer(content: Room(offset: CGFloat(index % 12) * 24 - 130, hue: Double(index) / Double(frames.count))
+                .frame(width: 360, height: 480))
             let image = try XCTUnwrap(drawing.cgImage)
             // Like the sensor sees it, on its side.
             let turned = UIGraphicsImageRenderer(size: CGSize(width: 480, height: 360)).image { _ in
                 UIImage(cgImage: image, scale: 1, orientation: .left).draw(in: CGRect(x: 0, y: 0, width: 480, height: 360))
             }
-            try folder.add(PhotoScanTests.frame(number: number), photo: XCTUnwrap(turned.jpegData(compressionQuality: 0.8)), depth: nil)
+            try folder.add(frame, photo: XCTUnwrap(turned.jpegData(compressionQuality: 0.8)), depth: nil)
         }
         try folder.finish()
         return folder
@@ -140,6 +158,7 @@ final class ScreenTests: XCTestCase {
 /// A drawing of a room in place of the camera.
 private struct Room: View {
     let offset: CGFloat
+    var hue = 0.4
 
     var body: some View {
         VStack(spacing: 0) {
@@ -150,7 +169,7 @@ private struct Room: View {
             HStack(alignment: .bottom, spacing: 30) {
                 RoundedRectangle(cornerRadius: 4).fill(Color(red: 0.45, green: 0.62, blue: 0.72)).frame(width: 110, height: 130)
                     .padding(6).background(.white).padding(.bottom, 130)
-                RoundedRectangle(cornerRadius: 18).fill(Color(red: 0.32, green: 0.45, blue: 0.4)).frame(width: 200, height: 90)
+                RoundedRectangle(cornerRadius: 18).fill(Color(hue: hue, saturation: 0.35, brightness: 0.5)).frame(width: 200, height: 90)
                 Rectangle().fill(Color(red: 0.5, green: 0.36, blue: 0.24)).frame(width: 90, height: 240)
             }
             .fixedSize().offset(x: offset, y: -110)

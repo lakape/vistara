@@ -36,6 +36,8 @@ struct ScanState: Equatable {
     var photos = 0
     /// Those of the room that is being scanned.
     var roomPhotos = 0
+    /// Of the room that is being scanned. Only for photos without LiDAR.
+    var map = PhotoMap([])
     var roomCount = 0
     /// The scan ended on its own, and the user has to read why.
     var hasEnded: Bool { stage == .finished && [.hot, .full, .broken].contains(notice) }
@@ -58,6 +60,7 @@ class Recording: NSObject {
     @ObservationIgnored private var coach: Coach
     @ObservationIgnored private var line = HintLine()
     @ObservationIgnored private var writing = false
+    @ObservationIgnored private var roomStarts: [String] = []
     @ObservationIgnored private var lastTime: TimeInterval = 0
     @ObservationIgnored private var lastCheck = Date.now
     @ObservationIgnored private var lastDraft = Date.now
@@ -99,6 +102,12 @@ class Recording: NSObject {
     func startRoom() {
         state.notice = nil
         state.roomPhotos = 0
+        if state.way == .photos {
+            state.map = PhotoMap([])
+            roomStarts.append(Self.photo(state.photos + 1))
+            let (starts, folder) = (roomStarts, folder)
+            disk.async { try? folder.save(roomStarts: starts) }
+        }
         coach.startRoom()
         enter(.scanning)
         run()
@@ -199,28 +208,32 @@ class Recording: NSObject {
         }
     }
 
-    private func wrote(_ saved: Bool, _ pose: simd_float4x4, _ time: TimeInterval) {
+    private func wrote(_ saved: Scan.Frame?, _ pose: simd_float4x4, _ time: TimeInterval) {
         writing = false
-        guard saved else { return }
+        guard let saved else { return }
         state.photos += 1
         state.roomPhotos += 1
+        if state.way == .photos { state.map = PhotoMap(state.map.views + [PhotoMap.View(saved)]) }
         coach.took(pose, at: time)
     }
 
-    nonisolated private static func save(_ frame: ARFrame, number: Int, in folder: ScanFolder) -> Bool {
+    nonisolated private static func photo(_ number: Int) -> String { String(format: "photos/%04d.jpg", number) }
+
+    /// Nil if it could not be saved.
+    nonisolated private static func save(_ frame: ARFrame, number: Int, in folder: ScanFolder) -> Scan.Frame? {
         let (pixels, camera) = (frame.capturedImage, frame.camera)
         let map = frame.sceneDepth ?? frame.smoothedSceneDepth
         let depth = map.flatMap { Picture.depth($0.depthMap, confidence: $0.confidenceMap) }
-        guard let photo = Picture.jpeg(pixels) else { return false }
+        guard let photo = Picture.jpeg(pixels) else { return nil }
         let name = String(format: "%04d", number)
         // The photo is stored as the sensor sees it. ARKit measures its camera in the same view: X right, Y up, looking along -Z.
         let entry = Scan.Frame(
-            photo: "photos/\(name).jpg", depth: depth == nil ? nil : "depth/\(name).png", pose: camera.transform,
+            photo: Self.photo(number), depth: depth == nil ? nil : "depth/\(name).png", pose: camera.transform,
             width: CVPixelBufferGetWidth(pixels), height: CVPixelBufferGetHeight(pixels), intrinsics: camera.intrinsics,
             exposure: camera.exposureDuration,
             iso: (frame.exifData["ISOSpeedRatings"] as? [NSNumber])?.first?.doubleValue,
             kelvin: frame.lightEstimate.map { Double($0.ambientColorTemperature) })
-        return entry.isValid && (try? folder.add(entry, photo: photo, depth: depth)) != nil
+        return entry.isValid && (try? folder.add(entry, photo: photo, depth: depth)) != nil ? entry : nil
     }
 
     private func checkPhone() {

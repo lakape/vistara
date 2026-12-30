@@ -63,7 +63,7 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 - A project is an ordinary folder without a database:
   - `project.json`: rooms, materials, furniture, lights, daylight, pictures of floor plans, notes
   - `assets/`: models and textures, named by the hash of their content. Patterns like wood or tiles are only a name, a size and a colour in `project.json`: each app draws them itself
-  - `scans/<id>/`: `scan.json`, `mesh.ply`, `photos/`, `depth/`. `scan.json` is written last and says that the scan is complete.
+  - `scans/<id>/`: `scan.json`, `mesh.ply`, `photos/`, `depth/`. `scan.json` is written last and says that the scan is complete. On the iPhone, `rooms.json` beside it names the first photo of each room of a scan without LiDAR. Only its map needs that, so neither sending nor sharing includes it.
   - `cache/`: can be rebuilt at any time
 - `core/src/Project.cs` and `core/src/Scan.cs` define both files, `fixtures/invented/` has a sample of each. Apps in other languages test against the samples.
 - Right-handed, Y up, as in glTF and ARKit. `unity/Assets/App/Border.cs` is the only place that converts for Unity. It mirrors X, as glTFast does with models.

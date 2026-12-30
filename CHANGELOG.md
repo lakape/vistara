@@ -38,3 +38,4 @@ All notable user-visible changes to this project are documented here.
 - Ctrl+Z and Ctrl+Y go by the letter on the key, also on a German keyboard. (#100)
 - A list of all furniture by room. A piece that the scan did not recognise can be added, and the Studio cuts its shape out of the scan. (#99)
 - Export scanned rooms, whole homes, storeys or single pieces of furniture directly as 3D printable `.3mf` and `.stl` files in the Studio and offline on iPhone and Android without the Studio. (#103)
+- Without LiDAR the iPhone app shows a map from above of where photos were taken and what seems to be missing, while scanning and afterwards, and all photos of a scan instead of 9. Not yet tried on a real iPhone. (#97)
