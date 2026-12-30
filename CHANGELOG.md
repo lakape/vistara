@@ -5,6 +5,7 @@ All notable user-visible changes to this project are documented here.
 ## [Unreleased]
 
 - Initial project setup. (#1)
+- A logo: two walls that meet as a V, with an open door. (#104)
 - Studio that opens a scan, moves, resizes and repaints what is in it, sets lamps and daylight, and walks through the rooms. (#18)
 - The Studio adds furniture from a `.glb` file. (#25)
 - VR app that follows the Studio, walks through the rooms and changes furniture, colours and light. Not yet tried on a real headset. (#20)
