@@ -103,8 +103,20 @@ enum Picture {
         }
         let jpeg = NSMutableData()
         guard let target = CGImageDestinationCreateWithData(jpeg, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-        let options: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.9, kCGImageDestinationImageMaxPixelSize: 4096]
-        CGImageDestinationAddImageFromSource(target, source, CGImageSourceGetPrimaryImageIndex(source), options as CFDictionary)
+        let index = CGImageSourceGetPrimaryImageIndex(source)
+        let known = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any] ?? [:]
+        var options: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.9, kCGImageDestinationImageMaxPixelSize: 4096]
+        // Not all of it survives a change of the format by itself, for example the focal length.
+        for key in [kCGImagePropertyExifDictionary, kCGImagePropertyTIFFDictionary, kCGImagePropertyGPSDictionary, kCGImagePropertyOrientation] {
+            options[key] = known[key]
+        }
+        if var exif = known[kCGImagePropertyExifDictionary] as? [CFString: Any] {
+            // The size may change.
+            exif[kCGImagePropertyExifPixelXDimension] = nil
+            exif[kCGImagePropertyExifPixelYDimension] = nil
+            options[kCGImagePropertyExifDictionary] = exif
+        }
+        CGImageDestinationAddImageFromSource(target, source, index, options as CFDictionary)
         return CGImageDestinationFinalize(target) ? jpeg as Data : nil
     }
 

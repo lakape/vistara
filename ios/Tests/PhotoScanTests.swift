@@ -45,8 +45,9 @@ final class PhotoScanTests: XCTestCase {
     }
 
     func testLoosePhotosBecomeAScan() async throws {
-        let heic = try picture(.heic) ?? picture(.tiff)
-        let photos = [try picture(.jpeg), Data("no picture".utf8), nil, heic]
+        let large = try XCTUnwrap(picture(.heic, width: 5000) ?? picture(.tiff, width: 5000))
+        XCTAssertEqual(try focalLength(large), 26, "the picture to begin with")
+        let photos = [try picture(.jpeg), Data("no picture".utf8), nil, large]
         let made = try await ScanFolder.gather(photos.count, in: root) { photos[$0] }
         let folder = try XCTUnwrap(made)
         let scan = try folder.read()
@@ -61,9 +62,8 @@ final class PhotoScanTests: XCTestCase {
         for name in scan.photos {
             let source = try XCTUnwrap(CGImageSourceCreateWithURL(folder.url.appending(path: name) as CFURL, nil))
             XCTAssertEqual(CGImageSourceGetType(source) as String?, UTType.jpeg.identifier)
-            let all = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
-            let exif = try XCTUnwrap(all[kCGImagePropertyExifDictionary] as? [CFString: Any])
-            XCTAssertEqual(exif[kCGImagePropertyExifFocalLenIn35mmFilm] as? Int, 26, name)
+            XCTAssertLessThanOrEqual(try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil)).width, 4096)
+            XCTAssertEqual(try focalLength(Data(contentsOf: folder.url.appending(path: name))), 26, name)
         }
     }
 
@@ -179,9 +179,11 @@ final class PhotoScanTests: XCTestCase {
     }
 
     /// An invented picture with the focal length a camera would write. Nil if this computer cannot write the format.
-    private func picture(_ type: UTType) throws -> Data? {
-        let size = CGSize(width: 64, height: 48)
-        let image = UIGraphicsImageRenderer(size: size).image {
+    private func picture(_ type: UTType, width: CGFloat = 64) throws -> Data? {
+        let size = CGSize(width: width, height: 64)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: size, format: format).image {
             UIColor.orange.setFill()
             $0.fill(CGRect(origin: .zero, size: size))
         }
@@ -189,5 +191,11 @@ final class PhotoScanTests: XCTestCase {
         guard let target = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(target, try XCTUnwrap(image.cgImage), [kCGImagePropertyExifDictionary: [kCGImagePropertyExifFocalLenIn35mmFilm: 26]] as CFDictionary)
         return CGImageDestinationFinalize(target) ? data as Data : nil
+    }
+
+    private func focalLength(_ photo: Data) throws -> Int? {
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(photo as CFData, nil))
+        let all = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+        return (all[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifFocalLenIn35mmFilm] as? Int
     }
 }
