@@ -9,6 +9,7 @@ Only document what no linter or test checks. Nothing here may be reversed withou
 
 ## Decisions
 
+- **The logo is two walls that meet as a V,** with an open white door in the right one, on graphite: `assets/icon.svg`. It uses the blues of the Studio and no warm colour.
 - **A scan is editable at once.** Furniture, walls, floors and light can be changed as soon as the scan is open in the Studio. No step asks the user to cut out or mark anything first.
 - **Scanned and added furniture behave the same.** Both are moved, resized, deleted and lit in the same way.
 - **Resizing is free, with a way back.** When an object differs from its original size, a hint shows it with 2 buttons:

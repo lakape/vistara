@@ -83,6 +83,7 @@ Button:focus { border-color: var(--accent); }
 .settings { flex-shrink: 1; margin-bottom: 8px; }
 .settings Label { white-space: normal; margin: 10px 0 6px 0; }
 .settings Button Label, .settings .choice Label { margin: 0; }
+.logo { width: 72px; height: 72px; margin: 4px 0 8px 0; align-self: center; background-image: url("project://database/Assets/App/Icon/Logo.png"); }
 .name { font-size: 34px; -unity-font-style: bold; -unity-text-align: middle-center; }
 .code { font-size: 44px; -unity-font-style: bold; -unity-text-align: middle-center; letter-spacing: 6px; margin: 8px 0 16px 0; }
 .photo { height: 130px; margin: 0 0 12px 0; background-color: rgb(255, 255, 255); border-radius: 6px; }

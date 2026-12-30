@@ -1,4 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#0284c7"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="32" font-weight="600" fill="#ffffff">V</text>
+  <rect width="64" height="64" rx="14" fill="#1c1e23"/>
+  <g transform="translate(32 32) scale(.78) translate(-32 -33)">
+    <path fill="#4a90d9" d="M8 8L32 32V58L8 34Z"/>
+    <path fill="#2c69a8" d="M56 8L32 32V58L56 34Z"/>
+    <path fill="#fff" d="M39 51L48 42V25L39 34Z"/>
+  </g>
 </svg>

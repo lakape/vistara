@@ -356,7 +356,7 @@ PlayerSettings:
     - m_Textures:
       - {fileID: 2800000, guid: 572030076abb917438cbcaf80bf0f9e4, type: 3}
       - {fileID: 2800000, guid: a6fb5f2455cb387438a03b5a69ac6b79, type: 3}
-      - {fileID: 2800000, guid: a6fb5f2455cb387438a03b5a69ac6b79, type: 3}
+      - {fileID: 2800000, guid: 48b7c4c87daa4bd2a8b52cbb8df569bd, type: 3}
       m_Width: 432
       m_Height: 432
       m_Kind: 2
@@ -364,7 +364,7 @@ PlayerSettings:
     - m_Textures:
       - {fileID: 2800000, guid: 572030076abb917438cbcaf80bf0f9e4, type: 3}
       - {fileID: 2800000, guid: a6fb5f2455cb387438a03b5a69ac6b79, type: 3}
-      - {fileID: 2800000, guid: a6fb5f2455cb387438a03b5a69ac6b79, type: 3}
+      - {fileID: 2800000, guid: 48b7c4c87daa4bd2a8b52cbb8df569bd, type: 3}
       m_Width: 324
       m_Height: 324
       m_Kind: 2
@@ -372,7 +372,7 @@ PlayerSettings:
     - m_Textures:
       - {fileID: 2800000, guid: 572030076abb917438cbcaf80bf0f9e4, type: 3}
       - {fileID: 2800000, guid: a6fb5f2455cb387438a03b5a69ac6b79, type: 3}
-      - {fileID: 2800000, guid: a6fb5f2455cb387438a03b5a69ac6b79, type: 3}
+      - {fileID: 2800000, guid: 48b7c4c87daa4bd2a8b52cbb8df569bd, type: 3}
       m_Width: 216
       m_Height: 216
       m_Kind: 2
@@ -380,7 +380,7 @@ PlayerSettings:
     - m_Textures:
       - {fileID: 2800000, guid: 572030076abb917438cbcaf80bf0f9e4, type: 3}
       - {fileID: 2800000, guid: a6fb5f2455cb387438a03b5a69ac6b79, type: 3}
-      - {fileID: 2800000, guid: a6fb5f2455cb387438a03b5a69ac6b79, type: 3}
+      - {fileID: 2800000, guid: 48b7c4c87daa4bd2a8b52cbb8df569bd, type: 3}
       m_Width: 162
       m_Height: 162
       m_Kind: 2
@@ -388,7 +388,7 @@ PlayerSettings:
     - m_Textures:
       - {fileID: 2800000, guid: 572030076abb917438cbcaf80bf0f9e4, type: 3}
       - {fileID: 2800000, guid: a6fb5f2455cb387438a03b5a69ac6b79, type: 3}
-      - {fileID: 2800000, guid: a6fb5f2455cb387438a03b5a69ac6b79, type: 3}
+      - {fileID: 2800000, guid: 48b7c4c87daa4bd2a8b52cbb8df569bd, type: 3}
       m_Width: 108
       m_Height: 108
       m_Kind: 2
@@ -396,7 +396,7 @@ PlayerSettings:
     - m_Textures:
       - {fileID: 2800000, guid: 572030076abb917438cbcaf80bf0f9e4, type: 3}
       - {fileID: 2800000, guid: a6fb5f2455cb387438a03b5a69ac6b79, type: 3}
-      - {fileID: 2800000, guid: a6fb5f2455cb387438a03b5a69ac6b79, type: 3}
+      - {fileID: 2800000, guid: 48b7c4c87daa4bd2a8b52cbb8df569bd, type: 3}
       m_Width: 81
       m_Height: 81
       m_Kind: 2

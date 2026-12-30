@@ -351,6 +351,7 @@ namespace Vistara.Studio
             else if (!app.IsOpen)
             {
                 var card = Card(null);
+                Add(card, "logo");
                 var name = new Label("Vistara");
                 name.AddToClassList("name");
                 card.Add(name);

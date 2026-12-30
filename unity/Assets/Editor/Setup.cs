@@ -89,7 +89,7 @@ namespace Vistara.Editor
             return asset;
         }
 
-        /// The icon of the iPhone app, assets/icon.svg. A phone with Android cuts the edge off and moves the letter over the ground.
+        /// The logo of assets/icon.svg. A phone with Android cuts the edge off and moves the mark over the ground.
         static void Icons()
         {
             Texture2D Load(string name)
@@ -101,11 +101,12 @@ namespace Vistara.Editor
                 return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
             }
             PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { Load("Icon") }, IconKind.Any);
-            var (ground, letter) = (Load("Ground"), Load("Letter"));
+            Load("Logo");
+            var (ground, mark, mono) = (Load("Ground"), Load("Mark"), Load("Mono"));
             var icons = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, AndroidPlatformIconKind.Adaptive);
             // The third is for phones that show every icon in one colour.
             foreach (var icon in icons)
-                icon.SetTextures(ground, letter, letter);
+                icon.SetTextures(ground, mark, mono);
             PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, AndroidPlatformIconKind.Adaptive, icons);
         }
 
