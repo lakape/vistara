@@ -45,7 +45,7 @@ struct ScanFolder: Identifiable, Hashable {
     /// Completes what a crash or an empty battery interrupted, and clears files left from sharing.
     static func recover(in root: URL = root) {
         for file in (try? files.contentsOfDirectory(at: .temporaryDirectory, includingPropertiesForKeys: nil)) ?? []
-        where ["zip", "stl", "3mf"].contains(file.pathExtension) {
+        where ["zip", "stl", "3mf", "sharing"].contains(file.pathExtension) {
             try? files.removeItem(at: file)
         }
         // Only what the app recorded itself: finish() removes an empty folder, and the Files app can put anything here.
@@ -124,12 +124,19 @@ struct ScanFolder: Identifiable, Hashable {
 
     func delete() throws { try Self.files.removeItem(at: url) }
 
-    /// A copy of the folder as one file, for the share sheet.
+    /// A copy of the folder as one file, for the share sheet, without what only this iPhone needs.
     func zip() throws -> URL {
         let target = URL.temporaryDirectory.appending(path: "vistara-\(id).zip")
+        // The copy shares its blocks with the scan, so it needs hardly any space.
+        let outer = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).sharing")
+        defer { try? Self.files.removeItem(at: outer) }
+        try Self.files.createDirectory(at: outer, withIntermediateDirectories: true)
+        let copy = ScanFolder(url: outer.appending(path: id))
+        try Self.files.copyItem(at: url, to: copy.url)
+        if Self.files.fileExists(atPath: copy.starts.path) { try Self.files.removeItem(at: copy.starts) }
         var failure: NSError?
         var result = Result<URL, Error>.success(target)
-        NSFileCoordinator().coordinate(readingItemAt: url, options: .forUploading, error: &failure) { zipped in
+        NSFileCoordinator().coordinate(readingItemAt: copy.url, options: .forUploading, error: &failure) { zipped in
             result = Result {
                 try? Self.files.removeItem(at: target)
                 try Self.files.moveItem(at: zipped, to: target)

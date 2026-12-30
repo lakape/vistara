@@ -44,6 +44,20 @@ final class PhotoScanTests: XCTestCase {
         XCTAssertEqual(Set(first.keys), ["photo", "position", "rotation", "width", "height", "focal", "center", "exposure", "iso", "kelvin"])
     }
 
+    func testRoomStartsStayOnTheIPhone() throws {
+        let folder = try ScanFolder.create(in: root)
+        try folder.save(roomStarts: ["photos/0001.jpg"])
+        try folder.add(Self.frame(number: 1), photo: Data([1]), depth: nil)
+        try folder.finish()
+        XCTAssertEqual(try Outgoing(folder).offer.files.map(\.name), ["photos/0001.jpg", "scan.json"])
+
+        // The names of the files are plain text in a ZIP.
+        let shared = try Data(contentsOf: folder.zip())
+        for name in ["photos/0001.jpg", "scan.json"] { XCTAssertNotNil(shared.range(of: Data("\(folder.id)/\(name)".utf8)), name) }
+        XCTAssertNil(shared.range(of: Data("rooms.json".utf8)))
+        XCTAssertEqual(folder.roomStarts, ["photos/0001.jpg"], "the scan itself keeps them")
+    }
+
     func testLoosePhotosBecomeAScan() async throws {
         let large = try XCTUnwrap(picture(.heic, width: 5000) ?? picture(.tiff, width: 5000))
         XCTAssertEqual(try focalLength(large), 26, "the picture to begin with")
