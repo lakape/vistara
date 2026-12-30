@@ -191,6 +191,7 @@ struct ScanDetail: View {
     @EnvironmentObject private var settings: Settings
     @State private var scan: Scan?
     @State private var mesh: Mesh?
+    @State private var maps: [PhotoMap] = []
     @State private var scenes: [Look: SCNScene] = [:]
     @State private var look = Look.rooms
     @State private var isLoading = true
@@ -233,7 +234,7 @@ struct ScanDetail: View {
     }
 
     @ViewBuilder private var content: some View {
-        if let scan, scan.isPhotos { PhotosDetail(folder: folder, scan: scan) } else { model }
+        if let scan, scan.isPhotos { PhotosDetail(folder: folder, scan: scan, maps: maps) } else { model }
     }
 
     private var model: some View {
@@ -277,15 +278,16 @@ struct ScanDetail: View {
 
     private func load() async {
         let folder = folder
-        let (scan, mesh, scenes) = await Task.detached(priority: .userInitiated) { () -> (Scan?, Mesh?, [Look: SCNScene]) in
-            guard let scan = try? folder.read() else { return (nil, nil, [:]) }
+        let (scan, mesh, maps, scenes) = await Task.detached(priority: .userInitiated) { () -> (Scan?, Mesh?, [PhotoMap], [Look: SCNScene]) in
+            guard let scan = try? folder.read() else { return (nil, nil, [], [:]) }
+            if scan.isPhotos { return (scan, nil, scan.photoMaps(folder.roomStarts), [:]) }
             var scenes: [Look: SCNScene] = [:]
             if !scan.rooms.isEmpty { scenes[.rooms] = RoomScene.rooms(scan) }
             let mesh = folder.readMesh()
             if let mesh, !mesh.faces.isEmpty { scenes[.surface] = RoomScene.surface(mesh) }
-            return (scan, mesh, scenes)
+            return (scan, mesh, [], scenes)
         }.value
-        (self.scan, self.mesh, self.scenes, isLoading) = (scan, mesh, scenes, false)
+        (self.scan, self.mesh, self.maps, self.scenes, isLoading) = (scan, mesh, maps, scenes, false)
         if scenes[.surface] != nil { look = .surface }
     }
 

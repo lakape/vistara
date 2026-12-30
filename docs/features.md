@@ -84,6 +84,8 @@ Only programs on this computer that have the key get in. The Studio itself sends
 
 - With LiDAR the iPhone finds the rooms itself and shows them in 3D.
 - Without LiDAR it takes photos by itself and notes where each one was taken, about 60 for a room. Walk sideways, because turning on the spot gives no depth. There is nothing in 3D on the iPhone: the Studio builds the rooms from the photos.
+- A small map from above shows the room while you take photos: dots where photos were taken, blue where the camera looked, orange where something still seems to be missing. It turns with you, so what is orange on its left is on your left. If you end a room with orange left, the app asks once. The map does not know walls or furniture, so it cannot see what is hidden behind a cupboard, and it says nothing about the ceiling and the floor.
+- The page of the scan has the same map of all rooms, and all photos below it. Tap a photo to see it large, and swipe to the next one.
 
 **From my photos.** Makes a scan of up to 300 photos that are already on the iPhone. [photos.md](photos.md) says which ones work. The app only sees the photos you choose. They become JPEG and keep what the camera wrote into them, also the place, because it helps to find out where they were taken. A photo that cannot be read is left out.
 

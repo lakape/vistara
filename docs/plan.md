@@ -33,6 +33,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 
 - [ ] Scan several rooms with LiDAR: walls, doors, windows, furniture, photos and depth
 - [x] A guide, hints while scanning, and scans without LiDAR from photos (#90)
+- [x] Without LiDAR: a map from above of what the photos show and what seems to be missing, and all photos of a scan (#97)
 - [x] Write the scan format, and keep what an interrupted scan recorded (#5)
 - [x] Look at the scanned rooms in 3D, share and delete scans (#5)
 - [x] Export scans directly as 3D printable files (3MF and STL) without the Studio (#103)

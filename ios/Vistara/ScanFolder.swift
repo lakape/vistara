@@ -13,6 +13,7 @@ struct ScanFolder: Identifiable, Hashable {
     private var draft: URL { url.appending(path: "draft.json") }
     private var frames: URL { url.appending(path: "frames.jsonl") }
     private var mesh: URL { url.appending(path: "mesh.ply") }
+    private var starts: URL { url.appending(path: "rooms.json") }
     private static let files = FileManager.default
 
     private static let dates: DateFormatter = {
@@ -56,6 +57,10 @@ struct ScanFolder: Identifiable, Hashable {
 
     func save(draft scan: Scan) throws { try scan.valid().data().write(to: draft, options: .atomic) }
     func save(_ mesh: Mesh) throws { try mesh.ply.write(to: self.mesh, options: .atomic) }
+
+    /// The first photo of each room of a scan without LiDAR. Only the map on the iPhone needs it, so it is not sent.
+    var roomStarts: [String] { (try? JSONDecoder().decode([String].self, from: Data(contentsOf: starts))) ?? [] }
+    func save(roomStarts: [String]) throws { try JSONEncoder().encode(roomStarts).write(to: starts, options: .atomic) }
 
     /// The line follows its files, so it never names one that is missing.
     func add(_ frame: Scan.Frame, photo: Data, depth: Data?) throws {
