@@ -100,7 +100,7 @@ namespace Vistara.Studio
             }
             wasEmpty = isEmpty;
             var pairing = app.Server?.Pairing;
-            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Report, app.Shown, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, app.View, app.Storey, app.Table.Tool, app.Table.Choice, app.Table.Corners, app.ShowsOutside, app.Shaped, app.AsksForTools, printCard.Revision);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Report, app.Shown, app.Problems, app.Tape.IsOn, app.Places, app.Missing.Kind, app.Tape.IsDone ? app.Tape.Metres : null, app.View, app.Storey, app.Table.Tool, app.Table.Choice, app.Table.Corners, app.ShowsOutside, app.Shaped, app.AsksForTools, printCard.Revision, app.Left.IsThere);
             if (IsUsed || (!changed && state.Equals(drawn)))
             {
                 if (app.Busy != null && front.Q<ProgressBar>() is { } progress)
@@ -177,7 +177,7 @@ namespace Vistara.Studio
                 DrawPlan();
                 return;
             }
-            if (app.Rig.Walks && app.Selected == null && !app.Tape.IsOn && !app.PlacesNote)
+            if (app.Rig.Walks && app.Selected == null && !app.Tape.IsOn && !app.Places)
             {
                 Title(Texts.Get("headset.eye"));
                 Choice(panel, new[] { "studio.eye.standing", "studio.eye.sitting", "studio.eye.child" }, (int)app.Rig.Height, i =>
@@ -187,7 +187,7 @@ namespace Vistara.Studio
                 });
                 Add(panel, "gap");
             }
-            if (app.Selected == null && !app.Tape.IsOn && !app.PlacesNote)
+            if (app.Selected == null && !app.Tape.IsOn && !app.Places)
                 DrawStoreys();
             if (IsEmpty && app.Selected == null)
             {
@@ -383,8 +383,20 @@ namespace Vistara.Studio
             front.EnableInClassList("open", front.childCount > 0);
         }
 
+        protected override void DrawLeft()
+        {
+            if (app.Left.IsThere)
+                Help("pieces.left");
+        }
+
         protected override void DrawShape(Furniture piece)
         {
+            if (app.CanCut(piece))
+            {
+                Button(panel, "pieces.cut", () => _ = app.Cut(piece.Id)).AddToClassList("main");
+                Help("pieces.cut.help");
+                return;
+            }
             if (piece.Photo == null || !Shapes.IsPossible)
                 return;
             if (app.IsShaping(piece.Id))

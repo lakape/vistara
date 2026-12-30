@@ -240,6 +240,8 @@ namespace Vistara.Studio
         static string Keys => System.IO.Path.Combine(Application.persistentDataPath, "identity");
         public static string Projects => IsPrivate ? System.IO.Path.Combine(Application.temporaryCachePath, "projects") : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Vistara");
 
+        internal LeftOver Left { get; private set; } = null!;
+
         System.Threading.SynchronizationContext main = null!;
 
         void Awake()
@@ -249,6 +251,7 @@ namespace Vistara.Studio
             FromWebP = PhotoScan.FromWebP;
             Rig = Rig.Create(this);
             Table = new PlanTable(this, assets);
+            Left = new LeftOver(this, assets);
             var document = gameObject.AddComponent<UIDocument>();
             document.panelSettings = panel;
             document.rootVisualElement.styleSheets.Add(style);
@@ -303,6 +306,7 @@ namespace Vistara.Studio
         void LateUpdate()
         {
             Table.Update(Rig.Camera);
+            Left.Update(folder, Missing.IsOn || (SelectedFurniture is { } chosen && CanCut(chosen)));
             DrawSigns(Rig.Camera, !Table.IsOn);
         }
 
@@ -889,19 +893,58 @@ namespace Vistara.Studio
         }
 
         /// The surface is built finer first, where the phone has measured depth.
-        static Edit Rooms(ProjectFolder from, string scan, IProgress<double> progress)
+        static Edit Rooms(ProjectFolder from, string scan, IProgress<double> progress) =>
+            WithSurface(from, scan, progress, (surface, rest) => Import.Run(from, scan, rest, surface: surface));
+
+        static T WithSurface<T>(ProjectFolder from, string scan, IProgress<double> progress, Func<string?, IProgress<double>, T> work)
         {
             const double first = 0.2;
             var surface = Import.CanBeFiner(from.LoadScan(scan)) ? PhotoScan.FinerSurface(from.ScanFolder(scan), from.Cache, p => progress.Report(p * first)) : null;
             var before = surface == null ? 0 : first;
             try
             {
-                return Import.Run(from, scan, new After(progress, before), surface: surface);
+                return work(surface, new After(progress, before));
             }
             finally
             {
                 if (surface != null)
                     File.Delete(surface);
+            }
+        }
+
+        /// The user has marked where a piece is that the scan did not recognise.
+        public bool CanCut(Furniture piece) => piece.Source == FurnitureSource.Scanned && piece.Model == null && piece.Stairs == null && folder != null && Import.Surfaces(folder).Count > 0;
+
+        /// Gives a marked piece the shape and the colours that the scan has there.
+        public async Task<bool> Cut(string id)
+        {
+            if (Busy != null || server == null)
+                return false;
+            Commit();
+            var (into, from, project) = (server, folder!, Project);
+            (Busy, Progress) = ("pieces.cutting", 0);
+            try
+            {
+                var progress = new Progress<double>(p => Progress = (float)p);
+                var edit = await Task.Run(() => Import.Surfaces(from).Select(s => WithSurface(from, s, progress, (surface, rest) => Import.Cut(from, s, project, id, rest, surface: surface))).FirstOrDefault(e => e != null));
+                if (into != server)
+                    return false;
+                if (edit == null)
+                {
+                    ui.Say("pieces.cut.nothing");
+                    return false;
+                }
+                Do(_ => edit);
+                return true;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is NewerFormatException)
+            {
+                ui.Say("pieces.cut.nothing");
+                return false;
+            }
+            finally
+            {
+                Busy = null;
             }
         }
 

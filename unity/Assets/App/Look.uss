@@ -149,3 +149,10 @@ Button:focus { border-color: var(--accent); }
 .message { position: absolute; bottom: 24px; left: 0; right: 320px; align-items: center; }
 .message > Label { padding: 12px 18px; border-radius: 8px; background-color: var(--raised); border-width: 1px; border-color: var(--line); white-space: normal; max-width: 520px; }
 .axes { position: absolute; }
+.piece { -unity-text-align: middle-left; padding-right: 130px; }
+.piece > .measure { position: absolute; right: 10px; top: 0; bottom: 0; -unity-text-align: middle-right; color: var(--quiet); }
+.row > .chosen { background-color: rgb(44, 105, 168); }
+.panel .unity-foldout__toggle { margin: 10px 0 4px 0; }
+.panel .unity-foldout__checkmark { -unity-background-image-tint-color: var(--text); }
+.panel .unity-foldout__text { -unity-font-style: bold; color: var(--text); }
+.panel .unity-foldout__content { margin-left: 0; }

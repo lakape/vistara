@@ -53,6 +53,9 @@ namespace Vistara.App
             ? $"{(squareMetres / 0.09290304).ToString("0", Culture)} sq ft" : $"{squareMetres.ToString("0.0", Culture)} m²";
 
         /// The name the user gave, or the word for what it is.
+        /// There is a word for this kind of furniture.
+        public static bool Knows(string category) => words.ContainsKey("furniture." + category);
+
         public static string NameOf(Core.Furniture furniture)
         {
             if (furniture.Name != "")

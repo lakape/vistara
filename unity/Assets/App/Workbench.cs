@@ -43,6 +43,10 @@ namespace Vistara.App
         public Tape Tape { get; private set; } = null!;
         /// The next point that is chosen gets a note.
         public bool PlacesNote { get; private set; }
+        /// The user adds a piece that the scan has missed, first its kind and then its place.
+        public (bool IsOn, string? Kind) Missing { get; private set; }
+        /// A click is a place, and chooses nothing.
+        public bool Places => PlacesNote || Missing.IsOn;
 
         /// The levels of the storeys, and the one the user is on or looks at.
         public IReadOnlyList<double> Levels { get; private set; } = Array.Empty<double>();
@@ -218,7 +222,7 @@ namespace Vistara.App
             (open, pending, Selected, drawn, shown, highest, Levels) = (null, null, null, default, new Project(), null, Array.Empty<double>());
             if (view != null)
                 view.Clear();
-            (PlacesNote, ShowsOutside) = (false, false);
+            (PlacesNote, Missing, ShowsOutside) = (false, default, false);
             if (Tape != null)
                 Tape.IsOn = false;
         }
@@ -281,6 +285,12 @@ namespace Vistara.App
                     AddNote(place);
                 return;
             }
+            if (Missing.IsOn)
+            {
+                if (hit is { } place && Missing.Kind is { } kind)
+                    AddMissing(kind, place);
+                return;
+            }
             if (pins.Find(ray) is { } note && !(hit?.distance < note.Far))
             {
                 Select(new Selection(note.Id));
@@ -295,6 +305,12 @@ namespace Vistara.App
         {
             Select(new Selection(finding.Furniture));
             LookAt(finding.Place.ToUnity());
+        }
+
+        public void Choose(Furniture piece)
+        {
+            Select(new Selection(piece.Id));
+            LookAt(piece.Position.ToUnity());
         }
 
         public void Choose(Note note)
@@ -317,12 +333,18 @@ namespace Vistara.App
 
         // Tools: only one at a time
 
-        public void Measure(bool on) => (Tape.IsOn, PlacesNote) = (on, false);
+        public void Measure(bool on) => (Tape.IsOn, PlacesNote, Missing) = (on, false, default);
 
         public void PlaceNote(bool on)
         {
             Select(null);
-            (Tape.IsOn, PlacesNote) = (false, on);
+            (Tape.IsOn, PlacesNote, Missing) = (false, on, default);
+        }
+
+        public void PlaceMissing(bool on, string? kind = null)
+        {
+            Select(null);
+            (Tape.IsOn, PlacesNote, Missing) = (false, false, (on, kind));
         }
 
         // Changes
@@ -471,6 +493,14 @@ namespace Vistara.App
             }
             Do(_ => Edit.Of(Change.Add(stairs)));
             Select(new Selection(stairs.Id));
+        }
+
+        void AddMissing(string kind, RaycastHit hit)
+        {
+            Missing = default;
+            var piece = Kinds.Missed(shown, kind, hit.point.ToVistara());
+            Do(_ => Edit.Of(Change.Add(piece)));
+            Select(new Selection(piece.Id));
         }
 
         void AddNote(RaycastHit hit)

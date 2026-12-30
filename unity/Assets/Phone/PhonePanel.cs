@@ -120,7 +120,7 @@ namespace Vistara.Phone
             axes.Update();
             if (isHidden)
                 Reveal(writing!);
-            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, app.Storey, (settings, isOpen, asks, sends, prints, printCard.Revision), app.Shipping is { } way ? (way.Count, (int)(way.Done * 100)) : (0, 0), app.Busy, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, Typing, app.Typed);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, app.Storey, (settings, isOpen, asks, sends, prints, printCard.Revision), app.Shipping is { } way ? (way.Count, (int)(way.Done * 100)) : (0, 0), app.Busy, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.Places, app.Missing.Kind, app.Tape.IsDone ? app.Tape.Metres : null, Typing, app.Typed);
             if (IsUsed || (!changed && state.Equals(drawn)))
                 return;
             (drawn, changed) = (state, false);
@@ -130,7 +130,7 @@ namespace Vistara.Phone
             var finds = DrawWay();
             if (!finds)
                 DrawProject();
-            var shows = finds || settings || isOpen || app.Tape.IsOn || app.PlacesNote;
+            var shows = finds || settings || isOpen || app.Tape.IsOn || app.Places;
             drawer.EnableInClassList("whole", finds || settings);
             Show(bar, !finds);
             Show(head, !finds);
@@ -174,7 +174,7 @@ namespace Vistara.Phone
                 foot.Add(DrawLink());
                 return;
             }
-            if (app.Tape.IsOn || app.PlacesNote || isOpen)
+            if (app.Tape.IsOn || app.Places || isOpen)
             {
                 if (isOpen)
                     Button(head, "phone.hide", () =>
@@ -182,7 +182,7 @@ namespace Vistara.Phone
                         isOpen = false;
                         app.Select(null);
                     });
-                if (app.Selected == null && !app.Tape.IsOn && !app.PlacesNote)
+                if (app.Selected == null && !app.Tape.IsOn && !app.Places)
                 {
                     DrawStoreys();
                     if (app.Rig.Walks)

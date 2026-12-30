@@ -44,7 +44,8 @@ namespace Vistara.Core
             public Vec3 Size { get; }
         }
 
-        public static Result Split(Scan scan, Mesh mesh, IProgress<double>? progress = null, CancellationToken cancel = default)
+        /// Marked is a box that the user has drawn. What is in it is no part of a wall or the floor, even if it is as flat.
+        public static Result Split(Scan scan, Mesh mesh, IProgress<double>? progress = null, CancellationToken cancel = default, int marked = -1)
         {
             var surface = Surface.Weld(mesh);
             var normals = surface.SmoothNormals(4);
@@ -66,7 +67,7 @@ namespace Vistara.Core
                     return;
                 bool inShell;
                 (inShell, distance[t]) = shell.Test(rooms[t], surface.Centers[t], normals[t], classes[t]);
-                if (inShell)
+                if (inShell && !(marked >= 0 && distance[t] > 0.02f && boxes[marked].Distance(surface.Centers[t]) < 0))
                     owner[t] = InShell;
             });
             Report(0.4);
