@@ -352,6 +352,9 @@ namespace Vistara.Core
 
         public int Triangles => triangles.Length / 3;
 
+        /// Vertices and triangle indices in metres, as read from the file.
+        internal (Vector3[] Positions, int[] Triangles) Geometry => (positions, triangles);
+
         /// What a picture of the model shows.
         public enum Shows { Color, ColorWithHoles, Relief, Roughness }
 

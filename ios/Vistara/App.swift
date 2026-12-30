@@ -190,12 +190,18 @@ struct ScanDetail: View {
 
     @EnvironmentObject private var settings: Settings
     @State private var scan: Scan?
+    @State private var mesh: Mesh?
     @State private var scenes: [Look: SCNScene] = [:]
     @State private var look = Look.rooms
     @State private var isLoading = true
     @State private var toDelete: ScanFolder?
+    @State private var showPrint = false
 
     private var isSample: Bool { folder == HomeView.sample }
+    private var canPrint: Bool {
+        guard let scan, !scan.isPhotos else { return false }
+        return !scan.rooms.isEmpty || !(mesh?.faces.isEmpty ?? true)
+    }
 
     var body: some View {
         content
@@ -206,11 +212,20 @@ struct ScanDetail: View {
                 if !isSample, scan != nil { SendBar(folder: folder) }
             }
             .toolbar {
+                if canPrint {
+                    Button { showPrint = true } label: { Image(systemName: "cube") }
+                        .accessibilityLabel(settings.text("print.title"))
+                }
                 if !isSample {
                     ShareLink(item: folder, preview: SharePreview(folder.title(settings))) { Image(systemName: "square.and.arrow.up") }
                         .accessibilityLabel(settings.text("scan.share"))
                     Button(role: .destructive) { toDelete = folder } label: { Image(systemName: "trash") }
                         .accessibilityLabel(settings.text("scan.delete"))
+                }
+            }
+            .sheet(isPresented: $showPrint) {
+                if let scan {
+                    PrintSheet(title: folder.title(settings), scan: scan, surface: mesh, initialUseSurface: look == .surface)
                 }
             }
             .deleteDialog($toDelete) { _ in onDelete() }
@@ -262,14 +277,15 @@ struct ScanDetail: View {
 
     private func load() async {
         let folder = folder
-        let (scan, scenes) = await Task.detached(priority: .userInitiated) { () -> (Scan?, [Look: SCNScene]) in
-            guard let scan = try? folder.read() else { return (nil, [:]) }
+        let (scan, mesh, scenes) = await Task.detached(priority: .userInitiated) { () -> (Scan?, Mesh?, [Look: SCNScene]) in
+            guard let scan = try? folder.read() else { return (nil, nil, [:]) }
             var scenes: [Look: SCNScene] = [:]
             if !scan.rooms.isEmpty { scenes[.rooms] = RoomScene.rooms(scan) }
-            if let mesh = folder.readMesh(), !mesh.faces.isEmpty { scenes[.surface] = RoomScene.surface(mesh) }
-            return (scan, scenes)
+            let mesh = folder.readMesh()
+            if let mesh, !mesh.faces.isEmpty { scenes[.surface] = RoomScene.surface(mesh) }
+            return (scan, mesh, scenes)
         }.value
-        (self.scan, self.scenes, isLoading) = (scan, scenes, false)
+        (self.scan, self.mesh, self.scenes, isLoading) = (scan, mesh, scenes, false)
         if scenes[.surface] != nil { look = .surface }
     }
 

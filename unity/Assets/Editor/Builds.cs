@@ -157,7 +157,14 @@ namespace Vistara.Editor
                 File.WriteAllLines(boot, File.ReadAllLines(boot).Where(l => !l.StartsWith("xr-")).ToArray());
                 // A second build can start from the file of the first one.
                 const string door = "org.vistara.app.Door";
+                const string provider = "org.vistara.app.ExportProvider";
                 app.Elements("activity").Where(a => (string?)a.Attribute(android + "name") == door).Remove();
+                app.Elements("provider").Where(p => (string?)p.Attribute(android + "name") == provider).Remove();
+                app.Add(new XElement("provider",
+                    new XAttribute(android + "name", provider),
+                    new XAttribute(android + "authorities", "org.vistara.app.export"),
+                    new XAttribute(android + "exported", "false"),
+                    new XAttribute(android + "grantUriPermissions", "true")));
                 app.Add(new XElement("activity",
                     new XAttribute(android + "name", door),
                     new XAttribute(android + "exported", "true"),

@@ -16,11 +16,12 @@ namespace Vistara.Studio
     /// The bar, the panel on the right and what lies in front of them. It is built again when something has changed.
     public sealed class Interface : Forms
     {
-        enum Window { None, Project, Scan, Photos, Outside, Plan, Above, Below, Model, Piece, Picture, Colmap, DepthModel, Connect, Settings, Shape }
+        enum Window { None, Project, Scan, Photos, Outside, Plan, Above, Below, Model, Piece, Picture, Colmap, DepthModel, Connect, Settings, Shape, Print }
 
         readonly StudioApp app;
         readonly VisualElement root, bar, front, message;
         readonly Axes axes;
+        readonly PrintCard printCard = new PrintCard();
         object? drawn;
         Window window;
         string browsing = "";
@@ -61,6 +62,8 @@ namespace Vistara.Studio
 
         /// The last message, for somebody who does not see it.
         public string? Said { get; set; }
+        /// The last exported 3D print file.
+        public string? LastExport { get; private set; }
 
         /// A key of the texts.
         public override void Say(string key)
@@ -97,7 +100,7 @@ namespace Vistara.Studio
             }
             wasEmpty = isEmpty;
             var pairing = app.Server?.Pairing;
-            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Report, app.Shown, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, app.View, app.Storey, app.Table.Tool, app.Table.Choice, app.Table.Corners, app.ShowsOutside, app.Shaped, app.AsksForTools);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Report, app.Shown, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, app.View, app.Storey, app.Table.Tool, app.Table.Choice, app.Table.Corners, app.ShowsOutside, app.Shaped, app.AsksForTools, printCard.Revision);
             if (IsUsed || (!changed && state.Equals(drawn)))
             {
                 if (app.Busy != null && front.Q<ProgressBar>() is { } progress)
@@ -139,6 +142,12 @@ namespace Vistara.Studio
             if (app.View != StudioView.Plan)
                 Button(bar, "measure.title", ToggleTape).EnableInClassList("main", app.Tape.IsOn);
             Add(bar, "space");
+            if (!IsEmpty || app.SelectedFurniture != null)
+                Button(bar, "print.title", () =>
+                {
+                    printCard.Open(app);
+                    window = Window.Print;
+                });
             Button(bar, "studio.connect", () =>
             {
                 app.Server!.OpenPairing();
@@ -321,6 +330,26 @@ namespace Vistara.Studio
                     window = Window.None;
                     _ = app.Shape(flat.Id);
                 }).AddToClassList("main");
+            }
+            else if (window == Window.Print && app.IsOpen)
+            {
+                var card = Card("print.title");
+                printCard.Draw(card, app, "print.save", (build, options, fileName) =>
+                {
+                    try
+                    {
+                        var path = Path.Combine(StudioApp.Projects, "3D-Print", fileName);
+                        build.Save(path, options.Format);
+                        LastExport = path;
+                        window = Window.None;
+                        Say("print.saved");
+                    }
+                    catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is InvalidOperationException)
+                    {
+                        window = Window.None;
+                        Say("print.failed");
+                    }
+                }, () => window = Window.None);
             }
             else if (window == Window.Connect && app.IsOpen)
                 DrawConnect(pairing);

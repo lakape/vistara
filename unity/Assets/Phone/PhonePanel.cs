@@ -1,7 +1,9 @@
 using System;
+using System.IO;
 using UnityEngine;
 using UnityEngine.UIElements;
 using Vistara.App;
+using Vistara.Core;
 
 namespace Vistara.Phone
 {
@@ -13,9 +15,10 @@ namespace Vistara.Phone
         readonly PhoneApp app;
         readonly VisualElement root, bar, drawer, head, foot, stick, knob, front, message;
         readonly Axes axes;
+        readonly PrintCard printCard = new PrintCard();
         object? drawn;
         Selection? last;
-        bool settings, isOpen, asks, sends;
+        bool settings, isOpen, asks, sends, prints;
         float messageUntil;
         /// The part of the screen under the keyboard, and what was written in last.
         int covered;
@@ -92,8 +95,8 @@ namespace Vistara.Phone
         /// Closes what lies in front. False if nothing does.
         public bool Close()
         {
-            var closes = asks || settings || sends;
-            (asks, settings, sends, changed) = (false, false, false, true);
+            var closes = asks || settings || sends || prints;
+            (asks, settings, sends, prints, changed) = (false, false, false, false, true);
             return closes;
         }
 
@@ -117,7 +120,7 @@ namespace Vistara.Phone
             axes.Update();
             if (isHidden)
                 Reveal(writing!);
-            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, app.Storey, (settings, isOpen, asks, sends), app.Shipping is { } way ? (way.Count, (int)(way.Done * 100)) : (0, 0), app.Busy, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, Typing, app.Typed);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, app.Storey, (settings, isOpen, asks, sends, prints, printCard.Revision), app.Shipping is { } way ? (way.Count, (int)(way.Done * 100)) : (0, 0), app.Busy, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, Typing, app.Typed);
             if (IsUsed || (!changed && state.Equals(drawn)))
                 return;
             (drawn, changed) = (state, false);
@@ -134,8 +137,8 @@ namespace Vistara.Phone
             Show(panel, shows);
             Show(foot, foot.childCount > 0);
             Show(stick, !finds && app.Rig.Walks && !settings);
-            Show(front, asks || sends || app.Busy != null);
-            if (asks || sends || app.Busy != null)
+            Show(front, asks || sends || prints || app.Busy != null);
+            if (asks || sends || prints || app.Busy != null)
                 DrawFront();
             panel.scrollOffset = scroll;
             WriteOn(root, field);
@@ -193,7 +196,19 @@ namespace Vistara.Phone
                     }
                     Button(panel, "furniture.add", () => Inbox.Choose(Inbox.Piece)).AddToClassList("main");
                     Buttons(("measure.title", ToggleTape), ("photos.start", () => sends = true));
+                    if (app.Project.Rooms.Count > 0 || app.Project.Furniture.Count > 0)
+                        Button(panel, "print.title", () =>
+                        {
+                            printCard.Open(app);
+                            prints = true;
+                        });
                 }
+                else if (app.SelectedFurniture != null)
+                    Button(panel, "print.title", () =>
+                    {
+                        printCard.Open(app);
+                        prints = true;
+                    });
                 DrawSelection(app.Rig.Walks ? "phone.help.walk" : "phone.help.overview");
             }
             else
@@ -207,6 +222,26 @@ namespace Vistara.Phone
             front.Add(card);
             if (app.Busy != null)
                 card.Add(new Label(Texts.Get(app.Busy)));
+            else if (prints)
+            {
+                card.Add(Heading(Texts.Get("print.title")));
+                printCard.Draw(card.contentContainer, app, "print.share", (build, options, fileName) =>
+                {
+                    try
+                    {
+                        var path = Path.Combine(Application.temporaryCachePath, "export", fileName);
+                        build.Save(path, options.Format);
+                        prints = false;
+                        if (!Inbox.Share(path, PrintModel.MimeType(options.Format)))
+                            Say("print.failed");
+                    }
+                    catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is InvalidOperationException)
+                    {
+                        prints = false;
+                        Say("print.failed");
+                    }
+                }, () => prints = false);
+            }
             else if (sends)
             {
                 card.Add(Heading(Texts.Get("photos.start")));
