@@ -18,7 +18,7 @@ flowchart LR
 | Core (`core/`) | plain C# | Project and scan format, edits with undo, units. Every C# app uses it. |
 | Studio | Unity, C# | Holds the project, edits it, does the heavy work, renders for a connected headset |
 | VR app | Unity, C#, OpenXR | Walk and edit in VR, on the headset alone or rendered by the PC. Shares its code with the Studio. |
-| iPhone app | Swift, RoomPlan, ARKit, Metal | Scan, reconstruct on the device, view. Needs LiDAR. |
+| iPhone app | Swift, RoomPlan, ARKit, Metal | Scan, reconstruct on the device, view. Without LiDAR it only takes photos and notes their places. |
 | Android app | Unity, C# | Photos, viewing, sending furniture |
 | Reconstruction tools | separate processes | Photos to 3D. A crash never takes the Studio down, and each tool can be replaced. |
 
