@@ -178,7 +178,7 @@ sealed class DepthMap(View view, int width, int height, float[] depth)
             Depth[i] *= factor;
     }
 
-    IEnumerable<(int X, int Y, float Ratio)> Ratios(IReadOnlyList<Vector3> points)
+    public IEnumerable<(int X, int Y, float Ratio)> Ratios(IReadOnlyList<Vector3> points)
     {
         foreach (var i in View.Points)
             if (Project(points[i]) is var (x, y, d) && Depth[y * width + x] > 0)
@@ -208,15 +208,42 @@ sealed class DepthMap(View view, int width, int height, float[] depth)
                 Depth[i] = better[i];
     }
 
+    /// Bends the depth towards what other views say at some pixels. The shared points stay where they are.
+    public void Follow(IReadOnlyList<(int X, int Y, float Off, float Weight)> wishes, IReadOnlyList<Vector3> points, float smooth) =>
+        Bend(wishes.Concat(Ratios(points).Where(r => r.Ratio is > 0.9f and < 1.1f).Select(r => (r.X, r.Y, MathF.Log(r.Ratio), 2f))), width * smooth / Cell, 0.05f);
+
+    /// Where the surface looks, in the world, for squares of so many pixels. Zero where the depth jumps or is unknown.
+    public Vector3[] Normals(int step)
+    {
+        var (w, h) = (width / step, height / step);
+        var normals = new Vector3[w * h];
+        for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+            {
+                var (px, py) = (x * step + step / 2, y * step + step / 2);
+                var (l, r, t, b) = (Math.Max(0, px - step), Math.Min(width - 1, px + step), Math.Max(0, py - step), Math.Min(height - 1, py + step));
+                var (dl, dr, dt, db) = (Depth[py * width + l], Depth[py * width + r], Depth[t * width + px], Depth[b * width + px]);
+                var least = MathF.Min(MathF.Min(dl, dr), MathF.Min(dt, db));
+                if (least <= 0 || MathF.Max(MathF.Max(dl, dr), MathF.Max(dt, db)) > least * 1.15f)
+                    continue;
+                var normal = Vector3.Cross(Direction(r, py) * dr - Direction(l, py) * dl, Direction(px, b) * db - Direction(px, t) * dt);
+                if (normal.Length() > 0)
+                    normals[y * w + x] = Vector3.Transform(Vector3.Normalize(normal), View.Turn);
+            }
+        return normals;
+    }
+
     /// Sigma counts in cells. Doubt is the weight of the wish to change nothing.
-    void Bend(IEnumerable<(int X, int Y, float Off)> known, float sigma, float doubt)
+    void Bend(IEnumerable<(int X, int Y, float Off)> known, float sigma, float doubt) => Bend(known.Select(k => (k.X, k.Y, k.Off, 1f)), sigma, doubt);
+
+    void Bend(IEnumerable<(int X, int Y, float Off, float Weight)> known, float sigma, float doubt)
     {
         var (w, h) = ((width + Cell - 1) / Cell, (height + Cell - 1) / Cell);
         var (sum, weight) = (new float[w * h], new float[w * h]);
-        foreach (var (x, y, off) in known)
+        foreach (var (x, y, off, sure) in known)
         {
-            sum[y / Cell * w + x / Cell] += off;
-            weight[y / Cell * w + x / Cell]++;
+            sum[y / Cell * w + x / Cell] += off * sure;
+            weight[y / Cell * w + x / Cell] += sure;
         }
         (sum, weight) = (Blur(sum, w, h, sigma), Blur(weight, w, h, sigma));
         for (var i = 0; i < sum.Length; i++)

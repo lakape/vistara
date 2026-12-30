@@ -54,6 +54,19 @@ namespace Vistara.App
 
         public void Hide() => root.gameObject.SetActive(false);
 
+        /// What it covers of the picture, from 0 to 1. Empty behind the user.
+        public Rect Area(Camera eye)
+        {
+            var middle = eye.WorldToViewportPoint(root.position);
+            if (middle.z <= 0)
+                return default;
+            var height = root.localScale.y / (middle.z * 2 * Mathf.Tan(eye.fieldOfView * Mathf.Deg2Rad / 2));
+            var size = new Vector2(height * back.localScale.x / eye.aspect, height);
+            return new Rect((Vector2)middle - size / 2, size);
+        }
+
+        public float Height => root.localScale.y;
+
         /// Where the ray meets it, or null.
         public float? Hit(Ray ray)
         {
@@ -104,6 +117,8 @@ namespace Vistara.App
             var found = isOn ? work.Problems.Where(f => work.IsSeen(f.Place)).ToArray() : Array.Empty<Finding>();
             while (marks.Count < found.Length)
                 marks.Add((Sign.Shape(PrimitiveType.Cylinder, root, color), Sign.Shape(PrimitiveType.Cylinder, root, color), new Sign("Sign", root, assets, color)));
+            var taken = new List<Rect>();
+            var up = eye.stereoEnabled ? Vector3.up : eye.transform.up;
             for (var i = 0; i < marks.Count; i++)
             {
                 var (foot, pole, sign) = marks[i];
@@ -119,8 +134,15 @@ namespace Vistara.App
                 if (found[i].Kind == FindingKind.Overlap && work.Project.Furniture.FirstOrDefault(f => f.Id == found[i].Furniture) is { } piece)
                     (place, height) = (piece.Position.ToUnity() + Vector3.up * ((float)piece.Size.Y / 2), 0.25f);
                 (foot.position, foot.localScale) = (place + Vector3.up * 0.006f, new Vector3(0.2f, 0.004f, 0.2f));
-                (pole.position, pole.localScale) = (place + Vector3.up * (height / 2), new Vector3(0.012f, height / 2, 0.012f));
-                sign.Show(place + Vector3.up * height, found[i].Kind == FindingKind.DoorHitsFurniture ? $"{found[i].Degrees:0}°" : Texts.Show(found[i].Metres), eye);
+                var at = place + Vector3.up * height;
+                var what = found[i].Kind == FindingKind.DoorHitsFurniture ? $"{found[i].Degrees:0}°" : Texts.Show(found[i].Metres);
+                sign.Show(at, what, eye);
+                // Above those it would hide.
+                for (var tries = 0; tries < 12 && taken.Any(t => t.Overlaps(sign.Area(eye))); tries++)
+                    sign.Show(at += up * (sign.Height * 0.55f), what, eye);
+                taken.Add(sign.Area(eye));
+                (pole.position, pole.localScale) = ((place + at) / 2, new Vector3(0.012f, Vector3.Distance(place, at) / 2, 0.012f));
+                pole.up = at - place;
             }
         }
 

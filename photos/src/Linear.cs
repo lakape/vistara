@@ -87,6 +87,39 @@ static class Linear
         return ([.. Enumerable.Range(0, n).Select(i => a[i, i])], v);
     }
 
+    /// For a symmetric matrix that is positive (Cholesky). The matrix is used up.
+    public static double[] Solve(double[,] a, double[] b)
+    {
+        var n = b.Length;
+        for (var k = 0; k < n; k++)
+        {
+            var pivot = a[k, k] = Math.Sqrt(Math.Max(a[k, k], 1e-12));
+            for (var i = k + 1; i < n; i++)
+                a[i, k] /= pivot;
+            Parallel.For(k + 1, n, j =>
+            {
+                var by = a[j, k];
+                if (by != 0)
+                    for (var i = j; i < n; i++)
+                        a[i, j] -= a[i, k] * by;
+            });
+        }
+        var x = (double[])b.Clone();
+        for (var i = 0; i < n; i++)
+        {
+            for (var k = 0; k < i; k++)
+                x[i] -= a[i, k] * x[k];
+            x[i] /= a[i, i];
+        }
+        for (var i = n - 1; i >= 0; i--)
+        {
+            for (var k = i + 1; k < n; k++)
+                x[i] -= a[k, i] * x[k];
+            x[i] /= a[i, i];
+        }
+        return x;
+    }
+
     /// The turn that brings one direction onto another the short way.
     public static Quaternion Between(Vector3 from, Vector3 to)
     {

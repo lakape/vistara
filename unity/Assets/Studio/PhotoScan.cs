@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
+using Vistara.App;
 
 namespace Vistara.Studio
 {
@@ -38,11 +39,31 @@ namespace Vistara.Studio
         readonly object gate = new object();
         volatile string step = "photos";
         volatile float done;
+        volatile int photo, photos;
+        readonly Stopwatch since = Stopwatch.StartNew();
         PhotoReport report = new PhotoReport { Failed = "internal" };
 
         /// A key of the texts is "photos.step." and this.
         public string Step => step;
         public float Done => done;
+
+        /// The steps in their order.
+        static readonly string[] Steps = { "photos", "cameras", "depth", "surface", "write" };
+
+        /// How far it is, in words: the step, the photo and the time that is left of this step.
+        public string About
+        {
+            get
+            {
+                var parts = new List<string> { Texts.Get("photos.about.step", ("step", (Array.IndexOf(Steps, step) + 1).ToString(Texts.Culture)), ("steps", Steps.Length.ToString(Texts.Culture))) };
+                if (photos > 0)
+                    parts.Add(Texts.Get("photos.about.photo", ("photo", photo.ToString(Texts.Culture)), ("photos", photos.ToString(Texts.Culture))));
+                // Before that, the first seconds would say anything.
+                if (since.Elapsed.TotalSeconds is > 15 and var gone && done > 0.05f && done < 1)
+                    parts.Add(gone * (1 - done) / done is var left && left < 60 ? Texts.Get("photos.about.soon") : Texts.Get("photos.about.minutes", ("minutes", Math.Ceiling(left / 60).ToString("0", Texts.Culture))));
+                return string.Join(" · ", parts);
+            }
+        }
 
         /// Null if this Studio was built without it.
         public static string? Program
@@ -125,7 +146,9 @@ namespace Vistara.Studio
             var said = JObject.Parse(line);
             if ((string?)said["step"] is { } now)
             {
-                (step, done) = (now, (float?)said["done"] ?? 0);
+                if (now != step)
+                    since.Restart();
+                (step, done, photo, photos) = (now, (float?)said["done"] ?? 0, (int?)said["photo"] ?? 0, (int?)said["photos"] ?? 0);
                 return;
             }
             var result = (string?)said["result"];

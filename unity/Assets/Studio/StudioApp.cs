@@ -463,6 +463,9 @@ namespace Vistara.Studio
         /// What is flat in reality, like a picture on the wall, is right as it is.
         static bool IsSolid(Vec3 size) => Math.Min(size.X, Math.Min(size.Y, size.Z)) >= 0.08;
 
+        /// How far the photos are, in words. Null while there are none.
+        public string? About => photos?.About;
+
         protected override void CutOutAdded(Furniture piece)
         {
             if (Shapes.IsReady && IsSolid(piece.Size))

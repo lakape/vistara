@@ -105,6 +105,8 @@ namespace Vistara.Studio
             {
                 if (app.Busy != null && front.Q<ProgressBar>() is { } progress)
                     progress.value = app.Progress * 100;
+                if (front.Q<Label>("about") is { } about && app.About is { } words)
+                    about.text = words;
                 return;
             }
             (drawn, changed) = (state, false);
@@ -301,6 +303,12 @@ namespace Vistara.Studio
                 card.Add(new Label(Texts.Get(app.Busy)));
                 if (app.Progress >= 0)
                     card.Add(new ProgressBar { value = app.Progress * 100 });
+                if (app.About != null)
+                {
+                    var about = new Label(app.About) { name = "about" };
+                    about.AddToClassList("help");
+                    card.Add(about);
+                }
                 if (app.CanCancel)
                     Button(card, "photos.stop", app.StopPhotos);
             }
