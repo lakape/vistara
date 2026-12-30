@@ -76,6 +76,13 @@ Only programs on this computer that have the key get in. The Studio itself sends
 
 ## iPhone app
 
+**Scan a home.** Tap *New scan*. The first time, three pages say how to walk; *How it works* shows them again. Walk along the walls until the room is complete, tap *Room done*, and go on in the next room or finish. One hint at a time says what helps: slower, more light, closer, the ceiling too. A hint stays for at least 2 seconds. If a call interrupts the scan, go back to where you were. When the app goes to the background, the scan ends and is saved.
+
+- With LiDAR the iPhone finds the rooms itself and shows them in 3D.
+- Without LiDAR it takes photos by itself and notes where each one was taken, about 60 for a room. Walk sideways, because turning on the spot gives no depth. There is nothing in 3D on the iPhone: the Studio builds the rooms from the photos.
+
+**From my photos.** Makes a scan of up to 300 photos that are already on the iPhone. [photos.md](photos.md) says which ones work. The app only sees the photos you choose. They become JPEG and keep what the camera wrote into them, also the place, because it helps to find out where they were taken. A photo that cannot be read is left out.
+
 **Send a scan to the Studio.** Open a scan and tap *Send to Studio*. The first time, choose *Connect device* in the Studio, compare the 6 digits on both devices and confirm on both. If the digits differ, say no: someone else may have answered. If the app does not find the Studio, type its address as `host` or `host:port`.
 
 - After a lost connection it goes on by itself where it stopped, as long as the app is open. In the background it pauses. The iPhone does not lock itself while it sends.

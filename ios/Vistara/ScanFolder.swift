@@ -89,6 +89,34 @@ struct ScanFolder: Identifiable, Hashable {
         return try read()
     }
 
+    /// Makes a scan of photos that were taken before. `load` gives one after the other, nil for one that cannot be read.
+    /// Nil if none can be read. Nothing stays if it is cancelled or fails.
+    static func gather(_ count: Int, in root: URL = root, read: @MainActor (Int) -> Void = { _ in },
+                       load: (Int) async throws -> Data?) async throws -> ScanFolder? {
+        let folder = try create(in: root)
+        do {
+            var names: [String] = []
+            for i in 0..<count {
+                try Task.checkCancellation()
+                if let photo = try await load(i).flatMap({ data in autoreleasepool { Picture.imported(data) } }) {
+                    let name = "photos/\(String(format: "%04d", i + 1)).jpg"
+                    try photo.write(to: folder.url.appending(path: name), options: .atomic)
+                    names.append(name)
+                }
+                await read(i + 1)
+            }
+            guard !names.isEmpty else {
+                try folder.delete()
+                return nil
+            }
+            try Scan(id: folder.id, loose: names).data().write(to: folder.file, options: .atomic)
+            return folder
+        } catch {
+            try? folder.delete()
+            throw error
+        }
+    }
+
     func delete() throws { try Self.files.removeItem(at: url) }
 
     /// A copy of the folder as one file, for the share sheet.

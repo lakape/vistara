@@ -31,3 +31,4 @@ All notable user-visible changes to this project are documented here.
 - *Scan my home with a phone* leads from the start page of the Studio to the first scan. (#91)
 - The Studio loads what rooms from photos need by itself, after asking once. On Windows every graphics card speeds them up. (#91)
 - Photos of a phone that noted where it took them become rooms in the right size, and none is left out. (#91)
+- The iPhone app explains how to scan and gives one hint at a time. Without LiDAR it scans with photos, and photos that are already on the iPhone can be sent too. Not yet tried on a real iPhone. (#90)

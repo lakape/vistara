@@ -10,16 +10,20 @@ struct PhotoPicker {
 
     private var taken: simd_float4x4?
     private var before: (pose: simd_float4x4, time: TimeInterval)?
+    /// The next photo is due, but it would be blurred.
+    private(set) var isTooFast = false
 
-    /// Call with every frame. `spacing` above 1 takes fewer photos.
+    /// Call with every frame. `spacing` above 1 takes fewer photos, below 1 more.
     mutating func wants(_ pose: simd_float4x4, time: TimeInterval, exposure: TimeInterval, focal: Float, spacing: Float = 1) -> Bool {
         defer { before = (pose, time) }
+        isTooFast = false
         guard let before, time > before.time else { return false }
         let due = taken.map { max(Self.shift($0, pose) / Self.distance, Self.turn($0, pose) / Self.angle) / spacing } ?? 1
         guard due >= 1 else { return false }
         // Pixels the picture smears during the exposure, for something 1.5 m away. A late photo may be a little less sharp.
         let speed = (Self.turn(before.pose, pose) + Self.shift(before.pose, pose) / 1.5) / Float(time - before.time)
-        return speed * Float(exposure) * focal <= min(3 * due, 9)
+        isTooFast = speed * Float(exposure) * focal > min(3 * due, 9)
+        return !isTooFast
     }
 
     /// Call when the photo is really being saved.
@@ -79,6 +83,49 @@ enum Picture {
             }
         }
         return png(grey, width: width, height: height)
+    }
+
+    /// Metres to what is in the middle of the picture. Nil or 0 if unknown.
+    static func middle(_ metres: CVPixelBuffer) -> Float? {
+        CVPixelBufferLockBaseAddress(metres, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(metres, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(metres) else { return nil }
+        let row = base.advanced(by: CVPixelBufferGetHeight(metres) / 2 * CVPixelBufferGetBytesPerRow(metres)).assumingMemoryBound(to: Float32.self)
+        let found = row[CVPixelBufferGetWidth(metres) / 2]
+        return found.isFinite ? found : nil
+    }
+
+    /// A photo from the library as JPEG. It keeps what the camera wrote into it, which helps to find out where it was taken.
+    static func imported(_ data: Data) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 else { return nil }
+        if CGImageSourceGetType(source) as String? == UTType.jpeg.identifier {
+            return CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete ? data : nil
+        }
+        let jpeg = NSMutableData()
+        guard let target = CGImageDestinationCreateWithData(jpeg, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        let index = CGImageSourceGetPrimaryImageIndex(source)
+        let known = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any] ?? [:]
+        var options: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.9, kCGImageDestinationImageMaxPixelSize: 4096]
+        // Not all of it survives a change of the format by itself, for example the focal length.
+        for key in [kCGImagePropertyExifDictionary, kCGImagePropertyTIFFDictionary, kCGImagePropertyGPSDictionary, kCGImagePropertyOrientation] {
+            options[key] = known[key]
+        }
+        if var exif = known[kCGImagePropertyExifDictionary] as? [CFString: Any] {
+            // The size may change.
+            exif[kCGImagePropertyExifPixelXDimension] = nil
+            exif[kCGImagePropertyExifPixelYDimension] = nil
+            options[kCGImagePropertyExifDictionary] = exif
+        }
+        CGImageDestinationAddImageFromSource(target, source, index, options as CFDictionary)
+        return CGImageDestinationFinalize(target) ? jpeg as Data : nil
+    }
+
+    /// A small copy, the right way up if the photo says how it was held.
+    static func thumbnail(_ url: URL, size: Int) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                        kCGImageSourceThumbnailMaxPixelSize: size]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
     static func png(_ grey: [UInt16], width: Int, height: Int) -> Data? {

@@ -17,6 +17,9 @@ struct SendBar: View {
                     ProblemText(key: hint.rawValue, needsNetwork: hint == .network)
                 }
             }
+            if state == nil {
+                Text(settings.text("link.send.hint")).font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            }
             switch state {
             case nil: BigButton(settings.text("link.send")) { send() }
             case .arrived: BigButton(settings.text("link.send.again"), prominent: false) { send() }

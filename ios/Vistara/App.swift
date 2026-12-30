@@ -15,7 +15,7 @@ struct VistaraApp: App {
                 .environmentObject(settings)
                 .environment(link)
                 .environment(\.locale, settings.locale)
-                .tint(Color(red: 2 / 255, green: 132 / 255, blue: 199 / 255))
+                .tint(.vistara)
                 .onChange(of: phase, initial: true) { _, now in
                     if now == .active { link.open() } else if now == .background { link.pause() }
                 }
@@ -23,15 +23,30 @@ struct VistaraApp: App {
     }
 }
 
-/// The list of scans.
+extension Color {
+    static let vistara = Color(red: 2 / 255, green: 132 / 255, blue: 199 / 255)
+}
+
+/// The list of scans, or how to begin if there are none.
 struct HomeView: View {
+    var way = Way.best
+    var root = ScanFolder.root
+
     @EnvironmentObject private var settings: Settings
     @Environment(StudioLink.self) private var link
     @State private var scans: [ScanFolder] = []
     @State private var path: [ScanFolder] = []
-    @State private var isScanning = false
+    @State private var flow: Flow?
+    @State private var isPicking = false
+    @AppStorage("guide.seen") private var hasSeenGuide = false
     @State private var showSettings = false
     @State private var toDelete: ScanFolder?
+
+    /// What covers the list: the guide and then the camera, or the camera at once.
+    private enum Flow: Identifiable {
+        case guide, camera
+        var id: Self { self }
+    }
 
     static let sample = ScanFolder(url: Bundle.main.url(forResource: "flat-scan", withExtension: nil)!)
 
@@ -39,14 +54,12 @@ struct HomeView: View {
         NavigationStack(path: $path) {
             List {
                 Section {
+                    if scans.isEmpty { Beginning() }
                     ForEach(scans) { folder in
                         NavigationLink(value: folder) { ScanRow(folder: folder) }
                             .swipeActions {
                                 Button(settings.text("scan.delete")) { toDelete = folder }.tint(.red)
                             }
-                    }
-                    if !Recorder.isSupported || scans.isEmpty {
-                        Text(settings.text(Recorder.isSupported ? "scans.empty" : "scans.no_lidar")).foregroundStyle(.secondary)
                     }
                 }
                 Section { NavigationLink(value: Self.sample) { ScanRow(folder: Self.sample) } }
@@ -56,32 +69,67 @@ struct HomeView: View {
                 ScanDetail(folder: folder, onDelete: { delete(folder) })
             }
             .toolbar {
-                Button { showSettings = true } label: { Image(systemName: "gearshape") }
-                    .accessibilityLabel(settings.text("settings.title"))
-            }
-            .safeAreaInset(edge: .bottom) {
-                if Recorder.isSupported {
-                    BigButton(settings.text("scan.new")) { isScanning = true }.padding()
+                ToolbarItem(placement: .topBarLeading) { Button(settings.text("guide.title")) { flow = .guide } }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                        .accessibilityLabel(settings.text("settings.title"))
                 }
             }
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 4) {
+                    if way != nil { BigButton(settings.text("scan.new")) { flow = hasSeenGuide ? .camera : .guide } }
+                    Button { isPicking = true } label: { Text(settings.text("pick.title")).frame(maxWidth: .infinity, minHeight: 44) }
+                }
+                .padding([.horizontal, .top]).background(.bar)
+            }
         }
-        .onAppear { scans = ScanFolder.all() }
+        .onAppear { scans = ScanFolder.all(in: root) }
         .sheet(isPresented: $showSettings) { SettingsView() }
-        .fullScreenCover(isPresented: $isScanning) {
-            ScanView { folder in
-                isScanning = false
-                scans = ScanFolder.all()
-                if let folder { path = [folder] }
+        .sheet(isPresented: $isPicking) {
+            PickView { folder in
+                isPicking = false
+                show(folder)
+            }
+        }
+        .fullScreenCover(item: $flow) { start in
+            ScanFlow(way: way ?? .photos, isGuiding: start == .guide) { folder in
+                flow = nil
+                show(folder)
             }
         }
         .deleteDialog($toDelete, delete)
+    }
+
+    private func show(_ folder: ScanFolder?) {
+        scans = ScanFolder.all(in: root)
+        if let folder { path = [folder] }
     }
 
     private func delete(_ folder: ScanFolder) {
         link.forget(folder)
         try? folder.delete()
         path = []
-        scans = ScanFolder.all()
+        scans = ScanFolder.all(in: root)
+    }
+}
+
+/// What happens, for somebody who has no scan yet.
+private struct Beginning: View {
+    @EnvironmentObject private var settings: Settings
+
+    private static let steps = [("iphone", "home.step.scan"), ("desktopcomputer", "home.step.send"), ("figure.walk", "home.step.walk")]
+    @ScaledMetric(relativeTo: .title3) private var icon = 44
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Text(settings.text("home.title")).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            ForEach(Self.steps.indices, id: \.self) { index in
+                HStack(spacing: 16) {
+                    Image(systemName: Self.steps[index].0).font(.title2).foregroundStyle(.tint).frame(width: icon).accessibilityHidden(true)
+                    Text("\(index + 1). " + settings.text(Self.steps[index].1)).font(.title3)
+                }.accessibilityElement(children: .combine)
+            }
+        }.padding(.vertical, 12)
     }
 }
 
@@ -122,8 +170,8 @@ private struct ScanRow: View {
 
     private var summary: String {
         guard let scan = try? folder.read() else { return settings.text("scan.unreadable") }
-        return settings.text("scan.rooms", ["count": "\(scan.rooms.count)"]) + " · "
-            + settings.text("scan.photos", ["count": "\(scan.frames.count)"])
+        let photos = settings.text("scan.photos", ["count": "\(scan.photos.count)"])
+        return scan.isPhotos ? photos : settings.text("scan.rooms", ["count": "\(scan.rooms.count)"]) + " · " + photos
     }
 }
 
@@ -150,6 +198,30 @@ struct ScanDetail: View {
     private var isSample: Bool { folder == HomeView.sample }
 
     var body: some View {
+        content
+            .navigationTitle(folder.title(settings))
+            .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom) {
+                // Without scan.json the scan is not complete.
+                if !isSample, scan != nil { SendBar(folder: folder) }
+            }
+            .toolbar {
+                if !isSample {
+                    ShareLink(item: folder, preview: SharePreview(folder.title(settings))) { Image(systemName: "square.and.arrow.up") }
+                        .accessibilityLabel(settings.text("scan.share"))
+                    Button(role: .destructive) { toDelete = folder } label: { Image(systemName: "trash") }
+                        .accessibilityLabel(settings.text("scan.delete"))
+                }
+            }
+            .deleteDialog($toDelete) { _ in onDelete() }
+            .task { await load() }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let scan, scan.isPhotos { PhotosDetail(folder: folder, scan: scan) } else { model }
+    }
+
+    private var model: some View {
         VStack(spacing: 0) {
             Group {
                 if let scene = scenes[look] {
@@ -180,28 +252,12 @@ struct ScanDetail: View {
                         }.accessibilityElement(children: .combine)
                     }
                     Text(settings.text("scan.furniture", ["count": "\(scan.furniture.count)"]) + " · "
-                        + settings.text("scan.photos", ["count": "\(scan.frames.count)"])).foregroundStyle(.secondary)
+                        + settings.text("scan.photos", ["count": "\(scan.photos.count)"])).foregroundStyle(.secondary)
                 }
             }
             .listStyle(.plain)
             .frame(maxHeight: 260)
         }
-        .navigationTitle(folder.title(settings))
-        .navigationBarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .bottom) {
-            // Without scan.json the scan is not complete.
-            if !isSample, scan != nil { SendBar(folder: folder) }
-        }
-        .toolbar {
-            if !isSample {
-                ShareLink(item: folder, preview: SharePreview(folder.title(settings))) { Image(systemName: "square.and.arrow.up") }
-                    .accessibilityLabel(settings.text("scan.share"))
-                Button(role: .destructive) { toDelete = folder } label: { Image(systemName: "trash") }
-                    .accessibilityLabel(settings.text("scan.delete"))
-            }
-        }
-        .deleteDialog($toDelete) { _ in onDelete() }
-        .task { await load() }
     }
 
     private func load() async {

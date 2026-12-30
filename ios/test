@@ -9,7 +9,13 @@ simulator=$(xcrun simctl list devices available --json |
   echo "ios/test: no iPhone simulator is installed" >&2
   exit 1
 }
+rm -rf build/tests.xcresult
 xcodebuild test -quiet -project Vistara.xcodeproj -scheme Vistara \
-  -destination "id=$simulator" -derivedDataPath build \
-  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
+  -destination "id=$simulator" -derivedDataPath build -resultBundlePath build/tests.xcresult \
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= || {
+  # Quiet leaves out why a test failed.
+  xcrun xcresulttool get test-results summary --path build/tests.xcresult |
+    jq -r '.testFailures[]? | "\(.testName): \(.failureText)"' >&2
+  exit 1
+}
 echo "ios/test: ok"

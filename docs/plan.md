@@ -31,6 +31,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 **iPhone scan app**
 
 - [ ] Scan several rooms with LiDAR: walls, doors, windows, furniture, photos and depth
+- [x] A guide, hints while scanning, and scans without LiDAR from photos (#90)
 - [x] Write the scan format, and keep what an interrupted scan recorded (#5)
 - [x] Look at the scanned rooms in 3D, share and delete scans (#5)
 - [ ] Reconstruct on the iPhone and look at the result there
