@@ -191,6 +191,21 @@ namespace Vistara.App
             Place();
         }
 
+        /// Shows the home from one side, or looks the same way inside of it.
+        public void LookFrom(Vector3 side)
+        {
+            if (IsFlat || (!Walks && side.y < 0))
+                return;
+            var up = Mathf.Asin(side.y) * Mathf.Rad2Deg;
+            // From above it lies the way it does on a plan.
+            var turn = side.y > 0 ? 180 : side.y < 0 ? look.eulerAngles.y : Quaternion.LookRotation(-side).eulerAngles.y;
+            if (Walks)
+                look = Quaternion.Euler(Mathf.Clamp(up, -80, 80), turn, 0);
+            else
+                (yaw, pitch) = (turn, up);
+            Place();
+        }
+
         public void Pan(Vector2 pixels)
         {
             if (Walks)

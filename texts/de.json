@@ -391,6 +391,7 @@
   "photos.tools.waiting": "Die Fotos bleiben in diesem Projekt. Wenn du es wieder öffnest, geht es hier weiter.",
   "photos.use": "Diese Fotos verwenden: {count}",
   "photos.used": "Passende Fotos: {count} von {all}",
+  "settings.axes": "Achsen anzeigen",
   "settings.language": "Sprache",
   "settings.title": "Einstellungen",
   "settings.units": "Einheiten",

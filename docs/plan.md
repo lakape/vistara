@@ -39,6 +39,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [ ] Reconstruct on the iPhone and look at the result there
 - [x] Tell the iPhone when the disk of the Studio is full, and why the Studio refuses a scan (#61)
 - [x] Send the scan to the Studio over the local network (#16)
+- [ ] Open the project of the Studio, walk through it and change it, like on Android (#102)
 - [x] The Studio rebuilds a scan in higher quality (#95)
 
 **Studio on Windows, macOS and Linux**
@@ -53,6 +54,8 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [x] Drop files on the window (Windows), read compressed 3D files, and make heavy models light enough for a headset (#47)
 - [x] WebP pictures, on their own and in 3D files (#70)
 - [x] Original size: a hint when an object differs from it, one click back to it, one click to make the current size the original (#18)
+- [x] Axes that show how the view is turned (#98)
+- [ ] A list of the furniture, and adding what the scan missed (#99)
 - [x] Walk through the rooms in first person, with the eye height standing, sitting and as a child (#18)
 - [x] Export rooms, storeys or furniture as 3D printable files (3MF and STL) (#103)
 

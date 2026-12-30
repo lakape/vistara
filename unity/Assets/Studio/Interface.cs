@@ -20,6 +20,7 @@ namespace Vistara.Studio
 
         readonly StudioApp app;
         readonly VisualElement root, bar, front, message;
+        readonly Axes axes;
         readonly PrintCard printCard = new PrintCard();
         object? drawn;
         Window window;
@@ -35,6 +36,7 @@ namespace Vistara.Studio
             root.pickingMode = PickingMode.Ignore;
             bar = Add(root, "bar");
             Hold(bar);
+            root.Add(axes = new Axes(() => app.Rig.Camera.transform.rotation, app.Rig.LookFrom));
             root.Add(panel);
             front = Add(root, "front");
             Hold(front);
@@ -54,6 +56,9 @@ namespace Vistara.Studio
         }
 
         public bool IsTyping => Writing(root) != null;
+
+        /// Takes what is written in a field and gives the keys back to the rooms.
+        public void Leave() => Writing(root)?.Blur();
 
         /// The last message, for somebody who does not see it.
         public string? Said { get; set; }
@@ -81,6 +86,10 @@ namespace Vistara.Studio
             var (all, right, top) = (root.layout, app.IsOpen ? panel.layout.width : 0, app.IsOpen ? bar.layout.height : 0);
             if (all.width > right && all.height > top)
                 app.Rig.Camera.rect = new Rect(0, 0, 1 - right / all.width, 1 - top / all.height);
+
+            axes.style.display = app.IsOpen && app.ShowsAxes ? DisplayStyle.Flex : DisplayStyle.None;
+            (axes.style.top, axes.style.right) = (top + 12, right + 12);
+            axes.Update();
 
             // The scan that the card was waiting for is there.
             var isEmpty = app.IsOpen && IsEmpty;

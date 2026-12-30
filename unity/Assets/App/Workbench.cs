@@ -142,6 +142,13 @@ namespace Vistara.App
             set => PlayerPrefs.SetInt("problems", value ? 1 : 0);
         }
 
+        /// Which way the home lies in the picture.
+        public bool ShowsAxes
+        {
+            get => PlayerPrefs.GetInt("axes", 1) != 0;
+            set => PlayerPrefs.SetInt("axes", value ? 1 : 0);
+        }
+
         /// What does not fit, also while a piece is being moved. At most 10 times a second, as a headset has little time for it.
         public IReadOnlyList<Finding> Problems
         {

@@ -14,6 +14,7 @@ namespace Vistara.Headset
         Screen screen = null!;
         HandPanel ui = null!;
         Marker marker = null!;
+        AxesInHand axes = null!;
         Pointer left = null!, right = null!;
         bool lowerLeft, lowerRight, upperLeft, upperRight, isShown, isAtRight, floorIsSet;
 
@@ -41,6 +42,7 @@ namespace Vistara.Headset
             screen = Screen.Create(panel, style, assets);
             ui = new HandPanel(this, screen.Root);
             marker = new Marker(this, assets);
+            axes = new AxesInHand(assets);
             (left, right) = (new Pointer(this, Body, Body.Left, assets), new Pointer(this, Body, Body.Right, assets));
             isShown = true;
         }
@@ -71,6 +73,9 @@ namespace Vistara.Headset
             Body.Move(now, !left.Carries, !right.Carries && !right.Aims && !usesScreen, Time.deltaTime);
             Hang(now);
             ui.Update();
+            // At the upper right corner of the screen, or over the left hand while there is none.
+            var corner = screen.transform;
+            axes.Show(IsOpen && !NeedsPairing && ShowsAxes, isShown ? corner.position + corner.right * (Screen.Width / 2 + 0.06f) + corner.up * (Screen.Height / 2 - 0.05f) : Body.Left.position + Vector3.up * 0.1f, Body.Eye);
             marker.Update();
             Draw();
             DrawSigns(Body.Eye);

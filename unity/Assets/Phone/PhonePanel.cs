@@ -14,6 +14,7 @@ namespace Vistara.Phone
 
         readonly PhoneApp app;
         readonly VisualElement root, bar, drawer, head, foot, stick, knob, front, message;
+        readonly Axes axes;
         readonly PrintCard printCard = new PrintCard();
         object? drawn;
         Selection? last;
@@ -30,6 +31,7 @@ namespace Vistara.Phone
             root.AddToClassList("phone");
             root.pickingMode = PickingMode.Ignore;
             bar = Add(root, "bar");
+            root.Add(axes = new Axes(() => app.Rig.Camera.transform.rotation, app.Rig.LookFrom));
             stick = Add(root, "stick");
             knob = Add(stick, "knob");
             knob.pickingMode = PickingMode.Ignore;
@@ -114,6 +116,8 @@ namespace Vistara.Phone
             var isHidden = writing != null && (covers != covered || writing != written);
             (covered, written) = (covers, writing);
             Arrange();
+            Show(axes, app.IsOpen && app.ShowsAxes && !drawer.ClassListContains("whole"));
+            axes.Update();
             if (isHidden)
                 Reveal(writing!);
             var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, app.Storey, (settings, isOpen, asks, sends, prints, printCard.Revision), app.Shipping is { } way ? (way.Count, (int)(way.Done * 100)) : (0, 0), app.Busy, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, Typing, app.Typed);
@@ -288,6 +292,7 @@ namespace Vistara.Phone
             (stick.style.left, stick.style.bottom) = (20 + left, below + 20 + (isWide ? down : 0));
             message.style.bottom = below + 16 + (isWide ? down : 0);
             message.style.right = beside;
+            (axes.style.top, axes.style.right) = (above + 8 + (isShut ? drawer.layout.height : 0), beside + 8 + (beside > 0 ? 0 : right));
             if (all.width > beside && all.height > below + above)
                 app.Rig.Camera.rect = new Rect(0, below / all.height, 1 - beside / all.width, 1 - (below + above) / all.height);
         }
