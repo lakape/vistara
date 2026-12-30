@@ -12,23 +12,83 @@ namespace Vistara.App
         /// How deep an opening goes into the wall. The thickness of a wall is not known.
         const float Depth = 0.12f;
 
-        public static UnityEngine.Mesh Floor(Room room) => Flat(room, room.Level, true);
+        public static UnityEngine.Mesh Floor(Room room, IReadOnlyList<Stairs.Hole> holes) => Flat(room, room.Level, true, holes);
 
-        public static UnityEngine.Mesh Ceiling(Room room) => Flat(room, room.Level + room.Height, false);
+        public static UnityEngine.Mesh Ceiling(Room room, IReadOnlyList<Stairs.Hole> holes) => Flat(room, room.Level + room.Height, false, holes);
 
         /// Never seen: a shadow starts only a few centimetres behind what throws it, on a headset and a phone more than on a PC,
         /// so under the ceiling alone the sun would shine on the top of the walls.
-        public static UnityEngine.Mesh Lid(Room room) => Flat(room, room.Level + room.Height + Above, true);
+        public static UnityEngine.Mesh Lid(Room room, IReadOnlyList<Stairs.Hole> holes) => Flat(room, room.Level + room.Height + Above, true, holes);
 
         const float Above = 0.12f;
 
-        static UnityEngine.Mesh Flat(Room room, double y, bool up)
+        static UnityEngine.Mesh Flat(Room room, double y, bool up, IReadOnlyList<Stairs.Hole> holes)
         {
             var corners = room.Floor.Select(c => c.ToUnity(y)).ToArray();
             var build = new Builder();
             foreach (var (a, b, c) in Triangles(corners))
-                build.Triangle(corners[a], corners[b], corners[c], up ? Vector3.up : Vector3.down, p => new Vector2(p.x, p.z));
+            {
+                IEnumerable<Vec2[]> parts = new[] { new[] { room.Floor[a], room.Floor[b], room.Floor[c] } };
+                foreach (var hole in holes)
+                    parts = parts.SelectMany(p => Stairs.Cut(p, hole.Outline)).ToArray();
+                foreach (var part in parts)
+                    for (var i = 2; i < part.Length; i++)
+                        build.Triangle(part[0].ToUnity(y), part[i - 1].ToUnity(y), part[i].ToUnity(y), up ? Vector3.up : Vector3.down, p => new Vector2(p.x, p.z));
+            }
             return build.Mesh();
+        }
+
+        /// The sides of the opening for stairs in this floor, down to the ceiling below. Null without stairs.
+        public static UnityEngine.Mesh? Well(Room room, IReadOnlyList<Stairs.Hole> holes)
+        {
+            var build = new Builder();
+            foreach (var hole in holes.Where(h => h.Low < room.Level))
+            {
+                var middle = new Vec2(hole.Outline.Average(c => c.X), hole.Outline.Average(c => c.Y));
+                for (var i = 0; i < hole.Outline.Length; i++)
+                {
+                    var side = new Wall { Start = hole.Outline[i], End = hole.Outline[(i + 1) % hole.Outline.Length] };
+                    var length = Tracing.Distance(side.Start, side.End);
+                    // Where the next opening begins there is no side.
+                    var cuts = holes.SelectMany(h => h.Outline).Select(c => Tracing.Beside(side, c)).Where(c => c.Away < 0.01).Select(c => c.Along).Append(0).Append(length).Where(c => c >= 0 && c <= length).OrderBy(c => c).ToArray();
+                    for (var n = 1; n < cuts.Length; n++)
+                    {
+                        if (cuts[n] - cuts[n - 1] < 0.001)
+                            continue;
+                        var at = Tracing.At(side, (cuts[n] + cuts[n - 1]) / 2);
+                        var away = Tracing.Distance(at, middle);
+                        var beyond = new Vec2(at.X + (at.X - middle.X) / away * 0.01, at.Y + (at.Y - middle.Y) / away * 0.01);
+                        if (holes.Any(h => Tracing.Contains(new Room { Floor = h.Outline }, beyond)))
+                            continue;
+                        var (a, b) = (Tracing.At(side, cuts[n - 1]), Tracing.At(side, cuts[n]));
+                        var normal = Vector3.Cross(b.ToUnity(0) - a.ToUnity(0), Vector3.up).normalized;
+                        if (Vector3.Dot(normal, middle.ToUnity(0) - at.ToUnity(0)) < 0)
+                            normal = -normal;
+                        build.Quad(a.ToUnity(hole.Low), b.ToUnity(hole.Low), b.ToUnity(room.Level), a.ToUnity(room.Level), normal, _ => Vector2.zero);
+                    }
+                }
+            }
+            return build.Empty ? null : build.Mesh();
+        }
+
+        const float Board = 0.04f;
+
+        /// The boards to walk on, and what carries them, from the middle of the piece.
+        public static (UnityEngine.Mesh Boards, UnityEngine.Mesh Body) Steps(StairsShape shape, Vec3 size)
+        {
+            const float Thick = 0.32f;
+            var (boards, body) = (new Builder(), new Builder());
+            foreach (var tile in Stairs.Tiles(shape, size))
+            {
+                var (top, low) = ((float)(tile.Top - size.Y / 2), (float)(-size.Y / 2));
+                var corner = new Vec2(tile.Left, tile.Back).ToUnity(top - Board);
+                var (x, z) = (new Vec2(tile.Right - tile.Left, 0).ToUnity(0), new Vec2(0, tile.Front - tile.Back).ToUnity(0));
+                boards.Box(corner, x, Vector3.up * Board, z);
+                var under = Mathf.Max(low, top - Thick);
+                corner.y = under;
+                body.Box(corner, x, Vector3.up * (top - Board - under), z);
+            }
+            return (boards.Mesh(), body.Mesh());
         }
 
         /// The wall with holes, and the inner sides of the holes.

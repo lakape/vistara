@@ -117,7 +117,7 @@ namespace Vistara.Core
             foreach (var piece in project.Furniture)
             {
                 var place = At(piece.Position);
-                var after = piece.Source == FurnitureSource.Outside ? piece : piece.Source == FurnitureSource.Added
+                var after = piece.Source == FurnitureSource.Outside ? piece : piece.Source == FurnitureSource.Added && piece.Stairs == null
                     // What stands on the floor or on a table still does.
                     ? piece with { Position = new Vec3(place.X, Y(piece.Position.Y - piece.Size.Y / 2) + piece.Size.Y / 2, place.Z) }
                     : piece with { Position = place, Size = Add(default, piece.Size, by), OriginalSize = Add(default, piece.OriginalSize, by) };

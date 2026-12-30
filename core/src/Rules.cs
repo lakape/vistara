@@ -54,6 +54,7 @@ namespace Vistara.Core
                 Require(Positive(f.OriginalSize.X, f.OriginalSize.Y, f.OriginalSize.Z), f, "original size is not positive");
                 Require(f.Model == null || IsAsset(f.Model), f, "model is not an asset");
                 Require(f.Photo == null || IsAsset(f.Photo), f, "photo is not an asset");
+                Require(f.Stairs == null || (f.Model == null && f.Size.Y < 30 && Enum.IsDefined(typeof(StairsShape), f.Stairs)), f, "stairs are unknown, too high or have a model");
             }
             foreach (var l in project.Lights)
             {

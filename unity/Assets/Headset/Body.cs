@@ -16,6 +16,9 @@ namespace Vistara.Headset
         Camera eye = null!;
         EyeHeight height;
         float lift;
+        /// The eyes come after the feet on stairs. Every step at once would be a jolt.
+        float behind;
+        Vector3 stood;
         bool turned;
 
         public Camera Eye => eye;
@@ -61,7 +64,7 @@ namespace Vistara.Headset
         }
 
         /// Where the user stands, on the floor.
-        public Vector3 Standing => new Vector3(eye.transform.position.x, transform.position.y - lift, eye.transform.position.z);
+        public Vector3 Standing => new Vector3(eye.transform.position.x, transform.position.y - lift - behind, eye.transform.position.z);
 
         public Room? Room => Storeys.RoomAt(work.Project, Standing.ToVistara());
 
@@ -103,7 +106,8 @@ namespace Vistara.Headset
                 feet.enabled = true;
                 feet.Move(way);
                 var to = feet.transform.position;
-                StandAt(new Vector3(to.x, from.y, to.z));
+                if (Stairs.Ground(work.Project, from.ToVistara(), to.ToVistara()) != null)
+                    StandAt(new Vector3(to.x, from.y, to.z));
             }
             var turn = canTurn ? now.Right.Stick.x : 0;
             if (Mathf.Abs(turn) > 0.7f && !turned)
@@ -113,8 +117,15 @@ namespace Vistara.Headset
             }
             else if (Mathf.Abs(turn) < 0.4f)
                 turned = false;
-            if (Room is { } room)
-                transform.position = new Vector3(transform.position.x, (float)room.Level + lift, transform.position.z);
+            // Real steps go anywhere, also where there is no floor. The height stays there.
+            var at = Standing;
+            var climbed = Stairs.Ground(work.Project, new Vector3(stood.x, at.y, stood.z).ToVistara(), at.ToVistara()) is { } y ? (float)y - at.y : 0;
+            stood = at;
+            var before = behind;
+            behind = Mathf.Abs(climbed) <= Stairs.Step ? (behind - climbed) * Mathf.Exp(-9 * seconds) : 0;
+            if (Mathf.Abs(behind) < 0.001f)
+                behind = 0;
+            transform.position += Vector3.up * (climbed + behind - before);
         }
 
         void LateUpdate()

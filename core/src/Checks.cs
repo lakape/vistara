@@ -149,6 +149,9 @@ namespace Vistara.Core
                 for (var j = i + 1; j < project.Furniture.Count; j++)
                 {
                     var depth = Box.Depth(boxes[i], boxes[j]);
+                    // There is room below the steps.
+                    if (depth > Touch && (project.Furniture[i].Stairs != null || project.Furniture[j].Stairs != null))
+                        depth = project.Furniture[i].Stairs != null ? DepthInSteps(project.Furniture[i], boxes[i], boxes[j]) : DepthInSteps(project.Furniture[j], boxes[j], boxes[i]);
                     if (depth <= Touch || BelongTogether(project.Furniture[i], boxes[i], project.Furniture[j], boxes[j]))
                         continue;
                     found.Add(new Finding
@@ -161,6 +164,15 @@ namespace Vistara.Core
                     });
                 }
             }
+        }
+
+        static double DepthInSteps(Furniture stairs, in Box box, in Box piece)
+        {
+            const double Thick = 0.25;
+            var deepest = 0.0;
+            foreach (var tile in Stairs.Tiles(stairs.Stairs!.Value, stairs.Size))
+                deepest = Math.Max(deepest, Box.Depth(piece, box.Part(new Vec3(tile.Left, Math.Max(0, tile.Top - Thick) - box.Half.Y, tile.Back), new Vec3(tile.Right, tile.Top - box.Half.Y, tile.Front))));
+            return deepest;
         }
 
         /// Only the bounding boxes meet: a carpet, a cushion on the seat, a vase in the shelf, a chair under the table.
@@ -375,6 +387,9 @@ namespace Vistara.Core
             var from = Add(p, Center, -1);
             return new Vec3(Dot(from, X), Dot(from, Y), Dot(from, Z));
         }
+
+        /// A smaller box in this one, between 2 of its points.
+        public Box Part(Vec3 low, Vec3 high) => new Box(Outside((low.X + high.X) / 2, (low.Y + high.Y) / 2, (low.Z + high.Z) / 2), X, Y, Z, new Vec3((high.X - low.X) / 2, (high.Y - low.Y) / 2, (high.Z - low.Z) / 2));
 
         Vec3 Outside(double x, double y, double z) => Add(Add(Add(Center, X, x), Y, y), Z, z);
 

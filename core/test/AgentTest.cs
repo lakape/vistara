@@ -104,6 +104,11 @@ public sealed class AgentTest
         await Use(tools, "paint", "{'room':'Living','area':'floor','pattern':'planks','piece_width':0.2}");
         await Use(tools, "paint", "{'room':'Living','area':'floor','color':'red'}", false);
         await Use(tools, "set_lamp", "{'room':'Living'}");
+        Assert.Contains("no storey above", await Use(tools, "add_stairs", "{'room':'Living','x':2,'z':2}", false));
+        await Use(tools, "add_room", "{'name':'Loft','x':0,'z':0,'width':5,'depth':4,'level':2.8}");
+        Assert.Contains("\"stairs\":\"back_left\"", await Use(tools, "add_stairs", "{'room':'Living','x':2,'z':2,'turn':90,'shape':'back_left'}"));
+        Assert.Equal(2.8, studio.Open!.Furniture[^1].Size.Y, 9);
+        await Use(tools, "undo", "{'steps':2}");
         await Use(tools, "set_daylight", "{'time':'18:30','date':'2026-12-24'}");
         await Use(tools, "add_note", "{'text':'Measure this','room':'Hall'}");
         var home = JObject.Parse(await Use(tools, "get_home", "{}"));

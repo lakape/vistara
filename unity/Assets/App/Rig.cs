@@ -23,6 +23,8 @@ namespace Vistara.App
         /// Fills the picture until the user moves it.
         Plan? fit;
         Bounds? whole;
+        /// The eyes come after the feet on stairs, so that each step is no jump.
+        float behind;
 
         public Camera Camera => eye;
         public bool Walks { get; private set; }
@@ -138,7 +140,7 @@ namespace Vistara.App
 
         public void StandIn(Room room)
         {
-            body.enabled = false;
+            (body.enabled, behind) = (false, 0);
             transform.position = RoomMesh.FreeSpot(room);
             body.enabled = true;
             Place();
@@ -228,15 +230,23 @@ namespace Vistara.App
             }
             // 1.3 m/s is a normal walk.
             var move = Quaternion.Euler(0, look.eulerAngles.y, 0) * new Vector3(direction.x, 0, direction.y) * ((fast ? 3f : 1.3f) * seconds);
-            body.Move(move);
-            var room = Storeys.RoomAt(app.Project, transform.position.ToVistara());
-            if (room != null)
-            {
-                body.enabled = false;
-                transform.position = new Vector3(transform.position.x, (float)room.Level, transform.position.z);
-                body.enabled = true;
-            }
+            // Along the side of the stairs, if not into it.
+            if (!Go(move) && !Go(Vector3.right * move.x))
+                Go(Vector3.forward * move.z);
             Place();
+        }
+
+        bool Go(Vector3 move)
+        {
+            var from = transform.position;
+            body.Move(move);
+            var to = transform.position;
+            var ground = Stairs.Ground(app.Project, from.ToVistara(), to.ToVistara());
+            body.enabled = false;
+            transform.position = ground is { } y ? new Vector3(to.x, (float)y, to.z) : from;
+            body.enabled = true;
+            behind = Mathf.Clamp(behind + from.y - transform.position.y, -(float)Stairs.Step, (float)Stairs.Step);
+            return ground != null;
         }
 
         public void Place()
@@ -245,7 +255,7 @@ namespace Vistara.App
             {
                 eye.orthographic = false;
                 (body.height, body.center) = (EyeLevel, Vector3.up * (EyeLevel / 2 + 0.05f));
-                eye.transform.SetPositionAndRotation(transform.position + Vector3.up * EyeLevel, look);
+                eye.transform.SetPositionAndRotation(transform.position + Vector3.up * (EyeLevel + behind), look);
                 eye.fieldOfView = 70;
                 return;
             }
@@ -260,6 +270,11 @@ namespace Vistara.App
         {
             if (fit != null)
                 Fit();
+            if (behind != 0)
+            {
+                behind = Mathf.Abs(behind) < 0.001f ? 0 : behind * Mathf.Exp(-9 * Time.deltaTime);
+                Place();
+            }
             if (whole is { } home && !Mathf.Approximately(distance, FarFrom(home, eye.aspect)))
             {
                 distance = FarFrom(home, eye.aspect);

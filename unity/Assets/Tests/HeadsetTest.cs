@@ -83,6 +83,20 @@ namespace Vistara.App.Tests
                 yield return null;
                 yield return null;
                 Assert.AreEqual((2.8f, "above"), (Mathf.Round(app.Body.Standing.y * 1000) / 1000, app.Body.Room!.Id));
+
+                // Up the stairs with the stick, and never through the side of them.
+                var size = Stairs.Usual(StairsShape.Straight, 2.8);
+                studio.Shared.Edit(Edit.Of(Change.Add(new Furniture { Id = "stairs", Category = "stairs", Stairs = StairsShape.Straight, Position = new Vec3(4, 1.4, 2.1), Size = size, OriginalSize = size })));
+                yield return Until(() => app.Project.Furniture.Count == 2, "the stairs");
+                yield return new WaitForFixedUpdate();
+                app.Storey = 0;
+                app.Body.StandAt(new Vector3(-4, 0, 4.6f));
+                app.Body.transform.RotateAround(app.Body.Eye.transform.position, Vector3.up, 180 - app.Body.Eye.transform.eulerAngles.y);
+                now.Left = new Hand { IsTracked = true, Rotation = Quaternion.identity, Stick = new Vector2(0, 1) };
+                yield return Until(() => app.Body.Standing.y > 2.79f, "the way up");
+                now.Left.Stick = Vector2.zero;
+                yield return null;
+                Assert.AreEqual("above", app.Body.Room!.Id);
             }
             finally
             {

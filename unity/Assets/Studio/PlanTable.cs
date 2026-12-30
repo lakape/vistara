@@ -384,6 +384,8 @@ namespace Vistara.Studio
                     foreach (var corner in room.Floor)
                         walls.Dot(corner, 4);
             }
+            foreach (var stairs in app.Project.Furniture.Where(f => f.Stairs != null && (Math.Abs(Stairs.Foot(f) - Level) < Stairs.Step || Math.Abs(Stairs.Top(f) - Level) < Stairs.Step)))
+                DrawSteps(stairs);
             DrawPointer(eye);
             for (var i = used; i < signs.Count; i++)
                 signs[i].Hide();
@@ -427,6 +429,8 @@ namespace Vistara.Studio
 
             foreach (var piece in pieces)
             {
+                if (piece.Stairs != null)
+                    DrawSteps(piece);
                 var c = Corners(piece);
                 for (var i = 0; i < 4; i++)
                     this.pieces.Line(c[i], c[(i + 1) % 4], i == 0 ? 6 : 2);
@@ -474,6 +478,18 @@ namespace Vistara.Studio
         }
 
         public void Hide() => root.SetActive(false);
+
+        /// The first step is the thick one.
+        void DrawSteps(Furniture stairs)
+        {
+            var tiles = Stairs.Tiles(stairs.Stairs!.Value, stairs.Size);
+            foreach (var tile in tiles)
+            {
+                var c = Stairs.Outline(stairs, tile);
+                for (var i = 0; i < 4; i++)
+                    pieces.Line(c[i], c[(i + 1) % 4], tile.Equals(tiles[0]) && i == 2 ? 5 : 1.5f);
+            }
+        }
 
         void DrawOpening(Room room, Wall wall, Opening opening, bool isChosen)
         {
