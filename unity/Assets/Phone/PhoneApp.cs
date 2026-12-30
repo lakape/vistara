@@ -68,6 +68,8 @@ namespace Vistara.Phone
         void Awake()
         {
             Begin("phone");
+            // On an iPhone Unity shows errors over the buttons, also in a finished app.
+            Debug.developerConsoleEnabled = Debug.isDebugBuild;
             Application.targetFrameRate = 60;
             QualitySettings.SetQualityLevel(Array.IndexOf(QualitySettings.names, "Phone"));
             FromWebP = Inbox.FromWebP;

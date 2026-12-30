@@ -10,6 +10,7 @@ flowchart LR
     C[Photos, drone, floor plans, furniture] --> S
     S <-->|live, local network| V[VR app]
     S <-->|local network| A[Android app]
+    S <-->|local network| P
     S --- F[(Project folder)]
 ```
 
@@ -18,7 +19,7 @@ flowchart LR
 | Core (`core/`) | plain C# | Project and scan format, edits with undo, units. Every C# app uses it. |
 | Studio | Unity, C# | Holds the project, edits it, does the heavy work, renders for a connected headset |
 | VR app | Unity, C#, OpenXR | Walk and edit in VR, on the headset alone or rendered by the PC. Shares its code with the Studio. |
-| iPhone app | Swift, RoomPlan, ARKit, Metal | Scan, reconstruct on the device, view. Without LiDAR it only takes photos and notes their places. |
+| iPhone app | Swift, RoomPlan, ARKit, Metal, and Unity for the home | Scan, reconstruct on the device, view. Without LiDAR it only takes photos and notes their places. Shows and changes the project of the Studio. |
 | Android app | Unity, C# | Photos, viewing, sending furniture |
 | Reconstruction tools | separate processes | Photos to 3D. A crash never takes the Studio down, and each tool can be replaced. |
 
@@ -89,7 +90,7 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 
 ## Decisions
 
-- **Unity** drives the Studio, the VR app and the Android app from one code base. It needs a licence for CI and does not build in the Nix shell, so shared logic lives in plain C# that is tested without Unity. `unity/` uses `core/src` as a local package, so there is no copy to keep in step.
+- **Unity** drives the Studio, the VR app, the Android app and the home in the iPhone app from one code base. It needs a licence for CI and does not build in the Nix shell, so shared logic lives in plain C# that is tested without Unity. `unity/` uses `core/src` as a local package, so there is no copy to keep in step.
 - **The view is a function of the project.** `ProjectView` in `unity/Assets/App/` gets a project and builds again what is another object than before. A change that is still being made is an edit that is only applied to what is shown. `Workbench` holds what a user can do with a project and `Forms` the panel for it. The Studio, the VR app and the Android app are built on these three and add their own way to look and point. `Follower` is the part of an app that follows a Studio: pairing, the copy, the address.
 - **A storey is not kept in the project.** Rooms and plans have a level, and levels less than 50 cm apart are one storey (`core/src/Storeys.cs`). So a scan of two floors and a home drawn over two plans are the same thing, and no edit can leave a room without a storey.
 - **Stairs are furniture without a model.** They only have a shape, so moving, undo and sync need nothing else. `core/src/Stairs.cs` has the steps, what they cut out of floors and ceilings, and on which height somebody stands. Every app draws and walks with it. The physics of Unity only keeps people out of walls and furniture.
@@ -98,7 +99,11 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 - **IFC has an own reader** (`core/src/Import/StepFile.cs`, `IfcHome.cs`). The usual libraries for it are native and large, and rooms need only a small part of the format: extrusions, faces and placements. What cannot be read costs that one room, and the Studio says so.
 - **An AI assistant works through the Studio, not on the files.** The Studio is an MCP server (`core/src/Agent/`), so every step is an edit like any other: checked, live on all devices, with undo. The tools speak in rooms, walls and metres and leave the geometry to the core. It listens on 127.0.0.1 only, asks for a key, refuses calls from web pages and is off by default. The Studio has no AI of its own and calls none.
 - **Builds are packed by `scripts/pack`,** on Linux, also those for Windows and macOS. It gives programs the right to run, which Windows does not know, takes the paths of Nix out of the photo program, signs the Mac app with nobody's signature, and collects the licence of every package. A Mac still asks before it opens an app that Apple does not know.
-- **The iPhone app is native.** It uses RoomPlan, ARKit and Metal directly.
+- **The iPhone app is native and embeds the Unity part for the home.** It uses RoomPlan, ARKit and Metal directly. *My home* is the same code as the Android app (`unity/Assets/Phone`), built as a framework by `ios/unity` and loaded when somebody opens it, so there is no second editor to write and the scan app starts as fast as without it. The framework is not in the repository, and the app builds, runs and passes its tests without it, only without that entry.
+  - Both parts share the key of the iPhone, because for the Studio it is one device, with one connection. So the scan app stops sending while the home is open and goes on afterwards.
+  - The key lies in the keychain. While the home is open, a copy lies in the private folder of the app (`HomeFolder.swift`), in the format of `Identity.cs`: only for this app, encrypted until the first unlock, in no backup, and not in Documents, which the Files app shows. The way back deletes it, and so does the next start if the app was ended before that.
+  - iOS lets an app ask the whole network only through its own service search. So the scan app looks for the Studio, checks its key without saying who asks, and writes its address to `studio.txt` there, which `Follower.cs` reads again and again.
+  - Going back unloads Unity, which saves the copy, ends its connection to the Studio, and lets the next start read the key anew. If it were only paused, both parts would stay connected with the same key. The memory stays with the app until it ends: about 270 MB with an invented flat of 2 rooms in the simulator, also after opening it several times.
 - **Rooms and furniture are meshes.** They can be split, relit and drawn on a standalone headset.
 - **Headsets are reached through OpenXR.** The build switches on every headset and controller that the OpenXR package knows. That list is written for each build and never committed. On Windows the same program is the Studio, and with `--vr <port>` the VR app: a second process that the Studio starts, pairs with itself and serves over the same protocol as a headset in the network, so there is only one way for changes. It uses Direct3D 11. `VISTARA_PRETENDED_HEADSET=1` builds it with the mock runtime of the OpenXR package, to try it without a headset.
 - **Photos are read with LibJpeg.NET** (BSD), which is C# only, so nothing native ships and a broken photo cannot reach memory. Every release has to mention it and the Independent JPEG Group.

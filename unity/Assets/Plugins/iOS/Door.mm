@@ -88,6 +88,8 @@ static void Arrive(NSURL *file, NSString *name, NSString *purpose) {
 @interface VistaraDoor : NSObject <UIDocumentPickerDelegate, PHPickerViewControllerDelegate>
 @property(nonatomic, copy) NSString *purpose;
 @property(nonatomic) CGFloat covered;
+@property(nonatomic) CFTimeInterval asked;
+@property(nonatomic) NSTimer *watch;
 @end
 
 @implementation VistaraDoor
@@ -111,6 +113,25 @@ static void Arrive(NSURL *file, NSString *name, NSString *purpose) {
 
 - (void)noKeyboard:(NSNotification *)about {
     self.covered = 0;
+}
+
+/// Unity asks how much is covered in every picture, as long as somebody writes. If the field goes away while it is written in, Unity
+/// forgets the keyboard, and nobody could close it.
+- (void)writes {
+    self.asked = CACurrentMediaTime();
+    if (self.watch)
+        return;
+    __weak UIWindow *window = Front().view.window;
+    self.watch = [NSTimer scheduledTimerWithTimeInterval:0.3 repeats:YES block:^(NSTimer *timer) {
+        if (CACurrentMediaTime() - self.asked < 0.6)
+            return;
+        [timer invalidate];
+        self.watch = nil;
+        UIViewController *front = Front();
+        // A dialog in front has a keyboard of its own.
+        if (self.covered > 0 && front.view.window == window && !front.presentingViewController)
+            [window endEditing:YES];
+    }];
 }
 
 - (void)chooseFile {
@@ -179,7 +200,10 @@ bool VistaraShare(const char *path) {
 }
 
 /// In pixels of the screen.
-int VistaraUnderKeyboard() { return (int)VistaraDoor.only.covered; }
+int VistaraUnderKeyboard() {
+    [VistaraDoor.only writes];
+    return (int)VistaraDoor.only.covered;
+}
 
 /// The picture of a model as a PNG, which Unity can read. Null if it cannot be read. VistaraFree frees it.
 unsigned char *VistaraFromWebP(const unsigned char *picture, int length, int *size) {

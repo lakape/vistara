@@ -91,6 +91,13 @@ Only programs on this computer that have the key get in. The Studio itself sends
 
 **Send a scan to the Studio.** Open a scan and tap *Send to Studio*. The first time, choose *Connect device* in the Studio, compare the 6 digits on both devices and confirm on both. If the digits differ, say no: someone else may have answered. If the app does not find the Studio, type its address as `host` or `host:port`.
 
+**My home.** Shows the project that is open in the Studio, to look at it, walk through it and change it, like the [Android app](#android-app) with the same fingers. The entry is above the scans as soon as the iPhone is paired with a Studio. The iPhone keeps a copy, which also opens without the Studio. What is changed there is sent as soon as the Studio is found again. *Scans* at the top leads back.
+
+- It can be held upright or on its side. The rest of the app stays upright.
+- While the home is open, no scan is sent. Sending goes on afterwards by itself.
+- Language and units are the same in both parts, wherever they are changed.
+- VoiceOver reads the entry, but not what is inside the home.
+
 **3D print.** Open a LiDAR scan and tap the cube button to export it directly on the iPhone as `.3mf` or `.stl`, without the Studio. Choose between the clean rooms model (solid base, thickened walls with doors and windows, optional furniture) or the thickened scanned surface, pick a scale (fit to 180 mm, 1:50, 1:100 or 1:200), and share the file to Files, AirDrop or a slicer app.
 
 - After a lost connection it goes on by itself where it stopped, as long as the app is open. In the background it pauses. The iPhone does not lock itself while it sends.

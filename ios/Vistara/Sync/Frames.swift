@@ -87,6 +87,12 @@ final class Socket: @unchecked Sendable {
         opening = nil
     }
 
+    /// "host:port" of the other side while it is connected.
+    var address: String? {
+        guard case .hostPort(.ipv4(let host), let port)? = connection.currentPath?.remoteEndpoint else { return nil }
+        return host.rawValue.map(String.init).joined(separator: ".") + ":\(port.rawValue)"
+    }
+
     func receive(_ count: Int) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
             connection.receive(minimumIncompleteLength: count, maximumLength: count) { data, _, _, _ in

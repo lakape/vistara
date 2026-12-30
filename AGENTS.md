@@ -12,7 +12,7 @@ Scan a home, change it, walk through it in VR. `docs/architecture.md` has the pa
 
 - After a change of the format: `VISTARA_WRITE_FIXTURES=1 dotnet test core/test` rewrites the samples in `fixtures/invented/`, and `format` goes up once there are files to keep.
 - Unity project: `unity/`, version in `unity/ProjectSettings/ProjectVersion.txt`. `unity test unity --mode PlayMode` runs its tests, not in CI. `Vistara.Editor.Setup.Run` writes the project settings, materials and the scene: change them there. `Vistara.Editor.Builds` builds the Studio, the VR app and the Android app. The OpenXR package adds `m_configObjects` to `EditorBuildSettings.asset` in an open editor: leave that out of commits. A new file in `core/src` needs the `.meta` that Unity makes for it.
-- iPhone app: `ios/test` on a Mac with Xcode, also in CI. Your signing team goes into `ios/Local.xcconfig` (`DEVELOPMENT_TEAM = ...`), never into the project.
+- iPhone app: `ios/test` on a Mac with Xcode, also in CI. Your signing team goes into `ios/Local.xcconfig` (`DEVELOPMENT_TEAM = ...`), never into the project. `ios/unity <exported Xcode project>` builds the part made with Unity into `ios/Frameworks/`, which is never committed. The app and its tests must work without it, as in CI.
 
 ## This repository is public
 
