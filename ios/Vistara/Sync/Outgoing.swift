@@ -81,7 +81,7 @@ struct Outgoing {
     /// Everything the scan consists of, scan.json last.
     static func files(of scan: Scan) -> [String] {
         var seen = Set<String>()
-        return ((scan.hasMesh ? ["mesh.ply"] : []) + scan.frames.map(\.photo) + scan.frames.compactMap(\.depth) + [last]).filter { seen.insert($0).inserted }
+        return ((scan.hasMesh ? ["mesh.ply"] : []) + scan.frames.map(\.photo) + scan.frames.compactMap(\.depth) + (scan.loose ?? []) + [last]).filter { seen.insert($0).inserted }
     }
 
     /// As in core/src/Rules.cs.

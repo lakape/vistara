@@ -13,6 +13,12 @@ struct Scan: Codable, Equatable {
     var furniture: [Furniture] = []
     var hasMesh = false
     var frames: [Frame] = []
+    /// Ordinary photos, photos/<name>.jpg, and nobody knows yet where they were taken.
+    var loose: [String]?
+
+    /// Nothing to show in 3D yet. The Studio builds the rooms from the photos.
+    var isPhotos: Bool { rooms.isEmpty && !hasMesh && !photos.isEmpty }
+    var photos: [String] { frames.map(\.photo) + (loose ?? []) }
 
     struct Room: Codable, Equatable {
         var id: String
@@ -87,6 +93,7 @@ struct Scan: Codable, Equatable {
         var photos = Set<String>()
         scan.rooms = rooms.filter { $0.isValid && ids.insert($0.id).inserted }
         scan.furniture = furniture.filter { $0.isValid && ids.insert($0.id).inserted }
+        scan.loose = loose?.filter { $0.wholeMatch(of: #/photos/[0-9a-z\-]{1,64}\.jpg/#) != nil && photos.insert($0).inserted }
         scan.frames = frames.filter { $0.isValid && photos.insert($0.photo).inserted }
         return scan
     }
