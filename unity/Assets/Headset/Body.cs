@@ -43,6 +43,8 @@ namespace Vistara.Headset
             body.feet = new GameObject("Feet").AddComponent<CharacterController>();
             // Rays of the hands start inside of it.
             body.feet.gameObject.layer = LayerMask.NameToLayer("Ignore Raycast");
+            // Unity leaves out steps below 1 mm otherwise. At a high frame rate every step is that short.
+            body.feet.minMoveDistance = 0;
             (body.feet.radius, body.feet.height, body.feet.center, body.feet.stepOffset) = (0.2f, 1.5f, Vector3.up * 0.8f, 0.1f);
             return body;
         }

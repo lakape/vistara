@@ -62,6 +62,8 @@ namespace Vistara.App.Tests
                 yield return null;
                 yield return null;
                 Aim(hand, new Vector3(-2.5f, 0.8f, 1.2f));
+                // A piece counts as moving as soon as it is held, so the hand could let go before it was there.
+                yield return null;
                 yield return Until(() => studio.Shared.Moving.Count == 1, "the movement");
                 Assert.AreEqual(1, studio.Shared.Project.Furniture.Single().Position.X);
                 now.Right.Grip = 0;

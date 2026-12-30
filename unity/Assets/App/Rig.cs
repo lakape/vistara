@@ -41,7 +41,7 @@ namespace Vistara.App
             // Rays of the tape measure go through the user.
             rig.gameObject.layer = LayerMask.NameToLayer("Ignore Raycast");
             rig.body = rig.gameObject.AddComponent<CharacterController>();
-            (rig.body.radius, rig.body.height, rig.body.stepOffset, rig.body.enabled) = (Radius, 1.5f, 0.1f, false);
+            (rig.body.radius, rig.body.height, rig.body.stepOffset, rig.body.minMoveDistance, rig.body.enabled) = (Radius, 1.5f, 0.1f, 0, false);
             rig.eye = new GameObject("Eye") { tag = "MainCamera" }.AddComponent<Camera>();
             rig.eye.nearClipPlane = 0.05f;
             rig.eye.farClipPlane = 200;
