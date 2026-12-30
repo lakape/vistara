@@ -48,6 +48,7 @@ namespace Vistara.Studio
             var overInterface = ui.Covers(at);
             if (mouse.leftButton.wasPressedThisFrame && !overInterface)
             {
+                ui.Leave();
                 (pressed, moved, pressedAt, piece) = (true, false, at, null);
                 if (!app.Tape.IsOn && !app.PlacesNote && app.SelectedFurniture is { Source: FurnitureSource.Outside } outside)
                     // Nobody can touch it, so it moves wherever the mouse is. The right button still turns the view.
@@ -126,11 +127,11 @@ namespace Vistara.Studio
             var control = keys.ctrlKey.isPressed || keys.leftCommandKey.isPressed || keys.rightCommandKey.isPressed;
             if (control)
             {
-                if (keys.zKey.wasPressedThisFrame && !keys.shiftKey.isPressed)
+                if (Pressed(keys, "z") && !keys.shiftKey.isPressed)
                     app.Undo();
-                else if (keys.yKey.wasPressedThisFrame || keys.zKey.wasPressedThisFrame)
+                else if (Pressed(keys, "y") || Pressed(keys, "z"))
                     app.Redo();
-                else if (keys.dKey.wasPressedThisFrame)
+                else if (Pressed(keys, "d"))
                     app.Duplicate();
                 return;
             }
@@ -154,11 +155,11 @@ namespace Vistara.Studio
                 else
                     app.Select(null);
             }
-            if (keys.mKey.wasPressedThisFrame)
+            if (Pressed(keys, "m"))
                 app.Measure(!app.Tape.IsOn);
-            if (keys.nKey.wasPressedThisFrame && !app.Table.IsOn)
+            if (Pressed(keys, "n") && !app.Table.IsOn)
                 app.PlaceNote(!app.PlacesNote);
-            if (keys.fKey.wasPressedThisFrame)
+            if (Pressed(keys, "f"))
                 app.Show(app.Rig.Walks ? StudioView.Overview : StudioView.Walk);
             if (keys.qKey.wasPressedThisFrame)
                 Rotate(-15);
@@ -171,6 +172,9 @@ namespace Vistara.Studio
             if (way != Vector2.zero)
                 app.Rig.Step(way.normalized, keys.shiftKey.isPressed, Time.deltaTime);
         }
+
+        /// The key with this letter on it. The keys of the input system are places, and Z and Y change theirs on a German keyboard.
+        static bool Pressed(Keyboard keys, string letter) => keys.FindKeyOnCurrentKeyboardLayout(letter)?.wasPressedThisFrame == true;
 
         void Rotate(float degrees)
         {

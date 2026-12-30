@@ -547,13 +547,16 @@ namespace Vistara.App
 
         static int Five(float minutes) => Mathf.RoundToInt(minutes / 5) * 5;
 
-        /// Language and units.
+        /// Language, units and what is drawn over the rooms.
         protected void DrawSettings(VisualElement into)
         {
             into.Add(new Label(Texts.Get("settings.language")));
             Choice(into, new[] { "English", "Deutsch" }, (int)Texts.Language, i => Texts.Set((Language)i, Texts.Units));
             into.Add(new Label(Texts.Get("settings.units")));
             Choice(into, new[] { "settings.units.metric", "settings.units.imperial" }, (int)Texts.Units, i => Texts.Set(Texts.Language, (Units)i));
+            var axes = new Toggle(Texts.Get("settings.axes")) { name = "settings.axes", value = work.ShowsAxes };
+            axes.RegisterValueChangedCallback(e => (work.ShowsAxes, changed) = (e.newValue, true));
+            into.Add(axes);
         }
 
         // Pieces

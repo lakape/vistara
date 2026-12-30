@@ -33,3 +33,5 @@ All notable user-visible changes to this project are documented here.
 - Photos of a phone that noted where it took them become rooms in the right size, and none is left out. (#91)
 - The iPhone app explains how to scan and gives one hint at a time. Without LiDAR it scans with photos, and photos that are already on the iPhone can be sent too. Not yet tried on a real iPhone. (#90)
 - The Studio builds the surface of a LiDAR scan finer than the phone does: straight edges, small things and fewer holes. Not yet tried with a scan of a real iPhone. (#95)
+- Axes at the upper right of the rooms in the Studio, the Android app and VR show how the view is turned. They can be hidden in the settings. (#98)
+- Ctrl+Z and Ctrl+Y go by the letter on the key, also on a German keyboard. (#100)
