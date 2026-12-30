@@ -150,7 +150,7 @@ struct ScanScreen<Camera: View>: View {
     private var top: some View {
         HStack(alignment: .top) {
             Button { asksDiscard = true } label: {
-                Image(systemName: "xmark").font(.title3.bold()).frame(width: 48, height: 48).background(.regularMaterial, in: .circle)
+                Image(systemName: "xmark").font(.system(size: 20, weight: .bold)).frame(width: 48, height: 48).background(.regularMaterial, in: .circle)
             }
             .accessibilityLabel(settings.text("scan.discard"))
             .disabled(state.stage == .saving || state.stage == .finished)
@@ -243,6 +243,6 @@ struct BigButton: View {
     var body: some View {
         let label = Button(action: action) { Text(title).font(.headline).frame(maxWidth: .infinity, minHeight: 40) }
             .controlSize(.large).buttonBorderShape(.roundedRectangle(radius: 16))
-        if prominent { label.buttonStyle(.borderedProminent) } else { label.buttonStyle(.bordered).background(.regularMaterial, in: .rect(cornerRadius: 16)) }
+        if prominent { label.buttonStyle(.borderedProminent) } else { label.buttonStyle(.bordered).foregroundStyle(.primary).background(.regularMaterial, in: .rect(cornerRadius: 16)) }
     }
 }

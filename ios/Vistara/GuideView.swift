@@ -21,23 +21,35 @@ struct GuideView: View {
                             drawing(index).frame(height: 220).accessibilityHidden(true)
                             Text(settings.text(texts[index])).font(.title2).multilineTextAlignment(.center)
                         }
-                        .padding(.horizontal, 24).padding(.top, 32).padding(.bottom, 56)
+                        .padding(.horizontal, 24).padding(.vertical, 32)
                         .frame(maxWidth: .infinity)
                     }
                     .tag(index)
                 }
             }
-            .tabViewStyle(.page)
-            .indexViewStyle(.page(backgroundDisplayMode: .always))
+            .tabViewStyle(.page(indexDisplayMode: .never))
             .safeAreaInset(edge: .bottom) {
-                BigButton(settings.text(page < texts.count - 1 ? "guide.next" : "guide.start")) {
-                    if page < texts.count - 1 { withAnimation { page += 1 } } else { onStart() }
-                }.padding()
+                VStack(spacing: 16) {
+                    dots
+                    BigButton(settings.text(page < texts.count - 1 ? "guide.next" : "guide.start")) {
+                        if page < texts.count - 1 { withAnimation { page += 1 } } else { onStart() }
+                    }
+                }.padding().background(.background)
             }
             .navigationTitle(settings.text("guide.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button(settings.text("scan.close"), action: onClose) }
         }
+    }
+
+    private var dots: some View {
+        HStack(spacing: 10) {
+            ForEach(texts.indices, id: \.self) { index in
+                Circle().fill(index == page ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary)).frame(width: 10, height: 10)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("\(page + 1) / \(texts.count)")
     }
 
     @ViewBuilder private func drawing(_ index: Int) -> some View {
