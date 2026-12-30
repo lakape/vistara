@@ -10,7 +10,7 @@ enum Units: String, CaseIterable { case metric, imperial }
 final class Settings: ObservableObject {
     @AppStorage("language") var language = Language.en { willSet { objectWillChange.send() } }
     @AppStorage("units") var units = Units.metric { willSet { objectWillChange.send() } }
-    /// Which way the home lies in the 3D view.
+    /// Which way the home lies in the 3D view. `Workbench.cs` reads and writes the same entry.
     @AppStorage("axes") var showsAxes = true { willSet { objectWillChange.send() } }
 
     var locale: Locale { Locale(identifier: language.rawValue) }

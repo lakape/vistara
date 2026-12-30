@@ -95,7 +95,7 @@ Only programs on this computer that have the key get in. The Studio itself sends
 
 - It can be held upright or on its side. The rest of the app stays upright.
 - While the home is open, no scan is sent. Sending goes on afterwards by itself.
-- Language and units are the same in both parts, wherever they are changed.
+- Language, units and whether the axes are shown are the same in both parts, wherever they are changed.
 - VoiceOver reads the entry, but not what is inside the home.
 
 **3D print.** Open a LiDAR scan and tap the cube button to export it directly on the iPhone as `.3mf` or `.stl`, without the Studio. Choose between the clean rooms model (solid base, thickened walls with doors and windows, optional furniture) or the thickened scanned surface, pick a scale (fit to 180 mm, 1:50, 1:100 or 1:200), and share the file to Files, AirDrop or a slicer app.
