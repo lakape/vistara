@@ -14,6 +14,12 @@ namespace Vistara.App
     {
         static Dictionary<string, string> words = new Dictionary<string, string>();
         static AppAssets? assets;
+        /// On an iPhone the scan app, which keeps its own settings in the same place, writes these before it opens the rooms.
+#if UNITY_IOS && !UNITY_EDITOR
+        const string LanguageKey = "home.language", UnitsKey = "home.units";
+#else
+        const string LanguageKey = "language", UnitsKey = "units";
+#endif
 
         public static event Action? Changed;
 
@@ -25,14 +31,14 @@ namespace Vistara.App
         {
             // The editor keeps statics from one play to the next.
             (assets, Changed) = (from, null);
-            Set((Language)PlayerPrefs.GetInt("language", (int)Language.English), (Units)PlayerPrefs.GetInt("units", (int)Units.Metric));
+            Set((Language)PlayerPrefs.GetInt(LanguageKey, (int)Language.English), (Units)PlayerPrefs.GetInt(UnitsKey, (int)Units.Metric));
         }
 
         public static void Set(Language language, Units units)
         {
             (Language, Units) = (language, units);
-            PlayerPrefs.SetInt("language", (int)language);
-            PlayerPrefs.SetInt("units", (int)units);
+            PlayerPrefs.SetInt(LanguageKey, (int)language);
+            PlayerPrefs.SetInt(UnitsKey, (int)units);
             Culture = CultureInfo.GetCultureInfo(language == Language.German ? "de-DE" : "en-US");
             words = JsonConvert.DeserializeObject<Dictionary<string, string>>((language == Language.German ? assets!.german : assets!.english).text)!;
             Changed?.Invoke();

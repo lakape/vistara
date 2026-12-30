@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Turns the Xcode project that Vistara.Editor.Builds.Ios has exported into the framework that the iPhone app shows as "My home".
+# Without it the app builds and runs as well, only without that entry.
+#   ios/unity <folder of the exported Xcode project>
+set -euo pipefail
+
+fail() {
+  echo "ios/unity: $1" >&2
+  exit 1
+}
+
+[[ $# == 1 ]] || fail "usage: ios/unity <folder of the exported Xcode project>"
+[[ -d $1 ]] || fail "there is no folder $1"
+export=$(cd "$1" && pwd)
+project=$export/Unity-iPhone.xcodeproj
+[[ -f $project/project.pbxproj ]] || fail "$1 has no Unity-iPhone.xcodeproj"
+[[ -f $export/Data/globalgamemanagers ]] || fail "$1 has no complete Data folder"
+cd "$(dirname "$0")"
+
+# An export is for one of both only.
+sdk=$(sed -En 's/^[[:space:]]*SUPPORTED_PLATFORMS = "?(iphonesimulator|iphoneos)"?;.*/\1/p' "$project/project.pbxproj" | sort -u)
+[[ $sdk == iphoneos || $sdk == iphonesimulator ]] || fail "cannot tell whether $1 is for the simulator or for an iPhone"
+
+# Windows knows no right to run.
+find "$export" -type f \( -name '*.sh' -o -path '*/IL2CPP/build/deploy_*/il2cpp*' -o -name bee_backend \) -exec chmod +x {} +
+
+log=$export/build/xcodebuild.log
+mkdir -p "$export/build"
+echo "ios/unity: builds for $sdk, the first time takes some minutes"
+xcodebuild build -project "$project" -scheme UnityFramework -configuration Release -sdk "$sdk" \
+  -destination "generic/platform=$([[ $sdk == iphoneos ]] && echo iOS || echo 'iOS Simulator')" \
+  -derivedDataPath "$export/build" CODE_SIGNING_ALLOWED=NO >"$log" 2>&1 || {
+  grep -E '(^|[^a-z])(error|fatal error):' "$log" | sort -u | head -20 >&2 || true
+  fail "the build failed, all of it is in $log"
+}
+
+built=$export/build/Build/Products/Release-$sdk/UnityFramework.framework
+[[ -f $built/UnityFramework ]] || fail "the build has made no framework"
+rm -rf "Frameworks/$sdk"
+mkdir -p "Frameworks/$sdk"
+ditto "$built" "Frameworks/$sdk/UnityFramework.framework"
+# Only names for a debugger. They stay in the export, for reports of crashes.
+xcrun strip -Sx "Frameworks/$sdk/UnityFramework.framework/UnityFramework"
+ditto "$export/Data" "Frameworks/$sdk/UnityFramework.framework/Data"
+echo "ios/unity: ok, $(du -sh "Frameworks/$sdk/UnityFramework.framework" | cut -f1 | tr -d ' ') in ios/Frameworks/$sdk"

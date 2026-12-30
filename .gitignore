@@ -27,4 +27,5 @@ obj/
 # iOS
 /ios/Local.xcconfig
 /ios/build/
+/ios/Frameworks/
 xcuserdata/

@@ -17,7 +17,7 @@ The Studio listens and holds the valid state. Every other device connects to it.
 
 ## Connection
 
-Every device has one X25519 key pair for good, created on the first start. The iPhone keeps it in the keychain.
+Every device has one X25519 key pair for good, created on the first start. The iPhone keeps it in the keychain. Its part made with Unity is the same device and [borrows the key](architecture.md#decisions) while it is open.
 
 1. The device sends 9 bytes: `vistara`, the version `2`, then `p` to pair or `s` for a session. These 9 bytes are also the prologue of the handshake.
 2. From here on everything is a frame: 2 bytes of length, then the content.

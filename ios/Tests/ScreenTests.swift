@@ -37,6 +37,18 @@ final class ScreenTests: XCTestCase {
         try await draw("home-scans", home)
     }
 
+    /// With a copy of a project, but without a Studio.
+    func testMyHome() async throws {
+        let folder = HomeFolder(url: try folder())
+        let project = folder.url.appending(path: "projects/invented")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: project.appending(path: "sync.json"))
+        let home = HomeView(way: .rooms, root: try self.folder(), home: MyHome(folder: folder, isBuiltIn: true))
+        try await draw("my-home", home)
+        try await draw("my-home-dark", Self.dark, home)
+        try await draw("my-home-de-large", Self.large, home)
+    }
+
     func testScan() async throws {
         func screen(_ way: Way, _ change: (inout ScanState) -> Void) -> some View {
             var state = ScanState(way: way)

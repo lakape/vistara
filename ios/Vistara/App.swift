@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct VistaraApp: App {
+    @UIApplicationDelegateAdaptor private var orientation: Orientation
     @StateObject private var settings = Settings()
     @State private var link = StudioLink()
     @Environment(\.scenePhase) private var phase
@@ -17,7 +18,8 @@ struct VistaraApp: App {
                 .environment(\.locale, settings.locale)
                 .tint(.vistara)
                 .onChange(of: phase, initial: true) { _, now in
-                    if now == .active { link.open() } else if now == .background { link.pause() }
+                    MyHome.shared.recover(link, settings)
+                    if now == .active, !MyHome.shared.isOpen { link.open() } else if now == .background { link.pause() }
                 }
         }
     }
@@ -31,9 +33,11 @@ extension Color {
 struct HomeView: View {
     var way = Way.best
     var root = ScanFolder.root
+    var home = MyHome.shared
 
     @EnvironmentObject private var settings: Settings
     @Environment(StudioLink.self) private var link
+    @State private var isPairing = false
     @State private var scans: [ScanFolder] = []
     @State private var path: [ScanFolder] = []
     @State private var flow: Flow?
@@ -53,6 +57,13 @@ struct HomeView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
+                if home.isBuiltIn, home.hasProject || !link.paired.isEmpty {
+                    Section {
+                        MyHomeRow(home: home, isPaired: !link.paired.isEmpty) {
+                            if link.paired.isEmpty { isPairing = true } else { home.open(link, settings) }
+                        }
+                    }
+                }
                 Section {
                     if scans.isEmpty { Beginning() }
                     ForEach(scans) { folder in
@@ -85,6 +96,9 @@ struct HomeView: View {
         }
         .onAppear { scans = ScanFolder.all(in: root) }
         .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(isPresented: $isPairing) {
+            if !link.paired.isEmpty { home.open(link, settings) }
+        } content: { PairView(link) }
         .sheet(isPresented: $isPicking) {
             PickView { folder in
                 isPicking = false

@@ -16,7 +16,7 @@ namespace Vistara.App
         StudioLink? link;
         bool wantsPairing;
         Task<Pairing?>? search;
-        float searchAgain;
+        float searchAgain, readAgain;
 
         protected abstract DeviceKind Kind { get; }
         public Pairing? Pairing { get; private set; }
@@ -40,10 +40,15 @@ namespace Vistara.App
             identity = Identity.Open(Path.Combine(home, "identity"));
             link = new StudioLink(Path.Combine(home, "projects"), identity, Address);
             typedFile = Path.Combine(home, "studio.txt");
+            ReadTyped();
+        }
+
+        void ReadTyped()
+        {
             try
             {
                 if (File.Exists(typedFile))
-                    link.Typed = File.ReadAllText(typedFile);
+                    link!.Typed = File.ReadAllText(typedFile);
             }
             catch (Exception e) when (e is IOException || e is FormatException)
             {
@@ -59,10 +64,18 @@ namespace Vistara.App
             using var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
             using var folder = activity.Call<AndroidJavaObject>("getFilesDir");
             return folder.Call<string>("getAbsolutePath");
+#elif UNITY_IOS && !UNITY_EDITOR
+            return VistaraHome();
 #else
             return Path.Combine(Application.persistentDataPath, name);
 #endif
         }
+
+#if UNITY_IOS && !UNITY_EDITOR
+        /// The other folder of iOS is the one that the Files app shows.
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern string VistaraHome();
+#endif
 
         void OnDestroy()
         {
@@ -94,6 +107,12 @@ namespace Vistara.App
                     Arrived(notice.Id!, notice.Kind == NoticeKind.ScanArrived);
                 else
                     Tell(notice);
+            // iOS does not let this part ask the whole network. The scan app looks for the Studio and writes down where it is.
+            if (Application.platform == RuntimePlatform.IPhonePlayer && Time.unscaledTime > readAgain)
+            {
+                readAgain = Time.unscaledTime + 1;
+                ReadTyped();
+            }
             Connect();
             Draw();
         }
