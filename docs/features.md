@@ -85,6 +85,8 @@ Only programs on this computer that have the key get in. The Studio itself sends
 
 **Send a scan to the Studio.** Open a scan and tap *Send to Studio*. The first time, choose *Connect device* in the Studio, compare the 6 digits on both devices and confirm on both. If the digits differ, say no: someone else may have answered. If the app does not find the Studio, type its address as `host` or `host:port`.
 
+**3D print.** Open a LiDAR scan and tap the cube button to export it directly on the iPhone as `.3mf` or `.stl`, without the Studio. Choose between the clean rooms model (solid base, thickened walls with doors and windows, optional furniture) or the thickened scanned surface, pick a scale (fit to 180 mm, 1:50, 1:100 or 1:200), and share the file to Files, AirDrop or a slicer app.
+
 - After a lost connection it goes on by itself where it stopped, as long as the app is open. In the background it pauses. The iPhone does not lock itself while it sends.
 - *Is on the Studio* means that the Studio has checked every file. The scan stays on the iPhone until you delete it there.
 - With several paired Studios, the first one that answers gets the scan.
@@ -108,6 +110,8 @@ Only programs on this computer that have the key get in. The Studio itself sends
 **Furniture from other apps.** In a browser, a shop or the gallery, choose *Share* and then *Vistara*. A `.glb` file becomes a piece in its real size, a picture asks for the size that the shop gives. *Add furniture* in the app opens files on the phone. The copy of a picture has no place and no camera data in it. The link of a page works like in the Studio.
 
 **Rooms from photos.** Choose *Change*, then *Rooms from photos*, and pick 60 to 100 photos of each room, taken as [photos.md](photos.md) says. Ten or more pictures from the share menu count as photos of rooms too. They go to the Studio, also later if it is not there right now, and it builds the rooms beside what is in the project. That can take an hour. What was stopped goes on when the project is opened again, and photos that did not become a room stay in the project without being tried again. These photos keep what the camera wrote into them, because it helps to find out where they were taken.
+
+**3D print.** Choose *3D print* in the drawer (or select a piece of furniture first) to export the local copy of the home, a storey or one piece as `.3mf` or `.stl`, even without the Studio, and share it directly to a slicer app or save it. The Studio offers the same *3D print* export in the top bar and saves to `Documents/Vistara/3D-Print`.
 
 ## VR
 
