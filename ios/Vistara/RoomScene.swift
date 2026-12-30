@@ -4,6 +4,7 @@ import SwiftUI
 /// A scene to turn with one finger and zoom with two. Surfaces are open from behind, so one looks into the rooms from outside.
 struct RoomScene: UIViewRepresentable {
     let scene: SCNScene
+    @EnvironmentObject private var settings: Settings
 
     func makeUIView(context: Context) -> SCNView {
         let view = SCNView()
@@ -11,12 +12,33 @@ struct RoomScene: UIViewRepresentable {
         view.allowsCameraControl = true
         view.antialiasingMode = .multisampling4X
         view.defaultCameraController.interactionMode = .orbitTurntable
-        view.defaultCameraController.minimumVerticalAngle = 5
-        view.defaultCameraController.maximumVerticalAngle = 89
+        view.defaultCameraController.minimumVerticalAngle = Axis.heights.lowerBound
+        view.defaultCameraController.maximumVerticalAngle = Axis.heights.upperBound
+
+        let axes = AxesView { [weak view] in view?.look(from: $0) }
+        view.addSubview(axes)
+        axes.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            axes.widthAnchor.constraint(equalToConstant: AxesView.side), axes.heightAnchor.constraint(equalToConstant: AxesView.side),
+            axes.topAnchor.constraint(equalTo: view.topAnchor, constant: 8), axes.rightAnchor.constraint(equalTo: view.rightAnchor, constant: -8),
+        ])
+        view.delegate = axes
+
+        // Stands for the 3D view, which has nothing to read by itself and would hide the axes if it were the element.
+        let whole = UIView(frame: view.bounds)
+        whole.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        (whole.isUserInteractionEnabled, whole.isAccessibilityElement) = (false, true)
+        view.insertSubview(whole, belowSubview: axes)
+        view.accessibilityElements = [whole, axes]
         return view
     }
 
     func updateUIView(_ view: SCNView, context: Context) {
+        let axes = view.subviews.lazy.compactMap { $0 as? AxesView }.first!
+        axes.isHidden = !settings.showsAxes
+        axes.describe(settings)
+        (view.accessibilityElements?.first as? UIView)?.accessibilityLabel = settings.text("scan.view")
+
         guard view.scene !== scene else { return }
         view.scene = scene
         let (low, high) = scene.rootNode.boundingBox
@@ -30,6 +52,7 @@ struct RoomScene: UIViewRepresentable {
         view.pointOfView = camera
         view.defaultCameraController.pointOfView = camera
         view.defaultCameraController.target = center
+        axes.eye = camera.simdWorldOrientation
     }
 
     // MARK: Scenes
@@ -135,5 +158,18 @@ struct RoomScene: UIViewRepresentable {
         material.diffuse.contents = color
         material.lightingModel = .lambert
         return material
+    }
+}
+
+extension SCNView {
+    /// Shows the middle of the picture from one side, as far away as before. From below there is nothing to see.
+    func look(from way: simd_float3) {
+        guard way.y >= 0, let camera = pointOfView else { return }
+        defaultCameraController.stopInertia()
+        let target = simd_float3(defaultCameraController.target)
+        camera.simdWorldPosition = target + Axis.camera(from: way) * simd_distance(camera.simdWorldPosition, target)
+        camera.simdLook(at: target, up: [0, 1, 0], localFront: [0, 0, -1])
+        // A view that rests does not notice that its camera has moved.
+        setNeedsDisplay()
     }
 }
