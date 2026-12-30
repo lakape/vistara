@@ -12,7 +12,7 @@ struct PhotosDetail: View {
         let turn: Image.Orientation
     }
 
-    static let most = 9
+    private nonisolated static let most = 9
 
     @EnvironmentObject private var settings: Settings
     @State private var shots: [Shot] = []

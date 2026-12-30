@@ -1,4 +1,5 @@
 import ImageIO
+import simd
 import SwiftUI
 import UniformTypeIdentifiers
 import XCTest
