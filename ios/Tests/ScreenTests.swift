@@ -1,0 +1,158 @@
+import SwiftUI
+import XCTest
+@testable import Vistara
+
+/// Draws the screens without a camera. With `VISTARA_SCREENSHOTS` set to a folder, the pictures are kept there. Every room in them is invented.
+@MainActor
+final class ScreenTests: XCTestCase {
+    private struct Look {
+        var language = Language.en
+        var isDark = false
+        var size = UIContentSizeCategory.large
+    }
+
+    private static let german = Look(language: .de)
+    private static let dark = Look(isDark: true)
+    /// The size of letters that somebody with weak eyes chooses.
+    private static let large = Look(language: .de, size: .accessibilityLarge)
+
+    func testGuide() async throws {
+        for page in 0..<3 {
+            try await draw("guide-\(page + 1)", GuideView(way: .rooms, page: page, onStart: {}, onClose: {}))
+        }
+        try await draw("guide-2-photos", GuideView(way: .photos, page: 1, onStart: {}, onClose: {}))
+        try await draw("guide-2-photos-de-large", Self.large, GuideView(way: .photos, page: 1, onStart: {}, onClose: {}))
+        try await draw("guide-1-dark", Self.dark, GuideView(way: .rooms, page: 0, onStart: {}, onClose: {}))
+    }
+
+    func testHome() async throws {
+        let root = try folder()
+        let home = HomeView(way: .rooms, root: root)
+        try await draw("home-empty", home)
+        try await draw("home-empty-de", Self.german, home)
+        try await draw("home-empty-dark", Self.dark, home)
+        try await draw("home-empty-de-large", Self.large, home)
+        _ = try photoScan(in: root)
+        _ = try roomScan(in: root)
+        try await draw("home-scans", home)
+    }
+
+    func testScan() async throws {
+        func screen(_ way: Way, _ change: (inout ScanState) -> Void) -> some View {
+            var state = ScanState(way: way)
+            change(&state)
+            return ScanScreen(state: state, isAlmostEmpty: { false }, act: { _ in }) { Room(offset: 0) }
+        }
+        let photos = screen(.photos) { ($0.photos, $0.roomPhotos, $0.hint) = (94, 34, .sideways) }
+        try await draw("scan-photos", photos)
+        try await draw("scan-photos-de", Self.german, photos)
+        try await draw("scan-photos-dark", Self.dark, photos)
+        try await draw("scan-photos-de-large", Self.large, screen(.photos) { ($0.photos, $0.roomPhotos, $0.hint) = (94, 34, .back) })
+        try await draw("scan-photos-enough", screen(.photos) { ($0.photos, $0.roomPhotos) = (72, 72) })
+        try await draw("scan-rooms", screen(.rooms) { ($0.photos, $0.hint) = (41, .slower) })
+        let done = screen(.photos) { ($0.stage, $0.photos, $0.roomPhotos, $0.roomCount) = (.roomDone, 72, 72, 1) }
+        try await draw("scan-room-done", done)
+        try await draw("scan-room-done-de-large", Self.large, done)
+    }
+
+    func testPhotosOfTheLibrary() async throws {
+        func screen(_ stage: PickScreen.Stage) -> PickScreen { PickScreen(stage: stage, choose: {}, use: {}, close: {}) }
+        try await draw("pick", screen(.choosing))
+        try await draw("pick-de-large", Self.large, screen(.choosing))
+        try await draw("pick-few", screen(.few(12)))
+        try await draw("pick-reading", screen(.reading(48, 80)))
+    }
+
+    func testDetail() async throws {
+        let root = try folder()
+        let photos = try photoScan(in: root)
+        func detail(_ folder: ScanFolder) -> some View { NavigationStack { ScanDetail(folder: folder, onDelete: {}) } }
+        try await draw("detail-photos", detail(photos))
+        try await draw("detail-photos-de", Self.german, detail(photos))
+        try await draw("detail-photos-dark", Self.dark, detail(photos))
+        try await draw("detail-photos-de-large", Self.large, detail(photos))
+        try await draw("detail-rooms", detail(roomScan(in: root)))
+    }
+
+    // MARK: Drawing
+
+    private func draw(_ name: String, _ look: Look = Look(), _ view: some View) async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let settings = Settings()
+        let before = settings.language
+        settings.language = look.language
+        defer { settings.language = before }
+        let store = IdentityStore(service: "test-\(UUID().uuidString)")
+        defer { store.delete() }
+        let link = StudioLink(store: store, settings: try XCTUnwrap(UserDefaults(suiteName: "test-screens")))
+
+        let window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = look.isDark ? .dark : .light
+        window.traitOverrides.preferredContentSizeCategory = look.size
+        window.rootViewController = UIHostingController(rootView: view.environmentObject(settings).environment(link)
+            .environment(\.locale, settings.locale).tint(.vistara))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .milliseconds(1500))
+
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true), name)
+        }
+        guard let folder = ProcessInfo.processInfo.environment["VISTARA_SCREENSHOTS"] else { return }
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        try XCTUnwrap(image.pngData()).write(to: URL(filePath: folder).appending(path: "\(name).png"))
+    }
+
+    // MARK: Invented scans
+
+    private func folder() throws -> URL {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        return root
+    }
+
+    private func photoScan(in root: URL) throws -> ScanFolder {
+        let folder = try ScanFolder.create(in: root, at: Date(timeIntervalSince1970: 1_800_000_000))
+        for number in 1...62 {
+            let drawing = ImageRenderer(content: Room(offset: CGFloat(number % 12) * 24 - 130).frame(width: 360, height: 480))
+            let image = try XCTUnwrap(drawing.cgImage)
+            // Like the sensor sees it, on its side.
+            let turned = UIGraphicsImageRenderer(size: CGSize(width: 480, height: 360)).image { _ in
+                UIImage(cgImage: image, scale: 1, orientation: .left).draw(in: CGRect(x: 0, y: 0, width: 480, height: 360))
+            }
+            try folder.add(PhotoScanTests.frame(number: number), photo: XCTUnwrap(turned.jpegData(compressionQuality: 0.8)), depth: nil)
+        }
+        try folder.finish()
+        return folder
+    }
+
+    /// The invented sample as if it had been recorded here.
+    private func roomScan(in root: URL) throws -> ScanFolder {
+        let folder = ScanFolder(url: root.appending(path: "20270116-101500"))
+        try FileManager.default.copyItem(at: HomeView.sample.url, to: folder.url)
+        return folder
+    }
+}
+
+/// A drawing of a room in place of the camera.
+private struct Room: View {
+    let offset: CGFloat
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color(red: 0.86, green: 0.84, blue: 0.79)
+            Color(red: 0.62, green: 0.49, blue: 0.36).frame(height: 170)
+        }
+        .overlay(alignment: .bottom) {
+            HStack(alignment: .bottom, spacing: 30) {
+                RoundedRectangle(cornerRadius: 4).fill(Color(red: 0.45, green: 0.62, blue: 0.72)).frame(width: 110, height: 130)
+                    .padding(6).background(.white).padding(.bottom, 130)
+                RoundedRectangle(cornerRadius: 18).fill(Color(red: 0.32, green: 0.45, blue: 0.4)).frame(width: 200, height: 90)
+                Rectangle().fill(Color(red: 0.5, green: 0.36, blue: 0.24)).frame(width: 90, height: 240)
+            }
+            .fixedSize().offset(x: offset, y: -110)
+        }
+        .clipped()
+    }
+}

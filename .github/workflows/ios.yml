@@ -28,6 +28,15 @@ jobs:
         run: test/privacy.sh
       - name: Build and test on a simulator
         run: ios/test
+        env:
+          TEST_RUNNER_VISTARA_SCREENSHOTS: ${{ github.workspace }}/ios/build/screenshots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: screenshots
+          path: ios/build/screenshots/*.png
+          retention-days: 7
+          if-no-files-found: warn
       - name: Build for the iPhone
         run: >
           xcodebuild build -quiet -project ios/Vistara.xcodeproj -scheme Vistara
