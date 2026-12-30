@@ -9,8 +9,8 @@ sealed class Report(TextWriter output)
     static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
     (string step, double done) last = ("", 0);
 
-    /// Done is the share of this step, 0 to 1.
-    public void Step(string step, double done)
+    /// Done is the share of this step, 0 to 1. Photos is how many it goes through, if it takes them one by one.
+    public void Step(string step, double done, int? photos = null)
     {
         lock (output)
         {
@@ -18,7 +18,7 @@ sealed class Report(TextWriter output)
             if (last.step == step && done <= last.done)
                 return;
             last = (step, done);
-            Line(new { step, done });
+            Line(new { step, done, photo = photos == null ? (int?)null : Math.Clamp((int)Math.Ceiling(done * photos.Value), 1, photos.Value), photos });
         }
     }
 

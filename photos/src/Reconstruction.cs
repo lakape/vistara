@@ -74,10 +74,13 @@ sealed class Reconstruction(Order order, Report report, CancellationToken cancel
 
         Straight(colmap, sparse, "flat", Album.Size);
         var flat = Model.Read(Path.Combine(work, "flat", "sparse"));
+        // Where the phone has said where the photos were taken, the depth maps already agree to about 5 cm. Comparing the photos pixel by pixel as well
+        // is no better and takes 4 times as long.
+        var exact = cuda && !(model != null && Done("phone"));
         // What is missing is not waited for.
-        (stereoDone, guessDone) = (cuda ? 0 : 1, model == null ? 1 : 0);
+        (stereoDone, guessDone, toMeasure) = (exact ? 0 : 1, model == null ? 1 : 0, flat.Views.Count);
         using var both = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        var stereo = Task.Run(() => cuda && Stereo(new Colmap(program, work, both.Token), sparse, flat.Views.Count));
+        var stereo = Task.Run(() => exact && Stereo(new Colmap(program, work, both.Token), sparse, flat.Views.Count));
         IReadOnlyList<float[]>? guesses = null;
         try
         {
@@ -114,7 +117,7 @@ sealed class Reconstruction(Order order, Report report, CancellationToken cancel
         // In a home the camera is never far from what it sees.
         if (Linear.Median(views.SelectMany(v => v.Depth.Where((d, i) => d > 0 && i % 97 == 0))) < 6 && !classes.Contains(Axes.Ceiling))
             advice.Add("ceiling");
-        if (!compared)
+        if (!compared && (exact || !Done("phone")))
             advice.Add("no_cuda");
         if (model == null)
             advice.Add("no_depth_model");
@@ -135,17 +138,25 @@ sealed class Reconstruction(Order order, Report report, CancellationToken cancel
             foreach (var file in Directory.GetFiles(work, "matches.db*"))
                 File.Delete(file);
             Fresh("sparse");
+            File.Delete(Path.Combine(work, "phone.done"));
             try
             {
                 void Step(double from, double to, double done) => report.Step("cameras", from + (to - from) * done);
-                if (noted != null && noted.Know(used) && WithPlaces(colmap, used, noted, Step))
+                // Now and then COLMAP crashes on a set of matches, each time again. Finding the matches anew gives another set.
+                bool? worked = null;
+                for (var tries = 0; tries < 3 && worked == null && noted != null && noted.Know(used); tries++)
                 {
-                    Finish("cameras");
-                    return "sparse/0";
+                    worked = WithPlaces(colmap, used, noted, Step);
+                    if (worked == true)
+                    {
+                        Finish("phone");
+                        Finish("cameras");
+                        return "sparse/0";
+                    }
+                    foreach (var file in Directory.GetFiles(work, "matches.db*"))
+                        File.Delete(file);
+                    Fresh("sparse");
                 }
-                foreach (var file in Directory.GetFiles(work, "matches.db*"))
-                    File.Delete(file);
-                Fresh("sparse");
                 var seen = 0;
                 foreach (var group in used.GroupBy(p => (p.Width, p.Height, exif[p.Number].Camera)))
                 {
@@ -185,8 +196,8 @@ sealed class Reconstruction(Order order, Report report, CancellationToken cancel
         return best != null && Model.Count(best) >= 3 ? "sparse/" + Path.GetFileName(best) : throw new Problem("no_overlap");
     }
 
-    /// The phone has noted where the photos were taken, and the photos themselves make that exact. False if they do not fit to it.
-    bool WithPlaces(Colmap colmap, Photo[] used, Places noted, Action<double, double, double> step)
+    /// The phone has noted where the photos were taken, and the photos themselves make that exact. False if they do not fit to it, null if COLMAP crashed.
+    bool? WithPlaces(Colmap colmap, Photo[] used, Places noted, Action<double, double, double> step)
     {
         var list = Path.Combine(work, "group.txt");
         File.WriteAllLines(list, used.Select(p => p.Number + ".jpg"));
@@ -197,25 +208,24 @@ sealed class Reconstruction(Order order, Report report, CancellationToken cancel
 
         Fresh("noted");
         noted.Write(Path.Combine(work, "noted"), used);
-        // A phone is a few pixels off, so the first round accepts more than the second.
-        var from = "noted";
-        for (var round = 0; round < 2; round++)
+        // A phone is a few pixels off, so the first round accepts more than the last. That one only finds the points again.
+        double[] most = [16, 8, 4, 4];
+        for (var round = 0; round < most.Length; round++)
         {
-            var (most, to) = (round == 0 ? "16" : "4", "sparse/" + round);
-            Directory.CreateDirectory(Path.Combine(work, "near"));
+            var (isLast, limit) = (round == most.Length - 1, most[round].ToString(CultureInfo.InvariantCulture));
+            var to = isLast ? "sparse/0" : "near";
             Directory.CreateDirectory(Path.Combine(work, to));
-            if (colmap.Try(null, 1, "point_triangulator", "--database_path", "matches.db", "--image_path", "images", "--input_path", from, "--output_path", "near",
-                    "--Mapper.filter_max_reproj_error", most, "--Mapper.tri_merge_max_reproj_error", most, "--Mapper.tri_complete_max_reproj_error", most) == null
-                || colmap.Try(null, 1, "bundle_adjuster", "--input_path", "near", "--output_path", to,
-                    "--BundleAdjustment.refine_focal_length", "0", "--BundleAdjustment.refine_extra_params", "0") == null)
-                return false;
-            step(0.7, 1, (round + 1) / 2.0);
+            if (colmap.Try(null, 1, "point_triangulator", "--database_path", "matches.db", "--image_path", "images", "--input_path", round == 0 ? "noted" : "fitted", "--output_path", to,
+                    "--Mapper.filter_max_reproj_error", limit, "--Mapper.tri_merge_max_reproj_error", limit, "--Mapper.tri_complete_max_reproj_error", limit) == null)
+                return null;
+            step(0.7, 1, (round + 1.0) / most.Length);
+            if (isLast)
+                break;
+            PoseFit.Run(Path.Combine(work, "near"), Path.Combine(work, "noted"), Path.Combine(work, "fitted"));
             Fresh("near");
-            from = to;
         }
         Fresh("noted");
-        Fresh("sparse/0");
-        Directory.Move(Path.Combine(work, "sparse/1"), Path.Combine(work, "sparse/0"));
+        Fresh("fitted");
         var model = Model.Read(Path.Combine(work, "sparse/0"));
         // Without anything in common the photos are of something else than the places.
         return model.Views.Count >= 3 && model.Points.Count >= used.Length * 5;
@@ -245,15 +255,9 @@ sealed class Reconstruction(Order order, Report report, CancellationToken cancel
         Straight(colmap, sparse, "dense", Dense);
         if (Done("stereo"))
             return true;
-        // It counts through all views twice.
-        var (last, round) = (0.0, 0);
-        void Progress(double done)
-        {
-            if (done < last)
-                round = 1;
-            last = done;
-            Depths(stereo: (round + done) / 2);
-        }
+        // It goes through all views twice and names each one, but not in their order.
+        var named = 0;
+        void Progress(double _) => Depths(stereo: Math.Min(1, Interlocked.Increment(ref named) / (count * 2.0)));
         var worked = colmap.Try(Progress, count, "patch_match_stereo", "--workspace_path", "dense", "--PatchMatchStereo.window_step", "2",
             "--PatchMatchStereo.num_iterations", "4", "--PatchMatchStereo.cache_size", "4") != null;
         if (worked)
@@ -296,12 +300,13 @@ sealed class Reconstruction(Order order, Report report, CancellationToken cancel
     }
 
     double stereoDone, guessDone;
+    int toMeasure;
 
     /// Both run at the same time. The slower one counts.
     void Depths(double? stereo = null, double? guess = null)
     {
         (stereoDone, guessDone) = (stereo ?? stereoDone, guess ?? guessDone);
-        report.Step("depth", Math.Min(stereoDone, guessDone));
+        report.Step("depth", Math.Min(stereoDone, guessDone), toMeasure);
     }
 
     (IReadOnlyList<DepthMap> Views, Vector3[] Vertices, int[] Triangles, byte[] Classes) Surface(Model flat, IReadOnlyList<float[]>? guesses, float? scale, Similarity? upright)
@@ -341,6 +346,9 @@ sealed class Reconstruction(Order order, Report report, CancellationToken cancel
             if (stereo != null)
                 maps[i].Fit(stereo.Depth);
         });
+
+        if (guesses != null)
+            Agreement.Reach(maps, model.Points, cancel);
 
         var usualDepth = Linear.Median(maps.SelectMany(m => m.Depth.Where((d, i) => d > 0 && i % 97 == 0)));
         if (!float.IsFinite(usualDepth))

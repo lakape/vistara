@@ -337,7 +337,7 @@ namespace Vistara.Core
             for (var t = 0; t < owner.Length; t++)
                 if (rests[group[t]] != null)
                     owner[t] = rests[group[t]]!.Owner;
-            return next;
+            return boxes.Length > 0 ? next : Heights.Part(surface, owner, next);
         }
     }
 }

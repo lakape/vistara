@@ -20,18 +20,27 @@ namespace Vistara.Core
             var down = Peaks(t => normals[t].Y < -0.9f && surface.Centers[t].Y > level + 1.8f, t => surface.Centers[t].Y, 1);
             var top = down.Count == 0 ? (float?)null : down.OrderByDescending(p => p.area).First().at;
 
-            // The ceiling shows the whole room, the floor only what no furniture hides.
-            var cells = new HashSet<(int, int)>();
+            // The ceiling shows where a room ends, also over a door. But photos often show little of it, and then the floor and what stands on it count too.
             var turn = Direction();
-            for (var t = 0; t < surface.Count; t++)
-                if (top != null ? normals[t].Y < -0.7f && Math.Abs(surface.Centers[t].Y - top.Value) < 0.15f : normals[t].Y > 0.7f)
-                {
-                    cells.Add(At(Turned(surface.Centers[t])));
-                    for (var k = 0; k < 3; k++)
-                        cells.Add(At(Turned(surface.Vertices[surface.Corners[t * 3 + k]])));
-                }
+            var cells = top == null ? new HashSet<(int, int)>() : Cells(t => normals[t].Y < -0.7f && Math.Abs(surface.Centers[t].Y - top.Value) < 0.15f);
+            var below = Cells(t => normals[t].Y > 0.7f && (top == null || surface.Centers[t].Y < top.Value - 0.3f));
+            if (cells.Count < below.Count * 0.6)
+                cells.UnionWith(below);
             var height = (top ?? surface.Centers.Max(c => c.Y)) - level;
             return Regions(cells).Where(r => r.Count * Cell * Cell > 1).Select(Outline).Where(r => r != null).Select(r => r!).ToArray();
+
+            HashSet<(int, int)> Cells(Func<int, bool> wanted)
+            {
+                var found = new HashSet<(int, int)>();
+                for (var t = 0; t < surface.Count; t++)
+                    if (wanted(t))
+                    {
+                        found.Add(At(Turned(surface.Centers[t])));
+                        for (var k = 0; k < 3; k++)
+                            found.Add(At(Turned(surface.Vertices[surface.Corners[t * 3 + k]])));
+                    }
+                return found;
+            }
 
             Vector2 Turned(Vector3 p) => new Vector2((float)(Math.Cos(turn) * p.X - Math.Sin(turn) * p.Z), (float)(Math.Sin(turn) * p.X + Math.Cos(turn) * p.Z));
 
