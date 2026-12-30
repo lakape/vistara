@@ -27,3 +27,4 @@ All notable user-visible changes to this project are documented here.
 - On headsets and phones the sun no longer shines through seams and distant walls. (#83)
 - The packages carry the licences of the PDF reader and of everything inside it. (#85)
 - Stairs between the storeys, in five shapes, to walk up and down in the Studio, on a phone and in VR. An AI assistant can add them too. (#86)
+- The first start of the Studio takes 13 seconds instead of 23, later ones 3 instead of 5. (#89)

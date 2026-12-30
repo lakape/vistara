@@ -32,6 +32,9 @@ namespace Vistara.Editor
             foreach (var target in new[] { NamedBuildTarget.Standalone, NamedBuildTarget.Android })
                 PlayerSettings.SetApplicationIdentifier(target, "org.vistara.app");
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+            // Windows checks every library at the first start, a tenth of a second each. This leaves out what nothing uses.
+            PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Standalone, ManagedStrippingLevel.Low);
+            PlayerSettings.SplashScreen.show = false;
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel29;
             PlayerSettings.Android.forceInternetPermission = true;
