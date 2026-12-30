@@ -76,7 +76,9 @@ final class ScreenTests: XCTestCase {
 
     // MARK: Drawing
 
-    private func draw(_ name: String, _ look: Look = Look(), _ view: some View) async throws {
+    private func draw(_ name: String, _ view: some View) async throws { try await draw(name, Look(), view) }
+
+    private func draw(_ name: String, _ look: Look, _ view: some View) async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let settings = Settings()
         let before = settings.language
