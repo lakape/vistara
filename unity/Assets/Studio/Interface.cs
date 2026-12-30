@@ -79,8 +79,16 @@ namespace Vistara.Studio
             if (all.width > right && all.height > top)
                 app.Rig.Camera.rect = new Rect(0, 0, 1 - right / all.width, 1 - top / all.height);
 
+            // The scan that the card was waiting for is there.
+            var isEmpty = app.IsOpen && IsEmpty;
+            if (wasEmpty && !isEmpty && window == Window.Connect)
+            {
+                app.Server?.ClosePairing();
+                window = Window.None;
+            }
+            wasEmpty = isEmpty;
             var pairing = app.Server?.Pairing;
-            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Report, app.Shown, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, app.View, app.Storey, app.Table.Tool, app.Table.Choice, app.Table.Corners, app.ShowsOutside, app.Shaped);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Report, app.Shown, app.Problems, app.Tape.IsOn, app.PlacesNote, app.Tape.IsDone ? app.Tape.Metres : null, app.View, app.Storey, app.Table.Tool, app.Table.Choice, app.Table.Corners, app.ShowsOutside, app.Shaped, app.AsksForTools);
             if (IsUsed || (!changed && state.Equals(drawn)))
             {
                 if (app.Busy != null && front.Q<ProgressBar>() is { } progress)
@@ -163,6 +171,16 @@ namespace Vistara.Studio
             }
             if (app.Selected == null && !app.Tape.IsOn && !app.PlacesNote)
                 DrawStoreys();
+            if (IsEmpty && app.Selected == null)
+            {
+                Title(Texts.Get("studio.scan.empty"));
+                Button(panel, "studio.scan", () =>
+                {
+                    app.Server!.OpenPairing();
+                    window = Window.Connect;
+                }).AddToClassList("main");
+                Add(panel, "gap");
+            }
             DrawSelection(app.Rig.Walks ? "studio.help.walk" : "studio.help.overview");
         }
 
@@ -251,7 +269,15 @@ namespace Vistara.Studio
         void DrawFront(Pairing? pairing)
         {
             front.Clear();
-            if (app.Busy != null)
+            if (app.AsksForTools)
+            {
+                var card = Card("photos.start");
+                card.Add(new Label(Texts.Get("photos.tools.ask", ("size", PhotoTools.Megabytes))));
+                var row = Add(card, "row");
+                Button(row, "photos.tools.later", () => app.AnswerTools(false));
+                Button(row, "shape.load", () => app.AnswerTools(true)).AddToClassList("main");
+            }
+            else if (app.Busy != null)
             {
                 var card = Card(null);
                 card.Add(new Label(Texts.Get(app.Busy)));
@@ -299,10 +325,19 @@ namespace Vistara.Studio
                 var name = new Label("Vistara");
                 name.AddToClassList("name");
                 card.Add(name);
-                Button(card, "studio.open", () => Browse(Window.Project, Directory.Exists(StudioApp.Projects) ? StudioApp.Projects : Home)).AddToClassList("main");
-                Button(card, "studio.import", () => Browse(Window.Scan, Home));
+                var scan = Button(card, "studio.scan", () =>
+                {
+                    if (!app.Create(Texts.Get("studio.scan.name")))
+                        return;
+                    app.Server!.OpenPairing();
+                    window = Window.Connect;
+                });
+                var open = Button(card, "studio.open", () => Browse(Window.Project, Directory.Exists(StudioApp.Projects) ? StudioApp.Projects : Home));
+                // Whoever comes back mostly goes on with what is there.
+                (Directory.Exists(StudioApp.Projects) && Directory.EnumerateDirectories(StudioApp.Projects).Any(StudioApp.IsProject) ? open : scan).AddToClassList("main");
                 Button(card, "photos.start", () => Browse(Window.Photos, Directory.Exists(Pictures) ? Pictures : Home));
                 Button(card, "plan.start", () => Browse(Window.Plan, Plans));
+                Button(card, "studio.import", () => Browse(Window.Scan, Home));
                 Button(card, "settings.title", () => window = Window.Settings);
             }
             front.pickingMode = front.childCount > 0 ? PickingMode.Position : PickingMode.Ignore;
@@ -325,13 +360,20 @@ namespace Vistara.Studio
                 });
         }
 
+        bool wasEmpty;
+        /// A new home that waits for its scan.
+        bool IsEmpty => app.Project.Rooms.Count == 0 && app.Project.Plans.Count == 0;
+
         void DrawConnect(Pairing? pairing)
         {
-            var card = Card("studio.connect");
+            var card = Card(IsEmpty ? "studio.scan" : "studio.connect");
             if (pairing == null)
             {
-                card.Add(new Label(Texts.Get("studio.connect.hint", ("address", $"{Address()}:{app.Server!.Port}"))));
-                if (OwnHeadset.IsPossible)
+                if (IsEmpty)
+                    foreach (var step in new[] { "studio.scan.phone", "studio.scan.send" })
+                        card.Add(new Label(Texts.Get(step)));
+                card.Add(new Label(Texts.Get(IsEmpty ? "studio.scan.compare" : "studio.connect.hint", ("address", $"{Address()}:{app.Server!.Port}"))));
+                if (OwnHeadset.IsPossible && !IsEmpty)
                 {
                     card.Add(new Label(Texts.Get("studio.vr.hint")));
                     Button(card, "studio.vr", () =>
@@ -346,7 +388,7 @@ namespace Vistara.Studio
             switch (pairing.State)
             {
                 case PairingState.Paired:
-                    card.Add(new Label(Texts.Get("studio.connect.done")));
+                    card.Add(new Label(Texts.Get(IsEmpty ? "studio.scan.arrives" : "studio.connect.done")));
                     Button(card, "settings.done", Close);
                     break;
                 case PairingState.Failed:
@@ -399,18 +441,18 @@ namespace Vistara.Studio
             }
         }
 
-        /// Programs of others that turn photos into rooms. The Studio does not bring them.
+        /// Programs of others that turn photos into rooms. The Studio loads them when they are needed, or the user chooses own ones.
         void DrawTools(VisualElement card)
         {
             card.Add(new Label(Texts.Get("photos.tools")));
-            Tool("photos.colmap", PhotoScan.Colmap, Window.Colmap);
-            Tool("photos.depth_model", PhotoScan.DepthModel, Window.DepthModel);
+            Tool("photos.colmap", PhotoScan.Colmap, PhotoTools.ColmapPath != "", Window.Colmap);
+            Tool("photos.depth_model", PhotoScan.DepthModel, PhotoTools.DepthPath != "", Window.DepthModel);
 
-            void Tool(string key, string path, Window choose)
+            void Tool(string key, string path, bool isLoaded, Window choose)
             {
                 var row = Add(card, "row");
                 Button(row, key, () => Browse(choose, File.Exists(path) ? Path.GetDirectoryName(path)! : Path.Combine(Home, "Downloads")))
-                    .text = $"{Texts.Get(key)}: {(File.Exists(path) ? Path.GetFileName(path) : Texts.Get("photos.tools.choose"))}";
+                    .text = $"{Texts.Get(key)}: {(File.Exists(path) ? Path.GetFileName(path) : Texts.Get(isLoaded ? "photos.tools.loaded" : "photos.tools.choose"))}";
             }
         }
 

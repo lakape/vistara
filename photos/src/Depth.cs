@@ -11,23 +11,64 @@ sealed class Network : IDisposable
     public const int Size = 504;
     /// The network answers for a camera with this focal length in pixels.
     const float Focal = 300;
-    readonly InferenceSession session;
+    readonly string file;
+    InferenceSession session;
+    bool isOnCard;
 
     public static string? Find(string? path) =>
         (path ?? Environment.GetEnvironmentVariable("VISTARA_DEPTH_MODEL")) is { Length: > 0 } file ? file : null;
 
     public Network(string file)
     {
+        this.file = file;
         OrtEnv.Instance().DisableTelemetryEvents();
+        session = (OperatingSystem.IsWindows() ? OnCard() : null) ?? OnProcessor();
+    }
+
+    /// Null without a card that can do it.
+    InferenceSession? OnCard()
+    {
+        try
+        {
+            using var options = new SessionOptions { LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL, EnableMemoryPattern = false };
+            options.AppendExecutionProvider("DML", new Dictionary<string, string> { ["performance_preference"] = "high_performance", ["device_filter"] = "gpu" });
+            var made = new InferenceSession(file, options);
+            isOnCard = true;
+            return made;
+        }
+        catch (Exception e) when (e is OnnxRuntimeException or EntryPointNotFoundException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    InferenceSession OnProcessor()
+    {
+        isOnCard = false;
         try
         {
             using var options = new SessionOptions { LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL };
-            session = new InferenceSession(file, options);
+            return new InferenceSession(file, options);
         }
         catch (OnnxRuntimeException)
         {
             // Its text names the path.
             throw new Problem("no_depth_model");
+        }
+    }
+
+    IDisposableReadOnlyCollection<DisposableNamedOnnxValue> Run(NamedOnnxValue[] input)
+    {
+        try
+        {
+            return session.Run(input);
+        }
+        catch (OnnxRuntimeException) when (isOnCard)
+        {
+            // Most likely its memory is full.
+            session.Dispose();
+            session = OnProcessor();
+            return session.Run(input);
         }
     }
 
@@ -42,7 +83,7 @@ sealed class Network : IDisposable
         for (var i = 0; i < Size * Size; i++)
             for (var c = 0; c < 3; c++)
                 input.Buffer.Span[c * Size * Size + i] = (small.Pixels[i * 3 + c] / 255f - mean[c]) / spread[c];
-        using var output = session.Run([NamedOnnxValue.CreateFromTensor("image", input)]);
+        using var output = Run([NamedOnnxValue.CreateFromTensor("image", input)]);
         var depth = output.First(o => o.Name == "depth").AsEnumerable<float>().ToArray();
         var sky = output.First(o => o.Name == "sky").AsEnumerable<float>().ToArray();
         // The photo is squeezed into a square, which changes both focal lengths.

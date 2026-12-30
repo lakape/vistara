@@ -11,7 +11,7 @@ It is part of the Studio, in `Photos/`. `Builds.cs` puts it there if `nix develo
 | [COLMAP](https://github.com/colmap/colmap/releases) 4.2 | BSD | `--colmap`, `VISTARA_COLMAP` or `PATH` |
 | [Depth Anything 3 Metric Large](https://huggingface.co/depth-anything/DA3METRIC-LARGE) as [ONNX](https://huggingface.co/Heliosoph/da3metric-large-onnx) with 504 x 504 pixels | Apache-2.0, code and weights | `--depth-model` or `VISTARA_DEPTH_MODEL` |
 
-The program downloads nothing. Without CUDA the depth network does all the work, which is less exact. Without the network, plain walls stay empty. At least one of the two has to be there.
+The program itself downloads nothing: the Studio does, once and after asking, and checks the hash of each file. With `--places <scan folder>` it starts from what a phone noted about its photos. Without CUDA the depth network does all the work, which is less exact. Without the network, plain walls stay empty. At least one of the two has to be there.
 
 ## How to take the photos
 
@@ -44,6 +44,7 @@ Other ways, in the small office:
 - There are false surfaces behind windows, in openings and at the edges of furniture. What no photo shows stays open.
 - A walk through a home with too little overlap falls apart into pieces, and only the largest becomes the scan. Of 168 frames from a video of a furnished home 59 did, those to 3.2 cm (median) and 14 cm (90 %), and the import found no room in them. The photos of the others are listed with the reason `overlap`.
 - Without a measured distance the scale was 3 to 12 % off, with one 0.4 %, from the places in drone photos 0.5 %.
+- With places from a phone every photo counts. Of 13 photos of the office, far apart and with places that were 2 cm and 1 degree off, all found their place, and the scale was 1.4 % off. Without the places 10 did, and it was 5 % off.
 - Depth images end at 65 m, so those of drone photos are mostly empty. The surface is not affected.
 
 ## Talking to it
