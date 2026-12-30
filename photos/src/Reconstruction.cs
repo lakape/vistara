@@ -142,7 +142,7 @@ sealed class Reconstruction(Order order, Report report, CancellationToken cancel
             try
             {
                 void Step(double from, double to, double done) => report.Step("cameras", from + (to - from) * done);
-                // COLMAP crashes on about 1 of 15 sets of matches, every time, and finding them again gives another set.
+                // Now and then COLMAP crashes on a set of matches, each time again. Finding the matches anew gives another set.
                 bool? worked = null;
                 for (var tries = 0; tries < 3 && worked == null && noted != null && noted.Know(used); tries++)
                 {

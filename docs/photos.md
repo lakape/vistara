@@ -45,7 +45,7 @@ Other ways, in the small office:
 - A walk through a home with too little overlap falls apart into pieces, and only the largest becomes the scan. Of 168 frames from a video of a furnished home 59 did, those to 3.2 cm (median) and 14 cm (90 %), and the import found no room in them. The photos of the others are listed with the reason `overlap`.
 - Without a measured distance the scale was 3 to 12 % off, with one 0.4 %, from the places in drone photos 0.5 %.
 - With places from a phone every photo counts. Of 13 photos of the office, far apart and with places that were 2 cm and 1 degree off, all found their place, and the scale was 1.4 % off. Without the places 10 did, and it was 5 % off.
-- Photos of a phone that noted their places, measured in 2 furnished rooms of a public dataset against the depth sensor of a phone, with about 50 photos each: half of the surface is within 5 cm, 90 % within 13 to 16 cm. It takes about 40 seconds for a room.
+- Photos of a phone that noted their places, measured in 2 furnished rooms of a public dataset against the depth sensor of a phone, with about 50 photos each and in the same size: half of the surface is within 5 cm, 90 % within 13 to 17 cm. The size was 1 % off in one room and 10 % in the other, where the noted places do not fit the sensor either. It takes about 40 seconds for a room.
 - Depth images end at 65 m, so those of drone photos are mostly empty. The surface is not affected.
 
 ## Talking to it

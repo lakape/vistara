@@ -68,6 +68,8 @@ sealed class InventedPhotos
             mapper) mkdir -p sparse/0 && cp "{{answer}}"/sparse/* sparse/0/ ;;
             matches_importer) test -f matches.db && test -s group.txt ;;
             point_triangulator)
+              # A real one crashes now and then. The next one has to work.
+              if ! test -f crashed; then touch crashed; exit 134; fi
               for a; do case $before in --input_path) from=$a ;; --output_path) to=$a ;; esac; before=$a; done
               # What the phone noted has to arrive.
               if [ "$from" = noted ]; then cp noted/images.txt "{{answer}}"/noted.txt; else test -s "$from/images.txt"; fi
