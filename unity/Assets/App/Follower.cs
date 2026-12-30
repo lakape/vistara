@@ -59,10 +59,18 @@ namespace Vistara.App
             using var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
             using var folder = activity.Call<AndroidJavaObject>("getFilesDir");
             return folder.Call<string>("getAbsolutePath");
+#elif UNITY_IOS && !UNITY_EDITOR
+            return VistaraHome();
 #else
             return Path.Combine(Application.persistentDataPath, name);
 #endif
         }
+
+#if UNITY_IOS && !UNITY_EDITOR
+        /// The other folder of iOS is the one that the Files app shows.
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern string VistaraHome();
+#endif
 
         void OnDestroy()
         {

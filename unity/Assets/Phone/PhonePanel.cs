@@ -127,12 +127,14 @@ namespace Vistara.Phone
             var (scroll, field) = (panel.scrollOffset, writing?.name);
             foreach (var part in new[] { bar, head, panel, foot, front })
                 part.Clear();
+            if (Inbox.IsPart)
+                Button(bar, "scans.title", Inbox.Leave);
             var finds = DrawWay();
             if (!finds)
                 DrawProject();
             var shows = finds || settings || isOpen || app.Tape.IsOn || app.Places;
             drawer.EnableInClassList("whole", finds || settings);
-            Show(bar, !finds);
+            Show(bar, !finds || Inbox.IsPart);
             Show(head, !finds);
             Show(panel, shows);
             Show(foot, foot.childCount > 0);
@@ -170,7 +172,8 @@ namespace Vistara.Phone
             if (settings)
             {
                 DrawSettings(panel);
-                Buttons(("headset.pair", app.Pair), ("headset.address", TypeAddress));
+                if (!Inbox.IsPart)
+                    Buttons(("headset.pair", app.Pair), ("headset.address", TypeAddress));
                 foot.Add(DrawLink());
                 return;
             }
@@ -195,7 +198,10 @@ namespace Vistara.Phone
                         });
                     }
                     Button(panel, "furniture.add", () => Inbox.Choose(Inbox.Piece)).AddToClassList("main");
-                    Buttons(("measure.title", ToggleTape), ("photos.start", () => sends = true));
+                    if (Inbox.IsPart)
+                        Button(panel, "measure.title", ToggleTape);
+                    else
+                        Buttons(("measure.title", ToggleTape), ("photos.start", () => sends = true));
                     if (app.Project.Rooms.Count > 0 || app.Project.Furniture.Count > 0)
                         Button(panel, "print.title", () =>
                         {

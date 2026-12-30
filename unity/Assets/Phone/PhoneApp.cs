@@ -11,7 +11,7 @@ using Vistara.Core.Sync;
 
 namespace Vistara.Phone
 {
-    /// The app on an Android phone: follows the Studio like a headset, and takes what other apps share.
+    /// The app on an Android phone, and the part of the iPhone app that shows a project: follows the Studio like a headset, and takes what other apps share.
     public sealed class PhoneApp : Follower
     {
         PhonePanel ui = null!;

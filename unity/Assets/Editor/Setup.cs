@@ -29,7 +29,7 @@ namespace Vistara.Editor
             PlayerSettings.productName = "Vistara";
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.insecureHttpOption = InsecureHttpOption.NotAllowed;
-            foreach (var target in new[] { NamedBuildTarget.Standalone, NamedBuildTarget.Android })
+            foreach (var target in new[] { NamedBuildTarget.Standalone, NamedBuildTarget.Android, NamedBuildTarget.iOS })
                 PlayerSettings.SetApplicationIdentifier(target, "org.vistara.app");
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             // Windows checks every library at the first start, a tenth of a second each. This leaves out what nothing uses.
@@ -40,6 +40,10 @@ namespace Vistara.Editor
             PlayerSettings.Android.forceInternetPermission = true;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
+            PlayerSettings.iOS.targetOSVersionString = "17.0";
+            PlayerSettings.iOS.targetDevice = iOSTargetDevice.iPhoneOnly;
+            PlayerSettings.iOS.simulatorSdkArchitecture = AppleMobileArchitectureSimulator.ARM64;
+            PlayerSettings.statusBarHidden = false;
             Set("ProjectSettings/ProjectSettings.asset", "activeInputHandler", 1);
             Set("ProjectSettings/ProjectSettings.asset", "submitAnalytics", 0);
             EditorSettings.serializationMode = SerializationMode.ForceText;
@@ -254,7 +258,7 @@ namespace Vistara.Editor
             settings.FindProperty("m_CurrentQuality").intValue = levels.Length - 1;
             var defaults = settings.FindProperty("m_PerPlatformDefaultQuality");
             defaults.ClearArray();
-            foreach (var (platform, level) in new[] { ("Android", 0), ("Standalone", levels.Length - 1) })
+            foreach (var (platform, level) in new[] { ("Android", 0), ("iPhone", 2), ("Standalone", levels.Length - 1) })
             {
                 defaults.InsertArrayElementAtIndex(0);
                 defaults.GetArrayElementAtIndex(0).FindPropertyRelative("first").stringValue = platform;

@@ -44,6 +44,21 @@ namespace Vistara.Editor
 
         public static void Headset() => Android("org.vistara.headset", "Headset/Vistara.apk", HeadsetScene, true);
 
+        /// The part of the iPhone app that shows a project, as an Xcode project that `ios/unity` on a Mac turns into a library.
+        /// With VISTARA_SIMULATOR=1 for the simulator.
+        public static void Ios()
+        {
+            PlayerSettings.iOS.sdkVersion = Environment.GetEnvironmentVariable("VISTARA_SIMULATOR") == "1" ? iOSSdkVersion.SimulatorSDK : iOSSdkVersion.DeviceSDK;
+            try
+            {
+                WithOpenXr(BuildTargetGroup.iOS, false, () => Build(BuildTarget.iOS, "iOS", PhoneScene));
+            }
+            finally
+            {
+                PlayerSettings.iOS.sdkVersion = iOSSdkVersion.DeviceSDK;
+            }
+        }
+
         static void Android(string id, string path, string scene, bool isHeadset)
         {
             var before = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);

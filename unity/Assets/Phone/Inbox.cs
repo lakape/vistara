@@ -1,14 +1,19 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using UnityEngine;
+using Vistara.App;
 
 namespace Vistara.Phone
 {
-    /// Copies of files that another app has shared or that the user has chosen. Door.java puts each lot into a folder "<time>-<purpose>".
+    /// Copies of files that another app has shared or that the user has chosen. Door.java, on an iPhone Door.mm, puts each lot into a folder "<time>-<purpose>".
     static class Inbox
     {
         public const string Piece = "piece", Cover = "cover", Photos = "photos";
+
+        /// On an iPhone this is a part of the scan app, which pairs with the Studio and has a way of its own for photos of rooms.
+        public static bool IsPart => Application.platform == RuntimePlatform.IPhonePlayer;
 
         static string arrived = "", taken = "";
 
@@ -60,6 +65,8 @@ namespace Vistara.Phone
             intent.Call<AndroidJavaObject>("setClassName", Application.identifier, "org.vistara.app.Door").Dispose();
             intent.Call<AndroidJavaObject>("putExtra", "purpose", purpose).Dispose();
             activity.Call("startActivity", intent);
+#elif UNITY_IOS && !UNITY_EDITOR
+            VistaraChoose(purpose, Texts.Get("phone.choose.photos"), Texts.Get("phone.choose.files"), Texts.Get("scan.close"));
 #endif
         }
 
@@ -89,18 +96,28 @@ namespace Vistara.Phone
             var signed = new sbyte[picture.Length];
             Buffer.BlockCopy(picture, 0, signed, 0, signed.Length);
             return (byte[]?)(Array?)door.CallStatic<sbyte[]>("fromWebP", signed);
+#elif UNITY_IOS && !UNITY_EDITOR
+            var bytes = VistaraFromWebP(picture, picture.Length, out var size);
+            if (bytes == IntPtr.Zero)
+                return null;
+            var png = new byte[size];
+            Marshal.Copy(bytes, png, 0, size);
+            VistaraFree(bytes);
+            return png;
 #else
             return null;
 #endif
         }
 
-        /// Opens the Android share sheet for an exported file.
+        /// Opens the share sheet of the system for an exported file.
         public static bool Share(string path, string mime)
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
             using var activity = Activity();
             using var door = new AndroidJavaClass("org.vistara.app.Door");
             return door.CallStatic<bool>("share", activity, path, mime);
+#elif UNITY_IOS && !UNITY_EDITOR
+            return VistaraShare(path);
 #else
             return File.Exists(path);
 #endif
@@ -113,19 +130,39 @@ namespace Vistara.Phone
             using var activity = Activity();
             using var door = new AndroidJavaClass("org.vistara.app.Door");
             return door.CallStatic<int>("underKeyboard", activity);
+#elif UNITY_IOS && !UNITY_EDITOR
+            return VistaraUnderKeyboard();
 #else
             return 0;
 #endif
         }
 
-        /// Like the home button: the app stays as it is.
+        /// Like the home button: the app stays as it is. On an iPhone back to the scans.
         public static void Leave()
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
             using var activity = Activity();
             activity.Call<bool>("moveTaskToBack", true);
+#elif UNITY_IOS && !UNITY_EDITOR
+            VistaraLeave();
 #endif
         }
+
+#if UNITY_IOS && !UNITY_EDITOR
+        [DllImport("__Internal")]
+        static extern void VistaraChoose(string purpose, string photos, string files, string cancel);
+        [DllImport("__Internal")]
+        [return: MarshalAs(UnmanagedType.I1)]
+        static extern bool VistaraShare(string path);
+        [DllImport("__Internal")]
+        static extern int VistaraUnderKeyboard();
+        [DllImport("__Internal")]
+        static extern IntPtr VistaraFromWebP(byte[] picture, int length, out int size);
+        [DllImport("__Internal")]
+        static extern void VistaraFree(IntPtr bytes);
+        [DllImport("__Internal")]
+        static extern void VistaraLeave();
+#endif
 
 #if UNITY_ANDROID && !UNITY_EDITOR
         static AndroidJavaObject Activity()
