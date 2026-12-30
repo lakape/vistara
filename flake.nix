@@ -25,6 +25,12 @@
                   pkgs.rcodesign
                   pkgs.zip
                 ];
+                # Its packages have no licence inside. This is the same build of the same version, with those of all libraries in it.
+                PDFIUM = pkgs.fetchzip {
+                  url = "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8244/pdfium-linux-x64.tgz";
+                  hash = "sha256-EwK5kcSbEs5Obk985PQCY7LGv57F9X6RtCyTT+7zUl4=";
+                  stripRoot = false;
+                };
                 DOTNET_CLI_TELEMETRY_OPTOUT = 1;
                 DOTNET_NOLOGO = 1;
               };
