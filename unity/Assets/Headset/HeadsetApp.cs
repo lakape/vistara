@@ -22,7 +22,7 @@ namespace Vistara.Headset
         protected override DeviceKind Kind => DeviceKind.Headset;
         protected override Room? RoomInView() => Body.Room ?? Project.Rooms.FirstOrDefault();
 
-        /// Goes there at once, as nobody can walk up stairs in VR.
+        /// Goes there at once, also without stairs.
         public override int Storey
         {
             get => Storeys.At(Levels, Body.Standing.y);

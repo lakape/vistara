@@ -237,7 +237,9 @@ namespace Vistara.App
             Title(Texts.NameOf(piece));
             foreach (var finding in work.Problems.Where(f => f.Furniture == piece.Id || f.Other == piece.Id))
                 Add(panel, "hint").Add(new Label(Warnings.Describe(finding, work.Project)));
-            if (!piece.HasOriginalSize)
+            if (piece.Stairs is { } steps)
+                DrawSteps(piece, steps);
+            else if (!piece.HasOriginalSize)
             {
                 var hint = Add(panel, "hint");
                 var o = piece.OriginalSize;
@@ -248,7 +250,7 @@ namespace Vistara.App
             Size("size.width", piece.Size.X, (s, v) => new Vec3(v, s.Y, s.Z));
             Size("size.depth", piece.Size.Z, (s, v) => new Vec3(s.X, s.Y, v));
             Size("size.height", piece.Size.Y, (s, v) => new Vec3(s.X, v, s.Z));
-            if (!isOutside)
+            if (!isOutside && piece.Stairs == null)
             {
                 var shape = new Toggle(Texts.Get("size.proportions")) { value = keepsShape };
                 shape.RegisterValueChangedCallback(e => keepsShape = e.newValue);
@@ -281,7 +283,7 @@ namespace Vistara.App
                 Func<Project, Edit?> To(double wanted) => work.Piece(piece.Id, f =>
                 {
                     var k = wanted / metres;
-                    return Math.Abs(k - 1) < 1e-6 ? f : f.Resize(keepsShape || isOutside ? new Vec3(f.Size.X * k, f.Size.Y * k, f.Size.Z * k) : with(f.Size, wanted));
+                    return Math.Abs(k - 1) < 1e-6 ? f : f.Resize(f.Stairs == null && (keepsShape || isOutside) ? new Vec3(f.Size.X * k, f.Size.Y * k, f.Size.Z * k) : with(f.Size, wanted));
                 });
                 if (hasKeyboard)
                     Entered(Digits(Field(panel, key, Texts.Show(metres))), text =>
@@ -294,6 +296,21 @@ namespace Vistara.App
                 else
                     Steps(key, metres, To, isOutside);
             }
+        }
+
+        void DrawSteps(Furniture piece, StairsShape now)
+        {
+            var row = Add(panel, "covers");
+            foreach (var shape in (StairsShape[])Enum.GetValues(typeof(StairsShape)))
+            {
+                var button = Button(row, "stairs." + shape.ToString().ToLowerInvariant(), () => work.Do(work.Piece(piece.Id, f => (f.Resize(Stairs.Usual(shape, f.Size.Y)) with { Stairs = shape }).SetSizeAsOriginal())));
+                button.EnableInClassList("chosen", shape == now);
+            }
+            var tiles = Stairs.Tiles(now, piece.Size);
+            var first = tiles[0];
+            panel.Add(new Label(Texts.Get("stairs.steps", ("count", tiles.Count.ToString(Texts.Culture)), ("height", Texts.Show(first.Top)), ("depth", Texts.Show(first.Front - first.Back)))));
+            if (!work.Levels.Any(l => Math.Abs(l - Stairs.Top(piece)) <= 0.05))
+                Add(panel, "hint").Add(new Label(Texts.Get("stairs.nowhere")));
         }
 
         /// For a piece from a photo, where a 3D model can be made of it.
@@ -459,6 +476,8 @@ namespace Vistara.App
                 Buttons(("furniture.add", add), ("light.add", work.AddLamp));
             else
                 Buttons(("light.add", work.AddLamp));
+            if (work.Levels.Count > 1)
+                Buttons(("stairs.add", work.AddStairs));
             DrawOutside();
             Help(help);
         }

@@ -451,6 +451,21 @@ namespace Vistara.App
             Select(new Selection(lamp.Id));
         }
 
+        /// From the storey in view to the one above it, or from below if it is the highest.
+        public void AddStairs()
+        {
+            if (!(RoomInView() is { } room))
+                return;
+            var below = Storeys.At(Levels, room.Level) - 1;
+            if (!((Stairs.Suggest(shown, room) ?? (below >= 0 && RoomOn(below, RoomMesh.FreeSpot(room)) is { } low ? Stairs.Suggest(shown, low) : null)) is { } stairs))
+            {
+                Say("stairs.no_room");
+                return;
+            }
+            Do(_ => Edit.Of(Change.Add(stairs)));
+            Select(new Selection(stairs.Id));
+        }
+
         void AddNote(RaycastHit hit)
         {
             var part = hit.collider.GetComponentInParent<PartRef>();

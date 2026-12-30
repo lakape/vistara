@@ -128,6 +128,10 @@ namespace Vistara.Core.Agent
                 ("id", "string", "", true), ("name", "string", "", false), ("room", "string", "", false), ("x", "number", "", false), ("z", "number", "", false), ("wall", "integer", "With its back to this wall of the room.", false), ("along", "number", "", false),
                 ("turn", "number", "", false), ("above_floor", "number", "", false), ("width", "number", "With only one of the three sizes, the others follow in proportion.", false), ("depth", "number", "", false), ("height", "number", "", false),
                 ("stretch", "boolean", "Only the given sizes change, not the others in proportion.", false), ("original_size", "string:restore|set", "restore: back to its real size. set: the size it has now is the real one.", false)),
+            Tool("add_stairs", "Stairs to the next storey. They open the ceiling and the floor above, and people walk on them. The first step is at the front of the piece, the side it looks to with turn, and the way goes up to its back. Move, turn and delete them like furniture. Leave 0.9 m free in front of the first step and behind the last one.", false,
+                ("room", "string", "Id or name of the lower room.", true), ("x", "number", "Middle of the piece.", true), ("z", "number", "Middle of the piece.", true), ("turn", "number", "Degrees clockwise.", false),
+                ("shape", "string:straight|left|right|back_left|back_right", "Seen on the way up: left and right make a quarter turn, back_left and back_right come back beside the first steps. straight if left out.", false),
+                ("width", "number", "Of the whole piece. Usual measures if left out.", false), ("depth", "number", "Of the whole piece.", false)),
             Tool("duplicate_furniture", "A copy beside the piece. Move it with change_furniture.", false, ("id", "string", "", true)),
             Tool("paint", "Colour, pattern or both for a surface.", false,
                 ("room", "string", "Id or name.", true), ("area", Areas, "", true), ("wall", "integer", "For the area wall.", false), ("color", "string", "#rrggbb", false), ("pattern", Patterns, "none is plain paint.", false),
@@ -204,6 +208,9 @@ namespace Vistara.Core.Agent
                     return await AddFurniture(v);
                 case "change_furniture":
                     return Do(p => ChangeFurniture(p, v), "The piece is changed.", v.Need("id"));
+                case "add_stairs":
+                    var stairs = Part.NewId();
+                    return Do(p => AddStairs(p, v, stairs), "The stairs are there.", stairs);
                 case "duplicate_furniture":
                     var copy = "";
                     return Do(p =>
@@ -329,7 +336,9 @@ namespace Vistara.Core.Agent
             };
             if (Cm(foot - (room?.Level ?? 0)) is var above && Math.Abs(above) > 0.01)
                 json["above_floor"] = above;
-            if (!f.HasOriginalSize)
+            if (f.Stairs is { } shape)
+                json["stairs"] = shape switch { StairsShape.BackLeft => "back_left", StairsShape.BackRight => "back_right", _ => shape.ToString().ToLowerInvariant() };
+            else if (!f.HasOriginalSize)
                 json["real_size"] = new JArray(Cm(f.OriginalSize.X), Cm(f.OriginalSize.Z), Cm(f.OriginalSize.Y));
             return json;
         }
@@ -646,12 +655,26 @@ namespace Vistara.Core.Agent
             return answer;
         }
 
+        static Project AddStairs(Project p, Values v, string id)
+        {
+            var room = RoomOf(p, v.Need("room"));
+            var storeys = Storeys.Of(p);
+            var next = Storeys.At(storeys, room.Level) + 1;
+            if (next >= storeys.Count)
+                throw new FormatException("There is no storey above this room. Add a room there first.");
+            var shape = (v.Text("shape") ?? "straight") switch { "straight" => StairsShape.Straight, "left" => StairsShape.Left, "right" => StairsShape.Right, "back_left" => StairsShape.BackLeft, "back_right" => StairsShape.BackRight, _ => throw new FormatException("shape is straight, left, right, back_left or back_right.") };
+            var usual = Stairs.Usual(shape, storeys[next] - room.Level);
+            var size = new Vec3(Fits(v.Number("width") ?? usual.X), usual.Y, Fits(v.Number("depth") ?? usual.Z));
+            var (x, z) = (v.NeedNumber("x"), v.NeedNumber("z"));
+            return p.Apply(Edit.Of(Change.Add(new Furniture { Id = id, Category = "stairs", Source = FurnitureSource.Added, Stairs = shape, Position = new Vec3(x, room.Level + size.Y / 2, z), Rotation = Turned(v.Number("turn") ?? 0), Size = size, OriginalSize = size })));
+        }
+
         /// One size alone takes the others along.
-        static Vec3 Sized(Vec3 size, Values v)
+        static Vec3 Sized(Vec3 size, Values v, bool stairs = false)
         {
             var (width, height, depth) = (v.Number("width"), v.Number("height"), v.Number("depth"));
             var ratios = new[] { width / size.X, height / size.Y, depth / size.Z }.Where(r => r != null).ToArray();
-            var rest = ratios.Length == 1 && v.Flag("stretch") != true ? ratios[0]!.Value : 1;
+            var rest = ratios.Length == 1 && v.Flag("stretch") != true && !stairs ? ratios[0]!.Value : 1;
             return new Vec3(Fits(width ?? size.X * rest), Fits(height ?? size.Y * rest), Fits(depth ?? size.Z * rest));
         }
 
@@ -659,7 +682,7 @@ namespace Vistara.Core.Agent
         {
             var before = PieceOf(p, v.Need("id"));
             var after = v.Text("original_size") == "restore" ? before.ResetSize() : before;
-            after = after.Resize(Sized(after.Size, v));
+            after = after.Resize(Sized(after.Size, v, after.Stairs != null));
             if (v.Text("original_size") == "set")
                 after = after.SetSizeAsOriginal();
             if (v.Text("name") is { } name)

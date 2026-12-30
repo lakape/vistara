@@ -33,7 +33,23 @@ namespace Vistara.App
         {
             public Part Part = null!;
             public GameObject Object = null!;
+            /// What stairs cut out of this room.
+            public Openings Holes = Openings.None;
         }
+
+        sealed class Openings
+        {
+            public static readonly Openings None = new Openings { Floor = Array.Empty<Stairs.Hole>(), Ceiling = Array.Empty<Stairs.Hole>() };
+            public IReadOnlyList<Stairs.Hole> Floor = null!, Ceiling = null!;
+
+            public static Openings Of(Project project, Room room) => new Openings { Floor = Stairs.Holes(project, room, false), Ceiling = Stairs.Holes(project, room, true) };
+
+            public bool IsLike(Openings other) => Numbers.SequenceEqual(other.Numbers);
+            IEnumerable<double> Numbers => new[] { Floor, Ceiling }.SelectMany(holes => holes.SelectMany(h => h.Outline.SelectMany(c => new[] { c.X, c.Y }).Append(h.Low)).Append(holes.Count));
+        }
+
+        /// Rays meet what is on this layer, but nobody walks against it: the steps of stairs and open doors.
+        public const int Passable = 1;
 
         AppAssets assets = null!;
         ProjectFolder? folder;
@@ -66,6 +82,7 @@ namespace Vistara.App
             view.sun.transform.SetParent(view.transform);
             view.sun.type = LightType.Directional;
             view.sun.shadows = LightShadows.Soft;
+            Physics.IgnoreLayerCollision(LayerMask.NameToLayer("Ignore Raycast"), Passable);
             return view;
         }
 
@@ -110,19 +127,21 @@ namespace Vistara.App
             }
             var levels = new LightLevels(next);
             var lamps = new HashSet<string?>(next.Lights.Select(l => l.Furniture));
+            var hasStairs = next.Furniture.Any(f => f.Stairs != null);
             foreach (var part in parts)
             {
                 shown.TryGetValue(part.Id, out var old);
-                if (old != null && ReferenceEquals(old.Part, part) && !(part is Light))
+                var holes = hasStairs && part is Room at ? Openings.Of(next, at) : Openings.None;
+                if (old != null && ReferenceEquals(old.Part, part) && !(part is Light) && holes.IsLike(old.Holes))
                     continue;
                 var now = part switch
                 {
-                    Room room => Build(room, old),
+                    Room room => Build(room, old, holes),
                     Furniture furniture => Build(furniture, old, lamps.Contains(furniture.Id)),
                     Light light => Build(light, old, levels),
                     _ => throw new InvalidOperationException(),
                 };
-                shown[part.Id] = new Shown { Part = part, Object = now };
+                shown[part.Id] = new Shown { Part = part, Object = now, Holes = holes };
             }
             Illuminate(levels, next.Daylight);
             project = next;
@@ -155,14 +174,14 @@ namespace Vistara.App
 
         // Rooms
 
-        GameObject Build(Room room, Shown? old)
+        GameObject Build(Room room, Shown? old, Openings holes)
         {
             if (old != null)
                 Discard(old.Object);
             var root = new GameObject("Room");
             root.transform.SetParent(transform);
-            Surface(root, room, PaintArea.Floor, 0, RoomMesh.Floor(room), room.FloorMaterial);
-            Extra(Surface(root, room, PaintArea.Ceiling, 0, RoomMesh.Ceiling(room), room.CeilingMaterial), "Shade", RoomMesh.Lid(room), plain);
+            Extra(Surface(root, room, PaintArea.Floor, 0, RoomMesh.Floor(room, holes.Floor), room.FloorMaterial), "Well", RoomMesh.Well(room, holes.Floor), plain);
+            Extra(Surface(root, room, PaintArea.Ceiling, 0, RoomMesh.Ceiling(room, holes.Ceiling), room.CeilingMaterial), "Shade", RoomMesh.Lid(room, holes.Ceiling), plain);
             for (var i = 0; i < room.Walls.Count; i++)
             {
                 var wall = Surface(root, room, PaintArea.Wall, i, RoomMesh.Wall(room, room.Walls[i]), room.Walls[i].Material);
@@ -186,8 +205,18 @@ namespace Vistara.App
 
         static void Extra(GameObject surface, string name, UnityEngine.Mesh? mesh, UnityEngine.Material material)
         {
-            if (mesh != null)
-                Drawn(surface, name, mesh, material).GetComponent<MeshRenderer>().shadowCastingMode = name switch { "Windows" => ShadowCastingMode.Off, "Shade" => ShadowCastingMode.ShadowsOnly, _ => ShadowCastingMode.On };
+            if (mesh == null)
+                return;
+            var extra = Drawn(surface, name, mesh, material);
+            extra.GetComponent<MeshRenderer>().shadowCastingMode = name switch { "Windows" => ShadowCastingMode.Off, "Shade" => ShadowCastingMode.ShadowsOnly, _ => ShadowCastingMode.On };
+            if (name == "Doors")
+                Touchable(extra);
+        }
+
+        static void Touchable(GameObject drawn)
+        {
+            drawn.layer = Passable;
+            drawn.AddComponent<MeshCollider>().sharedMesh = drawn.GetComponent<MeshFilter>().sharedMesh;
         }
 
         static GameObject Drawn(GameObject parent, string name, UnityEngine.Mesh mesh, UnityEngine.Material material)
@@ -205,7 +234,9 @@ namespace Vistara.App
         {
             var before = old?.Part as Furniture;
             var root = old?.Object;
-            if (root == null || before!.Model != furniture.Model)
+            if (furniture.Stairs is { } shape)
+                return BuildStairs(furniture, shape, before != null && before.Stairs == shape && before.Size.Equals(furniture.Size) ? root : null, root);
+            if (root == null || before!.Model != furniture.Model || before.Stairs != null)
             {
                 if (root != null)
                     Discard(root);
@@ -234,6 +265,27 @@ namespace Vistara.App
             foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>())
                 // The light of a lamp is inside of it. The outside has its shadows in its colours, and must not keep the sun from the windows.
                 renderer.shadowCastingMode = isLamp || isOutside ? ShadowCastingMode.Off : ShadowCastingMode.On;
+            return root;
+        }
+
+        GameObject BuildStairs(Furniture stairs, StairsShape shape, GameObject? same, GameObject? old)
+        {
+            var root = same;
+            if (root == null)
+            {
+                if (old != null)
+                    Discard(old);
+                root = new GameObject("Stairs");
+                root.transform.SetParent(transform);
+                root.AddComponent<PartRef>().Id = stairs.Id;
+                var (boards, body) = RoomMesh.Steps(shape, stairs.Size);
+                Touchable(Drawn(root, "Boards", boards, wood));
+                Touchable(Drawn(root, "Body", body, plain));
+                // Otherwise the sun shines through the seams between the steps.
+                foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>())
+                    renderer.shadowCastingMode = ShadowCastingMode.TwoSided;
+            }
+            root.transform.SetPositionAndRotation(stairs.Position.ToUnity(), stairs.Rotation.ToUnity());
             return root;
         }
 

@@ -135,6 +135,8 @@ namespace Vistara.Core
         public string? Model { get; init; }
         /// A photo for a piece without a model.
         public string? Photo { get; init; }
+        /// Set for stairs, which every app draws itself.
+        public StairsShape? Stairs { get; init; }
         /// Centre of the bounding box.
         public Vec3 Position { get; init; }
         public Rotation Rotation { get; init; } = Rotation.None;

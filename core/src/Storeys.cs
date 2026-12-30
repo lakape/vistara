@@ -72,6 +72,9 @@ namespace Vistara.Core
             var changes = moved.Rooms.Select(r => Change.Replace(r, r with { Level = r.Level + by }))
                 .Concat(moved.Plans.Select(p => Change.Replace(p, p with { Level = p.Level + by })))
                 .Concat(moved.Furniture.Select(f => Change.Replace(f, f with { Position = Up(f.Position) })))
+                // The stairs from below still end on this storey.
+                .Concat(project.Furniture.Where(f => f.Stairs != null && !moved.Furniture.Contains(f) && storey > 0 && Math.Abs(Stairs.Top(f) - storeys[storey]) <= Stairs.Step && f.Size.Y + by > 0.1)
+                    .Select(f => Change.Replace(f, f.Resize(new Vec3(f.Size.X, f.Size.Y + by, f.Size.Z)).SetSizeAsOriginal())))
                 .Concat(moved.Lights.Select(l => Change.Replace(l, l with { Position = Up(l.Position) })))
                 .Concat(moved.Notes.Where(n => n.Furniture == null).Select(n => Change.Replace(n, n with { Position = Up(n.Position) }))).ToArray();
             return changes.Length == 0 || by == 0 ? null : new Edit { Changes = changes };
