@@ -12,15 +12,23 @@ namespace Vistara.Core
         /// Photos and nothing else. The photo program has to make another scan from them first.
         public static bool IsOnlyPhotos(Scan scan) => scan.Loose != null || (!scan.HasMesh && scan.Rooms.Count == 0 && scan.Frames.Count > 0);
 
+        /// A sensor measured the depth in the photos of a phone, so the surface can be built finer than the phone did.
+        /// Rooms are found by phones only: where photos became the scan, there is nothing more to get.
+        public static bool CanBeFiner(Scan scan) => scan.HasMesh && scan.Rooms.Count > 0 && scan.Frames.Any(f => f.Depth != null);
+
+        /// Of each piece. A flat has dozens, and a headset draws them all.
+        const int MostTriangles = 20_000;
+
         /// Writes the models to assets/ and returns everything as one step. The project does not change until the edit is applied.
         /// Rooms, materials and furniture get new ids, so a scan can be imported again next to the first result.
-        public static Edit Run(ProjectFolder folder, string scanId, IProgress<double>? progress = null, CancellationToken cancel = default)
+        /// Surface is a finer mesh.ply of the same scan, if there is one.
+        public static Edit Run(ProjectFolder folder, string scanId, IProgress<double>? progress = null, CancellationToken cancel = default, string? surface = null)
         {
             var scan = folder.LoadScan(scanId);
             if (!scan.HasMesh)
                 return Build(scan.Rooms, scan.Furniture.Select(Box).ToArray());
 
-            var mesh = Ply.Read(Path.Combine(folder.ScanFolder(scanId), Scan.Mesh));
+            var mesh = Ply.Read(surface ?? Path.Combine(folder.ScanFolder(scanId), Scan.Mesh));
             progress?.Report(0.1);
             var split = Splitter.Split(scan, mesh, new Within(progress, 0.1, 0.4), cancel);
             var coloring = scan.Frames.Count == 0 ? null
@@ -32,9 +40,10 @@ namespace Vistara.Core
                 var found = i < scan.Furniture.Count ? scan.Furniture[i] : null;
                 if (split.Pieces[i] is { } piece)
                 {
-                    var coloured = coloring?.Color(piece.Mesh, cancel: cancel);
+                    var light = Simplifier.Lighter(piece.Mesh, MostTriangles);
+                    var coloured = coloring?.Color(light, cancel: cancel);
                     using var model = new MemoryStream();
-                    Glb.Write(model, Upright(coloured?.Mesh ?? piece.Mesh, piece), coloured?.Png);
+                    Glb.Write(model, Upright(coloured?.Mesh ?? light, piece), coloured?.Png);
                     model.Position = 0;
                     furniture.Add(new Furniture
                     {

@@ -13,6 +13,8 @@ namespace Vistara.Core
         /// Side of the cells that say how far down the scan has seen.
         const float Cell = 0.05f;
         const float SmallHole = 0.15f;
+        /// This far from a border the surface says which way it faces there.
+        const float Rim = 0.08f;
 
         readonly List<Vector3> points = new List<Vector3>();
         readonly List<bool> touches = new List<bool>();
@@ -207,9 +209,8 @@ namespace Vistara.Core
             if (!points.Any(p => Math.Abs(face.Distance(p)) < 0.005f && face.Spans(p, 0.02f)))
                 return;
             var nearest = Nearest(face, surface, rooms);
-            var normals = new Vector3[points.Count];
-            for (var h = 0; h < corners.Count; h++)
-                normals[corners[h]] += Cross(h / 3);
+            var near = Enumerable.Range(0, classes.Count).ToLookup(t => Around(Middle(t)));
+            var facing = new Dictionary<int, bool>();
             foreach (var loop in Loops())
             {
                 if (Extent(loop) < SmallHole)
@@ -217,7 +218,7 @@ namespace Vistara.Core
                 var n = loop.Count;
                 var hidden = loop.Select(v => Away(v) && Front(v) && !(nearest.TryGetValue(CellAt(face, points[v]), out var d) && d < face.Seen(points[v]) - 0.08f)).ToArray();
                 // One cell more or less must not tear a side open.
-                hidden = hidden.Select((_, i) => Enumerable.Range(-3, 7).Count(k => hidden[((i + k) % n + n) % n]) >= 4 && Away(loop[i])).ToArray();
+                hidden = hidden.Select((_, i) => Mostly(loop, hidden, i) && Away(loop[i])).ToArray();
                 var below = new int[n];
                 for (var i = 0; i < n; i++)
                     if (hidden[i])
@@ -237,10 +238,46 @@ namespace Vistara.Core
                 }
             }
 
+            // What most of the border says around here. Fine triangles need more neighbours for the same length.
+            bool Mostly(List<int> loop, bool[] hidden, int i)
+            {
+                var (all, yes) = (1, hidden[i] ? 1 : 0);
+                foreach (var step in new[] { 1, loop.Count - 1 })
+                {
+                    var (way, at) = (0f, i);
+                    for (var k = 1; k < loop.Count / 2 && (k <= 3 || way < 0.12f); k++)
+                    {
+                        var next = (at + step) % loop.Count;
+                        way += (points[loop[next]] - points[loop[at]]).Length();
+                        at = next;
+                        all++;
+                        yes += hidden[at] ? 1 : 0;
+                    }
+                }
+                return yes * 2 > all;
+            }
+
             bool Away(int v) => face.Distance(points[v]) > 0.01f && face.Spans(points[v], 0.02f);
 
             // Only a front goes back to the wall. Where the scan shows a top or a side, it also shows where they end.
-            bool Front(int v) => face.Class == Shell.Floor || Vector3.Dot(Surface.Unit(normals[v]), face.Normal) > 0.3f;
+            // All triangles around count: the rim itself is ragged, and more so the finer the scan is.
+            bool Front(int v)
+            {
+                if (face.Class == Shell.Floor)
+                    return true;
+                if (facing.TryGetValue(v, out var known))
+                    return known;
+                var (sum, (x, y, z)) = (Vector3.Zero, Around(points[v]));
+                for (var n = 0; n < 27; n++)
+                    foreach (var t in near[(x + n % 3 - 1, y + n / 3 % 3 - 1, z + n / 9 - 1)])
+                        if ((Middle(t) - points[v]).LengthSquared() < Rim * Rim)
+                            sum += Cross(t);
+                return facing[v] = Vector3.Dot(Surface.Unit(sum), face.Normal) > 0.3f;
+            }
+
+            Vector3 Middle(int t) => (points[corners[t * 3]] + points[corners[t * 3 + 1]] + points[corners[t * 3 + 2]]) / 3;
+
+            static (int, int, int) Around(Vector3 p) => ((int)Math.Floor(p.X / Rim), (int)Math.Floor(p.Y / Rim), (int)Math.Floor(p.Z / Rim));
         }
 
         float Extent(List<int> loop)

@@ -375,7 +375,7 @@ namespace Vistara.Studio
                     Copy(scanFolder, made.ScanFolder(scan.Id));
                     // Photos become rooms once the project is open, like those a phone sends.
                     if (!Import.IsOnlyPhotos(scan))
-                        made.Save(made.Load().Apply(Import.Run(made, scan.Id, progress)));
+                        made.Save(made.Load().Apply(Rooms(made, scan.Id, progress)));
                 });
                 return Open(target);
             }
@@ -888,6 +888,34 @@ namespace Vistara.Studio
             loadingParts?.Cancel();
         }
 
+        /// The surface is built finer first, where the phone has measured depth.
+        static Edit Rooms(ProjectFolder from, string scan, IProgress<double> progress)
+        {
+            const double first = 0.2;
+            var surface = Import.CanBeFiner(from.LoadScan(scan)) ? PhotoScan.FinerSurface(from.ScanFolder(scan), from.Cache, p => progress.Report(p * first)) : null;
+            var before = surface == null ? 0 : first;
+            try
+            {
+                return Import.Run(from, scan, new After(progress, before), surface: surface);
+            }
+            finally
+            {
+                if (surface != null)
+                    File.Delete(surface);
+            }
+        }
+
+        /// Progress of the rest, once a share of the work is done.
+        sealed class After : IProgress<double>
+        {
+            readonly IProgress<double> whole;
+            readonly double before;
+
+            public After(IProgress<double> whole, double before) => (this.whole, this.before) = (whole, before);
+
+            public void Report(double value) => whole.Report(before + (1 - before) * value);
+        }
+
         /// A scan that a phone has sent becomes rooms and furniture beside what is there already.
         async void Take(string scan)
         {
@@ -902,7 +930,7 @@ namespace Vistara.Studio
                     (scan, Busy, Progress) = (RoomsOf(scan), "studio.importing", 0);
                 }
                 var progress = new Progress<double>(p => Progress = (float)p);
-                var edit = await Task.Run(() => Import.Run(from, scan, progress));
+                var edit = await Task.Run(() => Rooms(from, scan, progress));
                 if (into == server)
                 {
                     into.Shared.Edit(edit);

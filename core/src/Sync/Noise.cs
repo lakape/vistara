@@ -10,6 +10,7 @@ using Org.BouncyCastle.Crypto.Parameters;
 
 [assembly: InternalsVisibleTo("Vistara.Core.Test")]
 [assembly: InternalsVisibleTo("Vistara.App.Tests")]
+[assembly: InternalsVisibleTo("vistara-photos")]
 
 namespace Vistara.Core.Sync
 {

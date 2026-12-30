@@ -14,10 +14,11 @@ sealed class Volume
     readonly float[][] weights;
 
     /// Least is the weight a surface needs. A view from distance z adds 1 / z², and less if it sees the surface from the side.
-    public static (Vector3[] Vertices, int[] Triangles) Merge(IReadOnlyList<(DepthMap Map, float[] Depth)> views, float cell, float least, CancellationToken cancel) =>
-        new Volume(views, cell, cancel).Surface(least);
+    /// Below is a surface that counts where no view says anything else.
+    public static (Vector3[] Vertices, int[] Triangles) Merge(IReadOnlyList<(DepthMap Map, float[] Depth)> views, float cell, float least, CancellationToken cancel, Triangles? below = null) =>
+        new Volume(views, cell, least, below, cancel).Surface(least);
 
-    Volume(IReadOnlyList<(DepthMap Map, float[] Depth)> views, float cell, CancellationToken cancel)
+    Volume(IReadOnlyList<(DepthMap Map, float[] Depth)> views, float cell, float least, Triangles? below, CancellationToken cancel)
     {
         this.cell = cell;
         var band = cell * 3;
@@ -40,6 +41,19 @@ sealed class Volume
                 foreach (var block in touched)
                     index.TryAdd(block, 0);
         });
+        var under = new Dictionary<(int, int, int), List<int>>();
+        for (var t = 0; t < below?.Count; t++)
+        {
+            var (low, high) = below.Box(t);
+            foreach (var at in Triangles.Cells(low - new Vector3(band), high + new Vector3(band), Side * cell))
+            {
+                index.TryAdd(at, 0);
+                if (under.TryGetValue(at, out var list))
+                    list.Add(t);
+                else
+                    under[at] = [t];
+            }
+        }
         places = [.. index.Keys.Order()];
         for (var i = 0; i < places.Length; i++)
             index[places[i]] = i;
@@ -71,6 +85,13 @@ sealed class Volume
                     weight[k] += w;
                 }
             }
+            if (under.TryGetValue(places[i], out var near))
+                for (var k = 0; k < sum.Length; k++)
+                    if (below!.Apart(corner + new Vector3(k % Side, k / Side % Side, k / Side / Side) * cell, near) is var distance && MathF.Abs(distance) < band)
+                    {
+                        sum[k] += least * distance / band;
+                        weight[k] += least;
+                    }
             for (var k = 0; k < sum.Length; k++)
                 sum[k] /= MathF.Max(weight[k], 1e-12f);
             (distances[i], weights[i]) = (sum, weight);

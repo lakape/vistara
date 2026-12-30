@@ -56,6 +56,30 @@ namespace Vistara.Core
         }
 
         public int Count => corners.Length / 3;
+
+        /// A mesh without texture and with at most so many triangles. The classes go.
+        public static Mesh Lighter(Mesh mesh, int most)
+        {
+            if (mesh.Triangles.Length / 3 <= most)
+                return mesh;
+            var points = Surface.Points(mesh);
+            var simple = new Simplifier(points, new Vector2[points.Length], mesh.Triangles, new int[mesh.Triangles.Length / 3]);
+            simple.Run(most);
+            // Only the corners that are left.
+            var numbers = new Dictionary<int, int>();
+            var positions = new List<float>();
+            var triangles = Array.ConvertAll(simple.Corners, corner =>
+            {
+                if (!numbers.TryGetValue(simple.PointOf(corner), out var number))
+                {
+                    numbers[simple.PointOf(corner)] = number = numbers.Count;
+                    var place = simple.PlaceOf(corner);
+                    positions.AddRange(new[] { place.X, place.Y, place.Z });
+                }
+                return number;
+            });
+            return new Mesh(positions.ToArray(), triangles);
+        }
         public int[] Corners => corners;
         public int[] Materials => materials;
         public Vector3 PlaceOf(int corner) => places[pointOf[corner]];

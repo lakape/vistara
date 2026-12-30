@@ -16,24 +16,7 @@ namespace Vistara.Core
         /// The surface with fewer triangles and a texture, then moved by a matrix. Lengths count in metres.
         public static byte[] Write(Mesh mesh, int mostTriangles, int mostPixels, Colors colors, Matrix4x4 place)
         {
-            var points = Surface.Points(mesh);
-            if (mesh.Triangles.Length / 3 > mostTriangles)
-            {
-                var simple = new Simplifier(points, new Vector2[points.Length], mesh.Triangles, new int[mesh.Triangles.Length / 3]);
-                simple.Run(mostTriangles);
-                var numbers = new Dictionary<int, int>();
-                var kept = new List<Vector3>();
-                var corners = simple.Corners.Select(c =>
-                {
-                    if (!numbers.TryGetValue(simple.PointOf(c), out var at))
-                    {
-                        numbers[simple.PointOf(c)] = at = kept.Count;
-                        kept.Add(simple.PlaceOf(c));
-                    }
-                    return at;
-                }).ToArray();
-                (points, mesh) = (kept.ToArray(), new Mesh(Flat(kept), corners));
-            }
+            mesh = Simplifier.Lighter(mesh, mostTriangles);
             var atlas = new ColorAtlas(mesh, 0.001f, mostPixels);
             var (where, faces, pixels) = (new List<Vector3>(), new List<Vector3>(), new List<int>());
             for (var i = 0; i < atlas.Owner.Length; i++)

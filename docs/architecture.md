@@ -45,7 +45,9 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 ## Reconstruction
 
 - The iPhone reconstructs its own scan, so a room can be seen without a computer (*unproven* for whole homes).
-- The Studio rebuilds the same scan in higher quality from the original photos and depth.
+- The Studio builds the surface of a LiDAR scan again before it takes the rooms apart, with `photos/`: all depth pictures are merged at the places the phone noted, in cells of 2 cm. The phone builds its own while it is carried around, with triangles of a few centimetres. Its surface fills what no picture shows and says what is a wall or a table. A photo whose depth lies more than 6 cm beside it is left out. It takes a few seconds for a room, needs no download, and the scan itself is not changed. If it fails, the surface of the phone is used.
+  - Measured in 2 furnished rooms of a public dataset with laser depth, with a surface as coarse as a phone builds it: the median error falls from 2.7 and 3.3 cm to 2.3 and 2.2 cm, and 90 % of the surface is within 4.4 and 6.7 cm instead of 6.3 and 10.4 cm. The sensor itself is about 2 cm off, so smaller cells gain nothing. The depth network and COLMAP gained nothing either. What is thinner than the depth pictures can show, such as the pole of a lamp, goes missing.
+  - Pieces of a scan keep at most 20,000 triangles, so a finer scan is not heavier for a headset.
 - Devices that cannot reconstruct send their photos to the Studio, which does it for them.
 - `photos/` is a program of its own that turns ordinary photos into a scan ([how to use it](photos.md)):
   1. **Positions:** COLMAP (BSD) finds where each photo was taken. A phone without a depth sensor notes that itself, with ARKit. Then COLMAP only compares photos that can see the same and corrects the noted places, so no photo is lost, and size and the way up are known.
