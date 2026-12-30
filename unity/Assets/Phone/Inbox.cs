@@ -94,6 +94,18 @@ namespace Vistara.Phone
 #endif
         }
 
+        /// Opens the Android share sheet for an exported file.
+        public static bool Share(string path, string mime)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            using var activity = Activity();
+            using var door = new AndroidJavaClass("org.vistara.app.Door");
+            return door.CallStatic<bool>("share", activity, path, mime);
+#else
+            return File.Exists(path);
+#endif
+        }
+
         /// In pixels of the screen.
         public static int UnderKeyboard()
         {

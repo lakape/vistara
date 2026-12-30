@@ -75,6 +75,43 @@ public final class Door extends Activity {
             finish();
     }
 
+    /** Opens the Android share sheet for a 3D print file. Copies into internal cache/export so ExportProvider can serve it. */
+    static boolean share(Activity app, String path, String mime) {
+        try {
+            File source = new File(path);
+            if (!source.isFile())
+                return false;
+            String name = source.getName();
+            if (name.isEmpty() || name.contains("/") || name.contains("\\") || name.contains(".."))
+                return false;
+            File folder = new File(app.getCacheDir(), "export");
+            folder.mkdirs();
+            File[] old = folder.listFiles();
+            if (old != null)
+                for (File f : old)
+                    if (!f.getName().equals(name))
+                        f.delete();
+            File target = new File(folder, name);
+            if (!source.getCanonicalPath().equals(target.getCanonicalPath())) {
+                try (InputStream from = new FileInputStream(source); OutputStream to = new FileOutputStream(target)) {
+                    byte[] buffer = new byte[1 << 16];
+                    for (int read; (read = from.read(buffer)) > 0; to.write(buffer, 0, read)) { }
+                }
+            }
+            Uri uri = Uri.parse("content://" + app.getPackageName() + ".export/" + Uri.encode(name));
+            String type = mime != null && !mime.isEmpty() ? mime : "application/octet-stream";
+            Intent send = new Intent(Intent.ACTION_SEND)
+                .setType(type)
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(ClipData.newRawUri(name, uri));
+            app.startActivity(Intent.createChooser(send, name));
+            return true;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
     /** So many pixels of the screen lie under the keyboard. */
     static int underKeyboard(Activity app) {
         WindowInsets insets = app.getWindow().getDecorView().getRootWindowInsets();

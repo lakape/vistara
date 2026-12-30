@@ -33,3 +33,4 @@ All notable user-visible changes to this project are documented here.
 - Photos of a phone that noted where it took them become rooms in the right size, and none is left out. (#91)
 - The iPhone app explains how to scan and gives one hint at a time. Without LiDAR it scans with photos, and photos that are already on the iPhone can be sent too. Not yet tried on a real iPhone. (#90)
 - The Studio builds the surface of a LiDAR scan finer than the phone does: straight edges, small things and fewer holes. Not yet tried with a scan of a real iPhone. (#95)
+- Export scanned rooms, whole homes, storeys or single pieces of furniture directly as 3D printable `.3mf` and `.stl` files in the Studio and offline on iPhone and Android without the Studio. (#103)

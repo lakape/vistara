@@ -34,6 +34,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [x] A guide, hints while scanning, and scans without LiDAR from photos (#90)
 - [x] Write the scan format, and keep what an interrupted scan recorded (#5)
 - [x] Look at the scanned rooms in 3D, share and delete scans (#5)
+- [x] Export scans directly as 3D printable files (3MF and STL) without the Studio (#103)
 - [ ] Reconstruct on the iPhone and look at the result there
 - [x] Tell the iPhone when the disk of the Studio is full, and why the Studio refuses a scan (#61)
 - [x] Send the scan to the Studio over the local network (#16)
@@ -52,6 +53,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [x] WebP pictures, on their own and in 3D files (#70)
 - [x] Original size: a hint when an object differs from it, one click back to it, one click to make the current size the original (#18)
 - [x] Walk through the rooms in first person, with the eye height standing, sitting and as a child (#18)
+- [x] Export rooms, storeys or furniture as 3D printable files (3MF and STL) (#103)
 
 **AI assistant**
 
@@ -89,3 +91,4 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [x] See the rooms, walk through them and change them (#63)
 - [x] Furniture from the share menu: 3D files and product photos (#63)
 - [x] Send photos to the Studio for rooms (#64)
+- [x] Export rooms or furniture as 3D printable files (3MF and STL) without the Studio (#103)

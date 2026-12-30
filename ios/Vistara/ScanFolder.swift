@@ -44,7 +44,7 @@ struct ScanFolder: Identifiable, Hashable {
     /// Completes what a crash or an empty battery interrupted, and clears files left from sharing.
     static func recover(in root: URL = root) {
         for file in (try? files.contentsOfDirectory(at: .temporaryDirectory, includingPropertiesForKeys: nil)) ?? []
-        where file.pathExtension == "zip" {
+        where ["zip", "stl", "3mf"].contains(file.pathExtension) {
             try? files.removeItem(at: file)
         }
         // Only what the app recorded itself: finish() removes an empty folder, and the Files app can put anything here.
