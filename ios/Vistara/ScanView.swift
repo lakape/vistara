@@ -2,26 +2,41 @@ import AVFoundation
 import RoomPlan
 import SwiftUI
 
-/// The camera with one large button for the next step.
+/// Everything between *New scan* and the finished scan. The guide comes first if somebody has not seen it yet.
+struct ScanFlow: View {
+    let way: Way
+    @State var isGuiding: Bool
+    let onClose: (ScanFolder?) -> Void
+
+    @AppStorage("guide.seen") private var hasSeenGuide = false
+
+    var body: some View {
+        if isGuiding {
+            GuideView(way: way) {
+                hasSeenGuide = true
+                isGuiding = false
+            } onClose: { onClose(nil) }
+        } else {
+            ScanView(way: way, onClose: onClose)
+        }
+    }
+}
+
+/// Runs a scan and brings it on the screen.
 struct ScanView: View {
+    let way: Way
     let onClose: (ScanFolder?) -> Void
 
     @EnvironmentObject private var settings: Settings
     @Environment(\.scenePhase) private var phase
-    @State private var recorder: Recorder?
+    @State private var recording: Recording?
     @State private var problem: String?
-    @State private var askDiscard = false
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if let recorder {
-                Camera(view: recorder.view).ignoresSafeArea().accessibilityHidden(true)
-                VStack(spacing: 12) {
-                    top(recorder)
-                    Spacer()
-                    bottom(recorder)
-                }.padding()
+            if let recording {
+                ScanScreen(state: recording.state, isAlmostEmpty: { recording.isAlmostEmpty }, act: act) { Camera(view: recording.camera) }
             } else if let problem {
                 VStack(spacing: 24) {
                     Text(settings.text(problem)).multilineTextAlignment(.center).foregroundStyle(.white)
@@ -39,63 +54,36 @@ struct ScanView: View {
             // The phone loses its place in the background, so the scan ends here and is saved.
             if now == .background { finish() }
         }
-        .alert(settings.text("scan.discard.ask"), isPresented: $askDiscard) {
-            Button(settings.text("scan.discard"), role: .destructive) {
-                Task {
-                    await recorder?.discard()
-                    close(nil)
-                }
+    }
+
+    private func act(_ step: ScanStep) {
+        switch step {
+        case .endRoom: recording?.endRoom()
+        case .nextRoom: recording?.startRoom()
+        case .finish: finish()
+        case .close: close(recording?.saved)
+        case .discard:
+            Task {
+                await recording?.discard()
+                close(nil)
             }
-            Button(settings.text("scan.continue"), role: .cancel) {}
         }
-    }
-
-    private func top(_ recorder: Recorder) -> some View {
-        HStack(alignment: .top) {
-            Button { askDiscard = true } label: {
-                Image(systemName: "xmark").font(.title3.bold()).frame(width: 48, height: 48).background(.regularMaterial, in: .circle)
-            }
-            .accessibilityLabel(settings.text("scan.discard"))
-            .disabled(recorder.stage == .saving || recorder.stage == .finished)
-            Spacer()
-            Text(settings.text("scan.photos", ["count": "\(recorder.photos)"]))
-                .monospacedDigit().padding(.horizontal, 16).frame(minHeight: 48).background(.regularMaterial, in: .capsule)
-        }
-    }
-
-    @ViewBuilder private func bottom(_ recorder: Recorder) -> some View {
-        if let notice = recorder.notice { hint(settings.text(notice.rawValue)) }
-        switch recorder.stage {
-        case .scanning:
-            BigButton(settings.text("scan.room.end")) { recorder.endRoom() }
-        case .processing:
-            hint(settings.text("scan.room.processing"), busy: true)
-        case .roomDone:
-            hint(settings.text("scan.room.next.hint", ["count": "\(recorder.roomCount)"]))
-            BigButton(settings.text("scan.room.next"), prominent: false) { recorder.startRoom() }
-            BigButton(settings.text("scan.finish")) { finish() }
-        case .finished where recorder.hasEnded:
-            BigButton(settings.text("scan.close")) { close(recorder.saved) }
-        case .saving, .finished:
-            hint(settings.text("scan.saving"), busy: true)
-        }
-    }
-
-    private func hint(_ text: String, busy: Bool = false) -> some View {
-        HStack(spacing: 12) {
-            if busy { ProgressView() }
-            Text(text)
-        }
-        .padding().frame(maxWidth: .infinity).background(.regularMaterial, in: .rect(cornerRadius: 16))
-        .accessibilityElement(children: .combine)
     }
 
     private func start() async {
-        guard recorder == nil else { return }
+        guard recording == nil else { return }
         guard await AVCaptureDevice.requestAccess(for: .video) else { return problem = "scan.camera.denied" }
-        guard ScanFolder.freeSpace > Recorder.leastSpace else { return problem = "scan.full" }
+        guard ScanFolder.freeSpace > Recording.leastSpace else { return problem = "scan.full" }
+        guard let new = try? make() else { return problem = "scan.failed" }
+        recording = new
+        Awake.keep("scan", true)
+        new.startRoom()
+    }
+
+    private func make() throws -> Recording {
+        if way == .photos { return try PhotoRecorder() }
         let settings = settings
-        guard let new = try? Recorder(roomName: { room, number in
+        return try Recorder { room, number in
             switch room.sections.count == 1 ? room.sections[0].label : .unidentified {
             case .livingRoom: settings.text("room.living_room")
             case .bedroom: settings.text("room.bedroom")
@@ -104,17 +92,14 @@ struct ScanView: View {
             case .diningRoom: settings.text("room.dining_room")
             default: settings.text("room.number", ["number": "\(number)"])
             }
-        }) else { return problem = "scan.failed" }
-        recorder = new
-        Awake.keep("scan", true)
-        new.startRoom()
+        }
     }
 
     private func finish() {
-        guard let recorder, recorder.stage != .saving, recorder.stage != .finished else { return }
+        guard let recording, recording.state.stage != .saving, recording.state.stage != .finished else { return }
         Task {
-            await recorder.finish()
-            close(recorder.saved)
+            await recording.finish()
+            close(recording.saved)
         }
     }
 
@@ -124,10 +109,126 @@ struct ScanView: View {
     }
 }
 
-private struct Camera: UIViewRepresentable {
-    let view: RoomCaptureView
-    func makeUIView(context: Context) -> RoomCaptureView { view }
-    func updateUIView(_ view: RoomCaptureView, context: Context) {}
+/// What the user can choose during a scan.
+enum ScanStep { case endRoom, nextRoom, finish, close, discard }
+
+/// The camera, one hint and one large button for the next step.
+struct ScanScreen<Camera: View>: View {
+    let state: ScanState
+    let isAlmostEmpty: () -> Bool
+    let act: (ScanStep) -> Void
+    @ViewBuilder let camera: Camera
+
+    @EnvironmentObject private var settings: Settings
+    @State private var asksDiscard = false
+    @State private var asksEnd = false
+
+    var body: some View {
+        ZStack {
+            camera.ignoresSafeArea().accessibilityHidden(true)
+            VStack(spacing: 12) {
+                top
+                Spacer()
+                bottom
+            }.padding()
+        }
+        .animation(.default, value: state.hint)
+        .onChange(of: state.hint) { _, hint in
+            // Who cannot see the screen hears it.
+            if let hint { UIAccessibility.post(notification: .announcement, argument: settings.text(hint.rawValue)) }
+        }
+        .alert(settings.text("scan.discard.ask"), isPresented: $asksDiscard) {
+            Button(settings.text("scan.discard"), role: .destructive) { act(.discard) }
+            Button(settings.text("scan.continue"), role: .cancel) {}
+        }
+        .alert(settings.text("scan.room.few"), isPresented: $asksEnd) {
+            Button(settings.text("scan.room.end")) { act(.endRoom) }
+            Button(settings.text("scan.continue"), role: .cancel) {}
+        }
+    }
+
+    private var top: some View {
+        HStack(alignment: .top) {
+            Button { asksDiscard = true } label: {
+                Image(systemName: "xmark").font(.title3.bold()).frame(width: 48, height: 48).background(.regularMaterial, in: .circle)
+            }
+            .accessibilityLabel(settings.text("scan.discard"))
+            .disabled(state.stage == .saving || state.stage == .finished)
+            Spacer()
+            if state.way == .rooms || state.stage != .scanning {
+                Text(settings.text("scan.photos", ["count": "\(state.photos)"]))
+                    .monospacedDigit().padding(.horizontal, 16).frame(minHeight: 48).background(.regularMaterial, in: .capsule)
+            }
+        }
+    }
+
+    @ViewBuilder private var bottom: some View {
+        if let notice = state.notice { panel(settings.text(notice.rawValue)) }
+        if let hint = state.hint { panel(settings.text(hint.rawValue), image: hint.image).font(.title3.bold()).transition(.opacity) }
+        switch state.stage {
+        case .scanning:
+            if state.way == .photos { progress }
+            BigButton(settings.text("scan.room.end")) {
+                if isAlmostEmpty() { asksEnd = true } else { act(.endRoom) }
+            }
+        case .processing:
+            panel(settings.text("scan.room.processing"), busy: true)
+        case .roomDone:
+            panel(settings.text("scan.room.next.hint", ["count": "\(state.roomCount)"]))
+            BigButton(settings.text("scan.room.next"), prominent: false) { act(.nextRoom) }
+            BigButton(settings.text("scan.finish")) { act(.finish) }
+        case .finished where state.hasEnded:
+            BigButton(settings.text("scan.close")) { act(.close) }
+        case .saving, .finished:
+            panel(settings.text("scan.saving"), busy: true)
+        }
+    }
+
+    /// How far the photos of this room are.
+    private var progress: some View {
+        let isEnough = state.roomPhotos >= ScanState.enoughPhotos
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(settings.text(isEnough ? "scan.photos.enough" : "scan.photos.progress",
+                               ["count": "\(state.roomPhotos)", "all": "\(ScanState.enoughPhotos)"]))
+            ProgressView(value: Double(min(state.roomPhotos, ScanState.enoughPhotos)), total: Double(ScanState.enoughPhotos))
+                .accessibilityHidden(true)
+        }
+        .monospacedDigit()
+        .padding().frame(maxWidth: .infinity, alignment: .leading).background(.regularMaterial, in: .rect(cornerRadius: 16))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func panel(_ text: String, image: String? = nil, busy: Bool = false) -> some View {
+        HStack(spacing: 12) {
+            if busy { ProgressView() }
+            if let image { Image(systemName: image).accessibilityHidden(true) }
+            Text(text).frame(maxWidth: busy ? nil : .infinity, alignment: .leading)
+        }
+        .padding().frame(maxWidth: .infinity).background(.regularMaterial, in: .rect(cornerRadius: 16))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension Hint {
+    var image: String {
+        switch self {
+        case .start: "iphone"
+        case .walk, .sideways: "figure.walk"
+        case .slower: "tortoise.fill"
+        case .light: "lightbulb.fill"
+        case .closer: "arrow.up.left.and.arrow.down.right"
+        case .away: "arrow.down.right.and.arrow.up.left"
+        case .plain: "sofa.fill"
+        case .ceiling: "arrow.up"
+        case .back: "arrow.uturn.backward"
+        }
+    }
+}
+
+struct Camera: UIViewRepresentable {
+    let view: UIView
+    func makeUIView(context: Context) -> UIView { view }
+    func updateUIView(_ view: UIView, context: Context) {}
 }
 
 struct BigButton: View {
