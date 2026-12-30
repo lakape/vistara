@@ -25,3 +25,4 @@ All notable user-visible changes to this project are documented here.
 - Furniture from a link: the Studio and the Android app take the 3D file or the photo, the name and the size from the page of a shop. (#76)
 - The Studio makes a real 3D model of a piece from its product photo, on your own computer, also when the photo shows a furnished room. (#78, #81)
 - On headsets and phones the sun no longer shines through seams and distant walls. (#83)
+- The packages carry the licences of the PDF reader and of everything inside it. (#85)

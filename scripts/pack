@@ -41,16 +41,29 @@ notices() {
     mkdir -p "$1/Licenses/${package%@*}"
     cp "$file" "$1/Licenses/${package%@*}/"
   done < <(find unity/Assets/Plugins unity/Library/PackageCache -maxdepth 2 -type f \( -iname 'LICENSE*' -o -iname 'Third*Party*' \) ! -name '*.meta')
-  while IFS= read -r file; do
-    package=$(basename "$(dirname "$(dirname "$file")")")
+  local path version
+  while IFS= read -r path; do
+    package=${path%/*}
+    version=${path##*/}
     mkdir -p "$1/Licenses/$package"
-    cp "$file" "$1/Licenses/$package/"
+    find "${NUGET_PACKAGES:-$HOME/.nuget/packages}/$path" -maxdepth 1 -type f \( -iname 'LICENSE*' -o -iname 'Third*Party*' -o -iname '*NOTICE*' \) -exec cp {} "$1/Licenses/$package/" \;
+    case $package in
+    bblanchon.pdfium.*)
+      grep -qx "BUILD=${version##*.}" "$PDFIUM/VERSION" || {
+        echo "The PDFium in flake.nix is not $version." >&2
+        exit 1
+      }
+      cp -r "$PDFIUM/LICENSE" "$PDFIUM/licenses" "$1/Licenses/$package/"
+      ;;
+    stbimagesharp | stbimagewritesharp) echo "Public domain. https://github.com/StbSharp" >"$1/Licenses/$package/LICENSE.txt" ;;
+    esac
+    [[ -n $(ls -A "$1/Licenses/$package") ]] || {
+      echo "No licence found for $path." >&2
+      exit 1
+    }
   done < <(jq -r '(.libraries | to_entries[] | select(.value.type == "package") | .value.path),
     (.project.frameworks[].downloadDependencies[] | select(.name | startswith("Microsoft.NETCore.App.Runtime")) |
-      "\(.name | ascii_downcase)/\(.version | ltrimstr("[") | split(",")[0])")' photos/src/obj/project.assets.json |
-    while IFS= read -r path; do
-      find "${NUGET_PACKAGES:-$HOME/.nuget/packages}/$path" -maxdepth 1 -type f \( -iname 'LICENSE*' -o -iname 'Third*Party*' -o -iname '*NOTICE*' \)
-    done)
+      "\(.name | ascii_downcase)/\(.version | ltrimstr("[") | split(",")[0])")' photos/src/obj/project.assets.json)
   chmod -R u+w "$1/Licenses"
 }
 
