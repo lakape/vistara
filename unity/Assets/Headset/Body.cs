@@ -13,6 +13,7 @@ namespace Vistara.Headset
 
         Workbench work = null!;
         CharacterController feet = null!;
+        Feet walk = null!;
         Camera eye = null!;
         EyeHeight height;
         float lift;
@@ -43,9 +44,8 @@ namespace Vistara.Headset
             body.feet = new GameObject("Feet").AddComponent<CharacterController>();
             // Rays of the hands start inside of it.
             body.feet.gameObject.layer = LayerMask.NameToLayer("Ignore Raycast");
-            // Unity leaves out steps below 1 mm otherwise. At a high frame rate every step is that short.
-            body.feet.minMoveDistance = 0;
-            (body.feet.radius, body.feet.height, body.feet.center, body.feet.stepOffset) = (0.2f, 1.5f, Vector3.up * 0.8f, 0.1f);
+            (body.feet.height, body.feet.center) = (1.5f, Vector3.up * 0.8f);
+            body.walk = new Feet(body.feet);
             body.Height = EyeHeight.Standing;
             return body;
         }
@@ -112,7 +112,7 @@ namespace Vistara.Headset
                 feet.enabled = false;
                 feet.transform.position = from;
                 feet.enabled = true;
-                feet.Move(way);
+                walk.Move(way, seconds);
                 var to = feet.transform.position;
                 if (Stairs.Ground(work.Project, from.ToVistara(), to.ToVistara()) != null)
                     StandAt(new Vector3(to.x, from.y, to.z));

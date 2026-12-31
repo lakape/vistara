@@ -200,7 +200,7 @@ namespace Vistara.Headset
                     var part = hit.collider.GetComponentInParent<PartRef>();
                     var isStep = part != null && hit.normal.y > 0.9f && work.Project.Furniture.Any(f => f.Id == part.Id && f.Stairs != null);
                     canJump = (isStep || part is { IsSurface: true, Area: PaintArea.Floor })
-                        && !Physics.CheckCapsule(hit.point + Vector3.up * 0.3f, hit.point + Vector3.up * 1.5f, 0.2f, isStep ? Physics.DefaultRaycastLayers & ~(1 << ProjectView.Passable) : Physics.DefaultRaycastLayers);
+                        && !Physics.CheckCapsule(hit.point + Vector3.up * 0.3f, hit.point + Vector3.up * 1.5f, Feet.Radius, isStep ? Physics.DefaultRaycastLayers & ~(1 << ProjectView.Passable) : Physics.DefaultRaycastLayers);
                     target = hit.point;
                     break;
                 }
