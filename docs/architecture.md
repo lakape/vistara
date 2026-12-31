@@ -77,6 +77,8 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 - An edit holds the changed parts before and after. Undo and sync use the same edits, and undo leaves what someone else changed since.
 - The Studio holds the valid state. When two devices change the same object, the last change wins, and an object someone is holding is locked for the others.
 - A headset keeps a copy, works without the Studio and syncs later. [sync.md](sync.md) has the protocol.
+- A change shows on the other side within 0.2 seconds. Measured on one computer with 10 rooms and 200 pieces, 72 pictures a second and the encrypted connection: 4 to 24 ms in the median and 66 ms at worst, and 59 to 65 ms and 77 ms if the line takes 50 ms. Real Wi-Fi, the slower processor of a headset and the time until its display lights up come on top and are *unproven*.
+  `VISTARA_SYNC_REPORT=<file>` with the play test `SyncTimeTest` measures it again.
 - `sync.json` in a project folder has the id of the project. On a device that is not the Studio it also has the last state and the edits that are still to be sent, in place of `project.json`.
 
 ## Privacy
