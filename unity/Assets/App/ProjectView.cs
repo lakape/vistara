@@ -52,6 +52,8 @@ namespace Vistara.App
 
         /// Rays meet what is on this layer, but nobody walks against it: the steps of stairs and open doors.
         public const int Passable = 1;
+        /// Furniture. Feet get through it when they have to.
+        public const int Movable = 4;
 
         AppAssets assets = null!;
         ProjectFolder? folder;
@@ -254,7 +256,7 @@ namespace Vistara.App
             {
                 if (root != null)
                     Discard(root);
-                root = new GameObject("Furniture");
+                root = new GameObject("Furniture") { layer = Movable };
                 root.transform.SetParent(transform);
                 root.AddComponent<PartRef>().Id = furniture.Id;
                 root.AddComponent<BoxCollider>();

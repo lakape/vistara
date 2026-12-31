@@ -9,13 +9,13 @@ namespace Vistara.App
     /// The camera: around the home from outside, or through it on foot.
     public sealed class Rig : MonoBehaviour
     {
-        const float Radius = 0.2f;
         /// The right side is positive x of the home, the lower side positive z.
         public static readonly Quaternion Down = Quaternion.Euler(90, 180, 0);
         static readonly float HalfHeight = Mathf.Tan(20 * Mathf.Deg2Rad);
 
         Camera eye = null!;
         CharacterController body = null!;
+        Feet feet = null!;
         Workbench app = null!;
         Vector3 target;
         float distance = 10, yaw = 35, pitch = 50;
@@ -41,7 +41,8 @@ namespace Vistara.App
             // Rays of the tape measure go through the user.
             rig.gameObject.layer = LayerMask.NameToLayer("Ignore Raycast");
             rig.body = rig.gameObject.AddComponent<CharacterController>();
-            (rig.body.radius, rig.body.height, rig.body.stepOffset, rig.body.minMoveDistance, rig.body.enabled) = (Radius, 1.5f, 0.1f, 0, false);
+            (rig.body.height, rig.body.enabled) = (1.5f, false);
+            rig.feet = new Feet(rig.body);
             rig.eye = new GameObject("Eye") { tag = "MainCamera" }.AddComponent<Camera>();
             rig.eye.nearClipPlane = 0.05f;
             rig.eye.farClipPlane = 200;
@@ -246,15 +247,15 @@ namespace Vistara.App
             // 1.3 m/s is a normal walk.
             var move = Quaternion.Euler(0, look.eulerAngles.y, 0) * new Vector3(direction.x, 0, direction.y) * ((fast ? 3f : 1.3f) * seconds);
             // Along the side of the stairs, if not into it.
-            if (!Go(move) && !Go(Vector3.right * move.x))
-                Go(Vector3.forward * move.z);
+            if (!Go(move, seconds) && !Go(Vector3.right * move.x, seconds))
+                Go(Vector3.forward * move.z, seconds);
             Place();
         }
 
-        bool Go(Vector3 move)
+        bool Go(Vector3 move, float seconds)
         {
             var from = transform.position;
-            body.Move(move);
+            feet.Move(move, seconds);
             var to = transform.position;
             var ground = Stairs.Ground(app.Project, from.ToVistara(), to.ToVistara());
             body.enabled = false;

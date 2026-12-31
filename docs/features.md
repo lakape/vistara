@@ -26,7 +26,7 @@ Planned features are in [plan.md](plan.md).
 
 **Overview.** Click something to change it, drag furniture to move it. Dragging beside it turns the view, scrolling zooms, the middle button pans. Walls are only drawn from the inside, so no wall is ever in the way.
 
-**Walk.** `W` `A` `S` `D` or the arrow keys, `Shift` to go faster. Furniture and walls stop you, so a passage that is too narrow shows. The eye height can be standing, sitting or that of a child.
+**Walk.** `W` `A` `S` `D` or the arrow keys, `Shift` to go faster. Walls stop you. Furniture stops you for a moment, so that a gap below 22 cm shows. Keep walking, and you go through it. The eye height can be standing, sitting or that of a child.
 
 | Key | |
 | --- | --- |
@@ -125,7 +125,7 @@ Only programs on this computer that have the key get in. The Studio itself sends
 | One, on the chosen piece | Move it |
 | One, anywhere else | Look around |
 | Two | Move the picture and zoom, in the overview |
-| Round button at the lower left | Walk. Furniture and walls stop you |
+| Round button at the lower left | Walk. Walls stop you, furniture for a moment |
 
 **Furniture from other apps.** In a browser, a shop or the gallery, choose *Share* and then *Vistara*. A `.glb` file becomes a piece in its real size, a picture asks for the size that the shop gives. *Add furniture* in the app opens files on the phone. The copy of a picture has no place and no camera data in it. The link of a page works like in the Studio.
 
@@ -139,7 +139,7 @@ Only programs on this computer that have the key get in. The Studio itself sends
 
 | Control | |
 | --- | --- |
-| Left stick | Walk. Furniture and walls stop you |
+| Left stick | Walk. Walls stop you, furniture for a moment |
 | Right stick, sideways | Turn by 30° |
 | Right stick, forward | Aim, let go to jump there |
 | Trigger | Choose what the ray points at, press buttons |
