@@ -146,7 +146,12 @@ namespace Vistara.Core
         static bool Between(double n, double low, double high) => n >= low && n <= high;
         static bool Unit(Rotation r) => Math.Abs(r.X * r.X + r.Y * r.Y + r.Z * r.Z + r.W * r.W - 1) < 0.001;
 
-        static void Require(bool holds, Part part, string problem) => Require(holds, $"{part.GetType().Name} {part.Id}", problem);
+        /// The text is only made when it is needed: this runs for every part of a home in every picture while something moves.
+        static void Require(bool holds, Part part, string problem)
+        {
+            if (!holds)
+                Require(false, $"{part.GetType().Name} {part.Id}", problem);
+        }
 
         static void Require(bool holds, string where, string problem)
         {

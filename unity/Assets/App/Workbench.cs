@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.UIElements;
 using Vistara.Core;
@@ -29,6 +30,7 @@ namespace Vistara.App
         Warnings warnings = null!;
         Pins pins = null!;
         (Project? Project, float At, IReadOnlyList<Finding> Found) problems = (null, 0, Array.Empty<Finding>());
+        Task<IReadOnlyList<Finding>>? checking;
         int? highest;
         bool seesOutside;
 
@@ -153,15 +155,27 @@ namespace Vistara.App
             set => PlayerPrefs.SetInt("axes", value ? 1 : 0);
         }
 
-        /// What does not fit, also while a piece is being moved. At most 10 times a second, as a headset has little time for it.
+        /// What does not fit, also while a piece is being moved. Worked out beside the pictures and at most 10 times a second: in a large home it takes longer than a picture may.
         public IReadOnlyList<Finding> Problems
         {
             get
             {
                 if (!ShowsProblems)
                     return Array.Empty<Finding>();
-                if (!ReferenceEquals(problems.Project, shown) && Time.unscaledTime > problems.At + 0.1f)
-                    problems = (shown, Time.unscaledTime, Checks.Find(shown));
+                if (checking is { IsCompleted: true } done)
+                {
+                    checking = null;
+                    if (done.Status == TaskStatus.RanToCompletion)
+                        problems.Found = done.Result;
+                    else
+                        Debug.LogException(done.Exception);
+                }
+                if (checking == null && !ReferenceEquals(problems.Project, shown) && Time.unscaledTime > problems.At + 0.1f)
+                {
+                    var project = shown;
+                    (problems.Project, problems.At) = (project, Time.unscaledTime);
+                    checking = Task.Run(() => Checks.Find(project));
+                }
                 return problems.Found;
             }
         }
@@ -223,6 +237,7 @@ namespace Vistara.App
             if (view != null)
                 view.Clear();
             (PlacesNote, Missing, ShowsOutside) = (false, default, false);
+            (problems, checking) = ((null, 0, Array.Empty<Finding>()), null);
             if (Tape != null)
                 Tape.IsOn = false;
         }
