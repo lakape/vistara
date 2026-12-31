@@ -118,7 +118,8 @@ namespace Vistara.App
         /// Never seen: overlaps the neighbouring walls, the floor and the ceiling, so that no sun shines through the seams.
         public static UnityEngine.Mesh Shade(Room room, Wall wall)
         {
-            const float behind = 0.07f, over = 0.15f;
+            // Closer to the wall the shadow of a headset, with points of 2 cm, lets a low sun in along the floor.
+            const float behind = 0.12f, over = 0.2f;
             var (start, along, length, inward) = Frame(room, wall);
             var height = (float)room.Height;
             var build = new Builder();
