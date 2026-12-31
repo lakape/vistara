@@ -127,7 +127,8 @@ namespace Vistara.App
         internal sealed class Pictures : ImportAddonInstance, IDefaultImageFormatLoader
         {
             readonly string cache;
-            public Pictures(string cache) => this.cache = cache;
+            readonly CancellationToken stop;
+            public Pictures(string cache, CancellationToken stop) => (this.cache, this.stop) = (cache, stop);
 
             public bool IsAbleToLoad(ImageFormat format) => format == ImageFormat.Png || format == ImageFormat.Jpeg;
             public bool IsAbleToLoad(ReadOnlySpan<byte> data) => data.Length > 26 && ((data[0] == 0x89 && data[1] == 'P') || (data[0] == 0xFF && data[1] == 0xD8));
@@ -136,7 +137,20 @@ namespace Vistara.App
             public override void Inject(IInstantiator instantiator) { }
             public override void Dispose() { }
 
-            public async Task<ImageResult> LoadImage(NativeArray<byte>.ReadOnly data, bool linear, bool readable, bool mipmaps, CancellationToken stop)
+            public async Task<ImageResult> LoadImage(NativeArray<byte>.ReadOnly data, bool linear, bool readable, bool mipmaps, CancellationToken _)
+            {
+                try
+                {
+                    return new ImageResult(await Load(data, linear));
+                }
+                catch (OperationCanceledException)
+                {
+                    // The reader comes to its end without the picture, and gives back what it has taken.
+                    return ImageResult.Null;
+                }
+            }
+
+            async Task<Texture2D> Load(NativeArray<byte>.ReadOnly data, bool linear)
             {
                 stop.ThrowIfCancellationRequested();
                 var (bytes, length) = (Spare.Take(data.Length), data.Length);
@@ -165,7 +179,7 @@ namespace Vistara.App
                 var picture = new Texture2D(light.Width, light.Height, format, true, linear, true) { anisoLevel = 4 };
                 picture.LoadRawTextureData(light.Levels);
                 picture.Apply(false, true);
-                return new ImageResult(picture);
+                return picture;
             }
 
             string FileOf(byte[] bytes, int length)

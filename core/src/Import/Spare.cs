@@ -13,6 +13,11 @@ namespace Vistara.Core
         /// At least of this size, with anything in it.
         public static byte[] Take(int size)
         {
+            // Files are nearly of the same size. A little more room, and the array of the last one fits.
+            var step = 1 << 16;
+            while (step < size / 8)
+                step *= 2;
+            size = (size + step - 1) / step * step;
             lock (Free)
             {
                 var found = Free.Where(a => a.Length >= size).OrderBy(a => a.Length).FirstOrDefault();

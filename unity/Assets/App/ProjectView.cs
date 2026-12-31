@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using GLTFast;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Vistara.Core;
@@ -374,7 +375,8 @@ namespace Vistara.App
             await reader.WaitAsync(stop);
             try
             {
-                var model = await Read((gltf, settings) => gltf.LoadFile(file, null, settings, stop), LightModels.IsOn ? cache : null);
+                using var bytes = await Aside.Run(() => Bytes(file), stop);
+                var model = await Read((gltf, settings) => gltf.Load(bytes.AsReadOnly(), null, settings), LightModels.IsOn ? new LightModels.Pictures(cache, stop) : null);
                 await Task.Yield();
                 if (stop.IsCancellationRequested)
                 {
@@ -391,19 +393,33 @@ namespace Vistara.App
             }
         }
 
-        /// Cache is where light pictures are kept, or null to load them as they are.
-        async Task<GltfImport?> Read(Func<GltfImport, ImportSettings, Task<bool>> load, string? cache = null)
+        /// Not in the memory of C#, which would stop the picture to make room for it.
+        static NativeArray<byte> Bytes(string file)
+        {
+            using var stream = File.OpenRead(file);
+            var bytes = new NativeArray<byte>((int)stream.Length, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            for (var at = 0; at < bytes.Length;)
+            {
+                var read = stream.Read(bytes.AsSpan()[at..]);
+                if (read == 0)
+                {
+                    bytes.Dispose();
+                    throw new EndOfStreamException();
+                }
+                at += read;
+            }
+            return bytes;
+        }
+
+        /// Without pictures of its own it shows them as they are in the file.
+        async Task<GltfImport?> Read(Func<GltfImport, ImportSettings, Task<bool>> load, LightModels.Pictures? pictures = null)
         {
             var gltf = new GltfImport(new NoDownloads(), materialGenerator: new ModelMaterials(assets));
-            if (cache != null)
-                new LightModels.Pictures(cache).Inject(gltf);
+            pictures?.Inject(gltf);
             try
             {
                 if (await load(gltf, new ImportSettings { GenerateMipMaps = true, AnisotropicFilterLevel = 4 }))
                     return gltf;
-            }
-            catch (OperationCanceledException)
-            {
             }
             catch (Exception e)
             {
