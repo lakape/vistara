@@ -12,9 +12,12 @@ namespace Vistara.Core
     {
         /// Values of Owner besides the index of a piece.
         public const int InShell = -1, Loose = -2;
+        const int Outside = -3;
 
         /// How far a piece may grow beyond its box.
         const float Grow = 0.12f;
+        /// Less than this beyond its box a surface is the piece's own. The boxes of a device are a few centimetres off.
+        const float Own = 0.05f;
         /// Larger than this is a piece of its own. Smaller things stay with the piece they stand on.
         const float OwnPiece = 0.3f;
         /// Paths over the surface longer than this do not reach a piece.
@@ -24,6 +27,8 @@ namespace Vistara.Core
         const float Beyond = 0.25f;
         /// Smaller than this and without a connection to anything it is noise, like the shreds around a chair.
         const float Shred = 0.015f;
+        /// Less surface than this does not make a piece that the device has missed.
+        const float Scrap = 0.2f;
 
         public sealed class Result
         {
@@ -78,8 +83,15 @@ namespace Vistara.Core
             Spread(surface, normals, classes, boxes, rooms, owner);
             Report(0.5);
             Tidy(surface, owner, rooms, distance);
-            var count = Leftovers(surface, normals, classes, boxes, rooms, owner, distance);
+            // What the scan saw through a window or a door hangs on what is left at the wall, and belongs to nothing in the room.
+            for (var t = 0; t < owner.Length; t++)
+                if (rooms[t] < 0)
+                    owner[t] = Outside;
+            var count = Leftovers(surface, normals, classes, boxes, rooms, owner, distance, shell);
             Tidy(surface, owner, rooms, distance);
+            for (var t = 0; t < owner.Length; t++)
+                if (owner[t] == Outside)
+                    owner[t] = Loose;
             Shreds(surface, owner, boxes);
             Report(0.6);
 
@@ -133,6 +145,8 @@ namespace Vistara.Core
             public bool HasLegs { get; }
             public float Yaw { get; }
             public float Volume { get; }
+            /// Half way up.
+            public float Middle => centre.Y;
             public byte Class { get; }
 
             /// Negative inside.
@@ -282,7 +296,7 @@ namespace Vistara.Core
         sealed class Rest
         {
             public Vector3 Low = new Vector3(float.MaxValue), High = new Vector3(float.MinValue);
-            public float Area, Far, Openings;
+            public float Area, Far, Openings, AtWall, Top;
             public int Owner = Loose;
             public float[]? InBox;
 
@@ -299,7 +313,7 @@ namespace Vistara.Core
         }
 
         /// What no box explains: a missed piece, a thing on a table, or noise. Returns the number of pieces.
-        static int Leftovers(Surface surface, Vector3[] normals, byte[] classes, Box[] boxes, int[] rooms, int[] owner, float[] distance)
+        static int Leftovers(Surface surface, Vector3[] normals, byte[] classes, Box[] boxes, int[] rooms, int[] owner, float[] distance, Shell shell)
         {
             var (group, count) = surface.Groups(owner);
             var rests = new Rest?[count];
@@ -311,6 +325,9 @@ namespace Vistara.Core
                 var (p, area) = (surface.Centers[t], surface.Areas[t]);
                 (rest.Low, rest.High, rest.Area) = (Vector3.Min(rest.Low, p), Vector3.Max(rest.High, p), rest.Area + area);
                 rest.Far = Math.Max(rest.Far, distance[t]);
+                rest.Top = shell.Spaces[rooms[t]].Top;
+                if (shell.Spaces[rooms[t]].Inside(p) < 0.25f)
+                    rest.AtWall += area;
                 if (classes[t] == Shell.Door || classes[t] == Shell.Window)
                     rest.Openings += area;
                 for (var i = 0; i < boxes.Length; i++)
@@ -364,10 +381,48 @@ namespace Vistara.Core
                 rest.Owner = parent?.Owner ?? next++;
                 missed.Add(rest);
             }
+            var numbers = new Dictionary<int, int>();
+            foreach (var piece in missed.GroupBy(r => r.Owner))
+                if (boxes.Length == 0 || piece.Sum(r => r.Area) >= Scrap && !AtCeiling(piece.ToArray()))
+                    numbers[piece.Key] = boxes.Length + numbers.Count;
+            foreach (var rest in missed)
+                rest.Owner = numbers.TryGetValue(rest.Owner, out var number) ? number : Loose;
+            // A small thing on a shelf is not a piece, but it goes with the shelf.
+            foreach (var ((g, piece), (all, _)) in touch.OrderBy(x => x.Value.all).Select(x => (x.Key, x.Value)))
+                if (rests[g] is { } rest && missed.Contains(rest) && (rest.Owner == Loose || rest.Owner < boxes.Length) && rest.Area < Scrap && all >= 8 && rest.Low.Y > boxes[piece].Middle)
+                    rest.Owner = piece;
+            next = boxes.Length + numbers.Count;
             for (var t = 0; t < owner.Length; t++)
                 if (rests[group[t]] != null)
                     owner[t] = rests[group[t]]!.Owner;
+            GiveBack(surface, normals, boxes, owner);
             return boxes.Length > 0 ? next : Heights.Part(surface, owner, next);
+        }
+
+        /// Whether it runs along the ceiling: a rail or a pipe at the wall, a beam anywhere. A lamp hangs lower, or is shorter.
+        static bool AtCeiling(Rest[] piece)
+        {
+            var low = piece.Min(r => r.Low.Y - r.Top);
+            return low > -0.45f && piece.Sum(r => r.AtWall) > piece.Sum(r => r.Area) * 0.4f || low > -0.2f && piece.Max(r => r.Largest) > 1;
+        }
+
+        /// Every found piece has grown a little beyond its box, also into a neighbour that the device has missed. The neighbour gets that back
+        /// as far as its surface goes on without a fold.
+        static void GiveBack(Surface surface, Vector3[] normals, Box[] boxes, int[] owner)
+        {
+            var open = new Queue<int>(Enumerable.Range(0, owner.Length).Where(t => owner[t] >= boxes.Length));
+            while (open.Count > 0)
+            {
+                var t = open.Dequeue();
+                for (var h = t * 3; h < t * 3 + 3; h++)
+                {
+                    var to = surface.Twins[h] / 3;
+                    if (surface.Twins[h] < 0 || owner[to] < 0 || owner[to] >= boxes.Length || boxes[owner[to]].Distance(surface.Centers[to]) < Own || Fold(surface, normals, t, to) > 0.1f)
+                        continue;
+                    owner[to] = owner[t];
+                    open.Enqueue(to);
+                }
+            }
         }
     }
 }
