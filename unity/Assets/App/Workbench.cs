@@ -40,6 +40,8 @@ namespace Vistara.App
         /// With what is being changed right now.
         public Project Project => shown;
         public bool IsLoading => view.Loading > 0;
+        /// How many pieces are ready while a home is being prepared.
+        public (int Done, int All) Preparing => view.Pieces;
         public bool HasPreview => pending != null;
         public bool IsOpen => Shared != null;
         public Tape Tape { get; private set; } = null!;

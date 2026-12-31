@@ -120,7 +120,7 @@ namespace Vistara.Phone
             axes.Update();
             if (isHidden)
                 Reveal(writing!);
-            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, app.Storey, (settings, isOpen, asks, sends, prints, printCard.Revision), app.Shipping is { } way ? (way.Count, (int)(way.Done * 100)) : (0, 0), app.Busy, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.Places, app.Missing.Kind, app.Tape.IsDone ? app.Tape.Metres : null, Typing, app.Typed);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, app.Storey, (settings, isOpen, asks, sends, prints, printCard.Revision), app.Shipping is { } way ? (way.Count, (int)(way.Done * 100)) : (0, 0), app.Busy, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.Places, app.Missing.Kind, app.Preparing, app.Tape.IsDone ? app.Tape.Metres : null, Typing, app.Typed);
             if (IsUsed || (!changed && state.Equals(drawn)))
                 return;
             (drawn, changed) = (state, false);
@@ -165,6 +165,7 @@ namespace Vistara.Phone
                 foot.Add(new Label(Texts.Get("phone.photos.sending", ("count", way.Count.ToString(Texts.Culture)))));
                 foot.Add(new ProgressBar { value = (float)way.Done * 100 });
             }
+            AddPreparing(foot);
             Button(bar, settings ? "settings.done" : "settings.title", () => settings = !settings);
             Button(head, "studio.undo", app.Undo);
             Button(head, "studio.redo", app.Redo);

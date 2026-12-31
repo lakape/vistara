@@ -26,13 +26,22 @@ namespace Vistara.Core
             if (width > MaxSide || height > MaxSide || (long)width * height > MaxPixels)
                 throw new FormatException("Photo is too large.");
             var bytes = ReadFile(file);
+            return ReadJpeg(bytes, bytes.Length, (width, height));
+        }
+
+        /// Of any size, unless one is given.
+        public static Picture ReadJpeg(byte[] bytes, int length, (int, int)? size = null)
+        {
             try
             {
                 var jpeg = new jpeg_decompress_struct(new Strict());
-                jpeg.jpeg_stdio_src(new MemoryStream(bytes, false));
+                jpeg.jpeg_stdio_src(new MemoryStream(bytes, 0, length, false));
                 jpeg.jpeg_read_header(true);
-                if (jpeg.Image_width != width || jpeg.Image_height != height)
+                var (width, height) = (jpeg.Image_width, jpeg.Image_height);
+                if (size != null && size != (width, height))
                     throw new FormatException("Photo has another size than the scan says.");
+                if (width > MaxSide || height > MaxSide || (long)width * height > MaxPixels)
+                    throw new FormatException("Photo is too large.");
                 jpeg.Out_color_space = J_COLOR_SPACE.JCS_RGB;
                 jpeg.jpeg_start_decompress();
                 if (jpeg.Output_width != width || jpeg.Output_height != height || jpeg.Output_components != 3)
@@ -72,73 +81,92 @@ namespace Vistara.Core
         public static ushort[] ReadDepth(string file, out int width, out int height)
         {
             var bytes = ReadFile(file);
-            width = height = 0;
-            var data = new MemoryStream();
+            var raw = ReadPng(bytes, bytes.Length, "Depth", true, out width, out height, out _);
+            var depth = new ushort[width * height];
+            for (var i = 0; i < depth.Length; i++)
+                depth[i] = (ushort)(raw[2 * i] << 8 | raw[2 * i + 1]);
+            Spare.Give(raw);
+            return depth;
+        }
+
+        /// The bytes of the pixels, rows from the top: 16 bit grey for a depth, otherwise red, green, blue and perhaps alpha with 8 bit. Not interlaced. The array is a spare one and can be longer.
+        public static byte[] ReadPng(byte[] bytes, int size, string name, bool isDepth, out int width, out int height, out int step)
+        {
+            width = height = step = 0;
+            var (packed, count) = (Spare.Take(size), 0);
             var ended = false;
-            if (bytes.Length < 8 || !bytes.AsSpan(0, 8).SequenceEqual(Signature))
-                throw new FormatException("Depth is not a PNG.");
-            for (var at = 8; at < bytes.Length && !ended;)
+            if (size < 8 || !bytes.AsSpan(0, 8).SequenceEqual(Signature))
+                throw new FormatException(name + " is not a PNG.");
+            for (var at = 8; at < size && !ended;)
             {
-                if (at + 12 > bytes.Length)
-                    throw new FormatException("Depth is cut off.");
+                if (at + 12 > size)
+                    throw new FormatException(name + " is cut off.");
                 long length = Number(bytes, at);
-                if (length > bytes.Length - at - 12)
-                    throw new FormatException("Depth is cut off.");
+                if (length > size - at - 12)
+                    throw new FormatException(name + " is cut off.");
                 var n = (int)length;
                 if (Crc(bytes, at + 4, n + 4) != Number(bytes, at + 8 + n))
-                    throw new FormatException("Depth is damaged.");
+                    throw new FormatException(name + " is damaged.");
                 var kind = Number(bytes, at + 4);
                 if (kind == Kind("IHDR"))
                 {
                     if (n != 13 || Number(bytes, at + 8) > MaxSide || Number(bytes, at + 12) > MaxSide)
-                        throw new FormatException("Depth has a wrong size.");
+                        throw new FormatException(name + " has a wrong size.");
                     (width, height) = ((int)Number(bytes, at + 8), (int)Number(bytes, at + 12));
-                    if (bytes[at + 16] != 16 || bytes[at + 17] != 0 || bytes[at + 20] != 0)
-                        throw new FormatException("Depth is not 16 bit grey.");
+                    step = (bytes[at + 16], bytes[at + 17]) switch { (16, 0) => 2, (8, 2) => 3, (8, 6) => 4, _ => 0 };
+                    if (step == 0 || isDepth != (step == 2) || bytes[at + 20] != 0)
+                        throw new FormatException(name + " is of another kind.");
                 }
+                else if (kind == Kind("tRNS") && !isDepth)
+                    throw new FormatException(name + " is of another kind.");
                 else if (kind == Kind("IDAT"))
-                    data.Write(bytes, at + 8, n);
+                {
+                    Buffer.BlockCopy(bytes, at + 8, packed, count, n);
+                    count += n;
+                }
                 else if (kind == Kind("IEND"))
                     ended = true;
                 at += n + 12;
             }
             // Deflate shrinks at most 1032 times, so a small file cannot ask for much memory.
-            var stride = width * 2 + 1;
-            if (!ended || width == 0 || height == 0 || (long)stride * height > data.Length * 1032)
-                throw new FormatException("Depth is cut off.");
-            var raw = new byte[stride * height];
+            var stride = width * step;
+            if (!ended || width == 0 || height == 0 || (stride + 1L) * height > count * 1032L)
+                throw new FormatException(name + " is cut off.");
+            if ((long)width * height > MaxPixels)
+                throw new FormatException(name + " is too large.");
+            var pixels = Spare.Take(stride * height);
+            // Each row comes after a byte that says how it was filtered.
+            var (row, above) = (new byte[stride + 1], new byte[stride]);
             try
             {
-                data.Position = 2;
-                using var inflate = new DeflateStream(data, CompressionMode.Decompress);
-                for (var at = 0; at < raw.Length;)
+                using var inflate = new DeflateStream(new MemoryStream(packed, 2, Math.Max(0, count - 2)), CompressionMode.Decompress);
+                for (var y = 0; y < height; y++)
                 {
-                    var read = inflate.Read(raw, at, raw.Length - at);
-                    if (read == 0)
-                        throw new FormatException("Depth is cut off.");
-                    at += read;
+                    for (var at = 0; at < row.Length;)
+                    {
+                        var read = inflate.Read(row, at, row.Length - at);
+                        if (read == 0)
+                            throw new FormatException(name + " is cut off.");
+                        at += read;
+                    }
+                    var filter = row[0];
+                    if (filter > 4)
+                        throw new FormatException(name + " is broken.");
+                    for (var x = 0; x < stride && filter > 0; x++)
+                    {
+                        int left = x >= step ? row[x + 1 - step] : 0, up = above[x], corner = x >= step ? above[x - step] : 0;
+                        row[x + 1] += (byte)(filter switch { 1 => left, 2 => up, 3 => (left + up) / 2, _ => Paeth(left, up, corner) });
+                    }
+                    Buffer.BlockCopy(row, 1, above, 0, stride);
+                    Buffer.BlockCopy(row, 1, pixels, y * stride, stride);
                 }
             }
             catch (InvalidDataException e)
             {
-                throw new FormatException("Depth is broken.", e);
+                throw new FormatException(name + " is broken.", e);
             }
-            var depth = new ushort[width * height];
-            for (var y = 0; y < height; y++)
-            {
-                var filter = raw[y * stride];
-                if (filter > 4)
-                    throw new FormatException("Depth is broken.");
-                for (var x = 0; x < stride - 1; x++)
-                {
-                    var i = y * stride + 1 + x;
-                    int left = x >= 2 ? raw[i - 2] : 0, up = y > 0 ? raw[i - stride] : 0, corner = x >= 2 && y > 0 ? raw[i - stride - 2] : 0;
-                    raw[i] += (byte)(filter switch { 1 => left, 2 => up, 3 => (left + up) / 2, 4 => Paeth(left, up, corner), _ => 0 });
-                }
-                for (var x = 0; x < width; x++)
-                    depth[y * width + x] = (ushort)(raw[y * stride + 1 + 2 * x] << 8 | raw[y * stride + 2 + 2 * x]);
-            }
-            return depth;
+            Spare.Give(packed);
+            return pixels;
         }
 
         public static byte[] WritePng(Picture picture) => WritePng(picture.Width, picture.Height, 8, 2, 3, picture.Rgb);

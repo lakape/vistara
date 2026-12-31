@@ -33,6 +33,13 @@ namespace Vistara.App
             return true;
         }
 
+        protected void AddPreparing(VisualElement to)
+        {
+            var (done, all) = app.Preparing;
+            if (all > 0)
+                to.Add(new Label(Texts.Get("headset.preparing", ("done", done.ToString(Texts.Culture)), ("count", all.ToString(Texts.Culture)))) { name = "preparing" });
+        }
+
         protected Label DrawLink() => new Label(app.Link switch
         {
             LinkState.Connected => Texts.Get("headset.connected"),

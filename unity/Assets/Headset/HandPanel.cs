@@ -41,7 +41,7 @@ namespace Vistara.Headset
                 message.style.display = DisplayStyle.None;
                 messageUntil = 0;
             }
-            var state = (app.IsOpen, app.Selected, app.Project, app.Body.Height, app.Storey, settings, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.Places, app.Missing.Kind, Typing, app.Typed);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Body.Height, app.Storey, settings, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.Places, app.Missing.Kind, app.Preparing, Typing, app.Typed);
             if (IsUsed || (!changed && state.Equals(drawn)))
                 return;
             (drawn, changed) = (state, false);
@@ -80,6 +80,7 @@ namespace Vistara.Headset
                     DrawStoreys();
                 DrawSelection("headset.help");
             }
+            AddPreparing(foot);
             foot.Add(DrawLink());
         }
     }
