@@ -1,75 +1,236 @@
 name: release
 
+# Builds every app and puts the packages into a draft that only writers can see. Nothing is published.
+#   gh workflow run release -f version=v0.1.0-dev.1                           builds main into the draft "dev"
+#   gh workflow run release -f tag=v0.1.0 -f platforms=windows,linux,macos    builds a tag into its own draft
+# The iPhone app needs a Mac with a signing team and is not built here.
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
+      version:
+        description: 'Name of a build without a tag, e.g. v0.1.0-dev.1'
+        type: string
       tag:
-        description: 'Existing signed tag to build and attach (e.g. v0.1.0)'
-        required: true
+        description: 'Or an existing signed tag, e.g. v0.1.0'
+        type: string
+      platforms:
+        description: 'Which ones, with commas'
+        default: windows,linux,macos,phone,headset
         type: string
 
 permissions:
-  contents: write
-
-concurrency:
-  group: release-${{ github.event.inputs.tag || github.ref_name }}
-  cancel-in-progress: false
+  contents: read
 
 jobs:
-  # Replace or duplicate this job for every platform the project supports
-  # (e.g. build-web on ubuntu-latest, build-android on ubuntu-latest,
-  # build-ios on macos-latest, build-desktop matrix for linux/macos/windows).
-  build:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      ref: ${{ steps.plan.outputs.ref }}
+      draft: ${{ steps.plan.outputs.draft }}
+      builds: ${{ steps.plan.outputs.builds }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
-      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b
-      - name: Build platform artifacts
-        run: |
-          echo "Configure platform build steps for this project in .github/workflows/release.yml" >&2
-          exit 1
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: release-assets
-          path: dist-release/*
-
-  draft-release:
-    needs: [build]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ env.TAG }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          path: release-artifacts
-          merge-multiple: true
-      - name: Generate SHA256SUMS.txt
-        working-directory: release-artifacts
-        run: sha256sum -- * > SHA256SUMS.txt
-      - name: Create or update Draft GitHub Release
+      - id: plan
+        env:
+          TAG: ${{ inputs.tag }}
+          VERSION: ${{ inputs.version }}
+          PLATFORMS: ${{ inputs.platforms }}
+          SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          prerelease_flag=""
-          if [[ "$TAG" == *-* ]]; then
-            prerelease_flag="--prerelease"
+          version=${TAG:-$VERSION}
+          [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || {
+            echo "::error::Needs a version like v0.1.0-dev.1 or a tag."
+            exit 1
+          }
+          studio="" android=""
+          IFS=, read -ra platforms <<<"$PLATFORMS"
+          for platform in "${platforms[@]}"; do
+            case $platform in
+            windows) studio+=" Windows:Win64" ;;
+            linux) studio+=" Linux:Linux64" ;;
+            macos) studio+=" MacOS:OSXUniversal" ;;
+            phone) android+=" Phone:Android" ;;
+            headset) android+=" Headset:Android" ;;
+            *)
+              echo "::error::There is no platform $platform."
+              exit 1
+              ;;
+            esac
+          done
+          if [[ -n $TAG && -n $android ]]; then
+            echo "::error::There is no signing key for Android yet, and an app signed with a key for one build can never be updated."
+            exit 1
           fi
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-artifacts/* --clobber
-          else
-            gh release create "$TAG" release-artifacts/* \
-              --draft \
-              $prerelease_flag \
-              --title "$TAG" \
-              --notes "Draft release for $TAG — release notes pending."
+          {
+            echo "version=$version"
+            echo "ref=${TAG:-$SHA}"
+            echo "draft=${TAG:-dev}"
+            echo "builds=$(jq -cn --arg studio "$studio" --arg android "$android" '[
+              {name: "studio", modules: "windows-mono mac-mono", targets: $studio},
+              {name: "android", modules: "android", targets: $android}] | map(select(.targets != ""))')"
+          } >>"$GITHUB_OUTPUT"
+
+  photos:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b
+      - run: nix develop .#release -c scripts/pack photos
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: photos
+          path: photos/bin
+          retention-days: 1
+
+  unity:
+    needs: [plan, photos]
+    strategy:
+      fail-fast: false
+      matrix:
+        build: ${{ fromJSON(needs.plan.outputs.builds) }}
+    name: unity (${{ matrix.build.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    # Holds the sign-in for Unity. Only main and tags can use it.
+    environment: release
+    env:
+      UNITY_NON_INTERACTIVE: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: photos
+          path: photos/bin
+      - name: Install Unity
+        env:
+          MODULES: ${{ matrix.build.modules }}
+        run: |
+          set -euo pipefail
+          curl -fsSL https://public-cdn.cloud.unity3d.com/hub/prod/cli/install.sh | bash
+          export PATH="$HOME/.local/bin:$PATH"
+          version=$(sed -n 's/^m_EditorVersion: //p' unity/ProjectSettings/ProjectVersion.txt)
+          read -ra modules <<<"$MODULES"
+          unity install "$version" -a x86_64 -m "${modules[@]}" --cm --accept-eula --yes --no-banner
+          editor=$(find "$HOME" /opt -type f -path "*$version*/Editor/Unity" 2>/dev/null | head -1)
+          [[ -n $editor ]] || {
+            echo "::error::There is no editor after the installation."
+            exit 1
+          }
+          echo "EDITOR_DIR=$(dirname "$editor")" >>"$GITHUB_ENV"
+      # What Unity writes can hold the name of the account, and everybody can read these logs. So only the result is shown.
+      - name: Sign in to Unity
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          client=$EDITOR_DIR/Data/Resources/Licensing/Client/Unity.Licensing.Client
+          "$client" --help >/dev/null || {
+            echo "::error::The licensing program of Unity does not start."
+            exit 1
+          }
+          [[ -n $UNITY_EMAIL && -n $UNITY_PASSWORD ]] || {
+            echo "::error::UNITY_EMAIL and UNITY_PASSWORD are missing in the environment release."
+            exit 1
+          }
+          touch "$RUNNER_TEMP/signed-in"
+          code=0
+          "$client" --activate-all --include-personal --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD" >/dev/null 2>&1 || code=$?
+          if [[ $code != 0 ]]; then
+            echo "::error::Unity did not accept the sign-in, code $code (2: email or password, 14 and 17: no licence)."
+            exit 1
           fi
+      - name: Build
+        env:
+          TARGETS: ${{ matrix.build.targets }}
+        run: |
+          set -euo pipefail
+          for target in $TARGETS; do
+            log=$RUNNER_TEMP/${target%:*}.log
+            code=0
+            xvfb-run -a "$EDITOR_DIR/Unity" -batchmode -quit -projectPath "$PWD/unity" -buildTarget "${target#*:}" \
+              -executeMethod "Vistara.Editor.Builds.${target%:*}" -logFile "$log" >/dev/null 2>&1 || code=$?
+            grep -hE '^Build: |error CS[0-9]+|BuildFailedException|^(Fatal|Shader) error|No valid Unity Editor license' "$log" | sort -u | head -30 || true
+            if [[ $code != 0 ]]; then
+              echo "::error::${target%:*} was not built, code $code."
+              exit 1
+            fi
+          done
+          df -h /
+      - name: Sign out of Unity
+        if: always()
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          [[ -f $RUNNER_TEMP/signed-in ]] || exit 0
+          "$EDITOR_DIR/Data/Resources/Licensing/Client/Unity.Licensing.Client" --deactivate-all \
+            --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD" >/dev/null 2>&1 ||
+            echo "::warning::The licence was not returned, code $?."
+      - name: Keep only what is shipped
+        run: |
+          set -euo pipefail
+          rm -rf unity/Build/*/*_BackUpThisFolder_* unity/Build/*/*_DoNotShip
+          mkdir -p out/unity/Library
+          mv unity/Build out/unity/
+          cd unity
+          find Library/PackageCache -maxdepth 2 -type f \( -iname 'LICENSE*' -o -iname 'Third*Party*' \) -exec cp --parents {} ../out/unity/ \;
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: build-${{ matrix.build.name }}
+          path: out
+          retention-days: 1
+
+  draft:
+    needs: [plan, unity]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-draft
+      cancel-in-progress: false
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: build-*
+          merge-multiple: true
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b
+      - name: Pack
+        # Not called VERSION: .NET would take that for its own.
+        env:
+          PACK_AS: ${{ needs.plan.outputs.version }}
+        run: nix develop .#release -c scripts/pack "$PACK_AS"
+      - name: Put it into the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ needs.plan.outputs.draft }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          REF: ${{ needs.plan.outputs.ref }}
+        run: |
+          set -euo pipefail
+          is_draft=$(gh release view "$DRAFT" --json isDraft --jq .isDraft 2>/dev/null || true)
+          if [[ $is_draft == false ]]; then
+            echo "::error::$DRAFT is already published. It stays as it is."
+            exit 1
+          fi
+          if [[ $DRAFT != dev && $is_draft == true ]]; then
+            gh release upload "$DRAFT" dist-release/* --clobber
+            exit
+          fi
+          [[ -z $is_draft ]] || gh release delete "$DRAFT" --yes
+          flags=(--draft --title "$VERSION" --notes "Built from $REF.")
+          [[ $VERSION != *-* ]] || flags+=(--prerelease)
+          if [[ $DRAFT == dev ]]; then flags+=(--target "$REF"); else flags+=(--verify-tag); fi
+          gh release create "$DRAFT" dist-release/* "${flags[@]}"

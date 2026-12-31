@@ -1,7 +1,6 @@
 using System.IO;
 using System.Linq;
 using UnityEditor;
-using UnityEditor.Android;
 using UnityEditor.Build;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -107,11 +106,13 @@ namespace Vistara.Editor
             PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { Load("Icon") }, IconKind.Any);
             Load("Logo");
             var (ground, mark, mono) = (Load("Ground"), Load("Mark"), Load("Mono"));
-            var icons = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, AndroidPlatformIconKind.Adaptive);
+            // By its name, because AndroidPlatformIconKind is not there where Unity has no Android module.
+            var kind = PlayerSettings.GetSupportedIconKinds(NamedBuildTarget.Android).First(k => k.ToString().StartsWith("Adaptive"));
+            var icons = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, kind);
             // The third is for phones that show every icon in one colour.
             foreach (var icon in icons)
                 icon.SetTextures(ground, mark, mono);
-            PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, AndroidPlatformIconKind.Adaptive, icons);
+            PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, kind, icons);
         }
 
         /// Darkens where surfaces meet. Without it furniture seems to float. Only the PC has the time for it.
