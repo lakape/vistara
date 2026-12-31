@@ -44,3 +44,4 @@ All notable user-visible changes to this project are documented here.
 - Patches of sun from the day of the scan no longer stay on floors, walls and furniture, as long as the scan knows the windows. (#119)
 - Moving a piece in a large home takes the Studio and the VR app less than half the work per picture. (#120)
 - Scanned furniture takes a headset and a phone an eighth of the memory and far fewer triangles, and opens without stutter from the second time on. *Show frame rate* in VR is a display in the picture that also says how many frames came too late. Not yet measured on a headset. (#124)
+- Furniture of a real room comes apart more cleanly: a piece that the phone has missed no longer sticks to its neighbour, and hidden sides are closed without folds. (#128)
