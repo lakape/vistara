@@ -32,7 +32,7 @@ namespace Vistara.App
         public bool IsFlat { get; private set; }
         public EyeHeight Height { get; set; }
 
-        float EyeLevel => Height switch { EyeHeight.Sitting => 1.2f, EyeHeight.Child => 1.1f, _ => 1.65f };
+        float EyeLevel => Height switch { EyeHeight.Sitting => 1.2f, EyeHeight.Child => 1, _ => 1.65f };
 
         public static Rig Create(Workbench app)
         {

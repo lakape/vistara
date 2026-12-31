@@ -46,6 +46,7 @@ namespace Vistara.Headset
             // Unity leaves out steps below 1 mm otherwise. At a high frame rate every step is that short.
             body.feet.minMoveDistance = 0;
             (body.feet.radius, body.feet.height, body.feet.center, body.feet.stepOffset) = (0.2f, 1.5f, Vector3.up * 0.8f, 0.1f);
+            body.Height = EyeHeight.Standing;
             return body;
         }
 
@@ -70,18 +71,21 @@ namespace Vistara.Headset
 
         public Room? Room => Storeys.RoomAt(work.Project, Standing.ToVistara());
 
-        /// Standing is the real height of the user. The others lift or lower the floor, so that the eyes are where they would be.
+        /// Whoever has their eyes below this sits. On a chair they are about this much lower than on their feet.
+        const float Sits = 1.35f, Chair = 0.45f;
+
+        /// Lifts or lowers the floor, so that the eyes are where they would be.
+        /// Whoever stands keeps their real height, and whoever sits is lifted until they get up.
         public EyeHeight Height
         {
             get => height;
             set
             {
                 height = value;
-                var wanted = value switch { EyeHeight.Sitting => 1.2f, EyeHeight.Child => 1.1f, _ => eye.transform.localPosition.y };
-                Lift(wanted - eye.transform.localPosition.y);
+                var real = eye.transform.localPosition.y;
+                Lift(value switch { EyeHeight.Sitting => 1.2f - real, EyeHeight.Child => 1 - real, _ => real < Sits ? Chair : 0 });
             }
         }
-
         void Lift(float to)
         {
             transform.position += Vector3.up * (to - lift);
@@ -98,6 +102,8 @@ namespace Vistara.Headset
         public void Move(Controls now, bool canWalk, bool canTurn, float seconds)
         {
             Place(now);
+            if (height == EyeHeight.Standing && lift > 0 && eye.transform.localPosition.y > Sits)
+                Lift(0);
             if (canWalk && now.Left.Stick.magnitude > 0.15f)
             {
                 var ahead = Quaternion.Euler(0, eye.transform.eulerAngles.y, 0);

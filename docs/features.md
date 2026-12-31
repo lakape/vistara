@@ -149,7 +149,7 @@ Only programs on this computer that have the key get in. The Studio itself sends
 
 **Drawn by the computer** (Windows). A headset that is connected to the computer and shows its programs can also leave the drawing to it, which helps with large homes and headsets without their own processor. In the Studio choose *Connect device*, then *Walk in VR on this computer*. There is no code to compare. The Studio itself draws fewer pictures meanwhile, and closing it ends VR too.
 
-**Eye height.** *Standing* is your real height. *Sitting* and *Child* move the floor so that your eyes are where they would be.
+**Eye height.** *Standing* is your real height. While you sit, it adds the 45 cm that a chair takes away, until you get up. *Sitting* is 1.2 m and *Child* 1 m. For that the floor moves, not you.
 
 **First opening.** The first time a headset or phone opens a home, it prepares the furniture for its graphics chip, which can take a few minutes. You can walk around meanwhile. A piece is a plain box until it is ready, and the panel says how many are. The next time they are there within seconds.
 
