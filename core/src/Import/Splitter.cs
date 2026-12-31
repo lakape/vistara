@@ -20,6 +20,10 @@ namespace Vistara.Core
         /// Paths over the surface longer than this do not reach a piece.
         const float Farthest = 0.6f;
         const int Steps = 600;
+        /// What reaches further beyond a box than this is not the rest of the piece in it.
+        const float Beyond = 0.25f;
+        /// Smaller than this and without a connection to anything it is noise, like the shreds around a chair.
+        const float Shred = 0.015f;
 
         public sealed class Result
         {
@@ -76,6 +80,7 @@ namespace Vistara.Core
             Tidy(surface, owner, rooms, distance);
             var count = Leftovers(surface, normals, classes, boxes, rooms, owner, distance);
             Tidy(surface, owner, rooms, distance);
+            Shreds(surface, owner, boxes);
             Report(0.6);
 
             var byPiece = new List<int>[count];
@@ -239,6 +244,24 @@ namespace Vistara.Core
             }
         }
 
+        /// Drops what floats around the pieces. In a box it may be the leg of a chair.
+        static void Shreds(Surface surface, int[] owner, Box[] boxes)
+        {
+            var (group, count) = surface.Groups(owner);
+            var area = new float[count];
+            var keep = new bool[count];
+            for (var t = 0; t < group.Length; t++)
+            {
+                area[group[t]] += surface.Areas[t];
+                keep[group[t]] |= owner[t] >= boxes.Length || owner[t] >= 0 && boxes[owner[t]].Distance(surface.Centers[t]) < 0;
+                for (var h = t * 3; h < t * 3 + 3; h++)
+                    keep[group[t]] |= surface.Twins[h] >= 0 && group[surface.Twins[h] / 3] != group[t];
+            }
+            for (var t = 0; t < group.Length; t++)
+                if (owner[t] >= 0 && area[group[t]] < Shred && !keep[group[t]])
+                    owner[t] = Loose;
+        }
+
         /// The number of edges each group shares with other owners. Null for groups nobody asked for or that touch nothing.
         static Dictionary<int, int>?[] Around(Surface surface, int[] owner, int[] group, int count, Func<int, bool> wanted)
         {
@@ -305,9 +328,16 @@ namespace Vistara.Core
                 touch.TryGetValue((group[t], owner[to]), out var n);
                 touch[(group[t], owner[to])] = (n.all + 1, n.smooth + (Fold(surface, normals, t, to) < 0.1f ? 1 : 0));
             }
+            // How much of a leftover lies far from the box of a piece that it touches.
+            var far = new Dictionary<(int rest, int piece), float>();
+            var touched = touch.Keys.Where(k => rests[k.rest]!.Large).ToLookup(k => k.rest, k => k.piece);
+            for (var t = 0; t < owner.Length; t++)
+                foreach (var piece in touched[group[t]])
+                    if (boxes[piece].Distance(surface.Centers[t]) > Beyond)
+                        far[(group[t], piece)] = (far.TryGetValue((group[t], piece), out var a) ? a : 0) + surface.Areas[t];
             foreach (var ((g, piece), (all, smooth)) in touch.OrderBy(x => x.Value.all).Select(x => (x.Key, x.Value)))
-                // A box that is far too small cuts through a smooth surface.
-                if (!rests[g]!.Large || all >= 8 && smooth > all * 0.7f)
+                // A box that is too small cuts through a smooth surface. But so does one next to a piece that the device has missed.
+                if (!rests[g]!.Large || all >= 8 && smooth > all * 0.7f && (!far.TryGetValue((g, piece), out var much) || much < rests[g]!.Area * 0.3f))
                     rests[g]!.Owner = piece;
 
             var filled = new float[boxes.Length];
