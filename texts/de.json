@@ -88,7 +88,7 @@
   "headset.pair": "Mit einem anderen Studio verbinden",
   "headset.removed": "Das Studio kennt dieses Gerät nicht mehr. Verbinde es in den Einstellungen neu.",
   "headset.speed": "Bildrate anzeigen",
-  "headset.speed.value": "{frames} Bilder pro Sekunde, längstes {longest} ms",
+  "headset.speed.value": "{frames} Bilder pro Sekunde\n{late} % zu spät\n{time} ms pro Bild",
   "headset.waiting": "Bestätige jetzt im Studio.",
   "home.open": "Mein Zuhause",
   "home.open.busy": "Wird geöffnet …",

@@ -43,3 +43,4 @@ All notable user-visible changes to this project are documented here.
 - *My home* in the iPhone app opens the project of the Studio, to walk through it and change it, also without the Studio. Not yet tried on a real iPhone. (#102)
 - Patches of sun from the day of the scan no longer stay on floors, walls and furniture, as long as the scan knows the windows. (#119)
 - Moving a piece in a large home takes the Studio and the VR app less than half the work per picture. (#120)
+- Scanned furniture takes a headset and a phone an eighth of the memory and far fewer triangles, and opens without stutter from the second time on. *Show frame rate* in VR is a display in the picture that also says how many frames came too late. Not yet measured on a headset. (#124)

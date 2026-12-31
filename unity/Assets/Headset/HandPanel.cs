@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 using UnityEngine.UIElements;
 using Vistara.App;
@@ -10,11 +9,9 @@ namespace Vistara.Headset
     {
         readonly HeadsetApp app;
         readonly VisualElement bar, foot, message;
-        readonly Label speed;
         object? drawn;
-        bool settings, measures;
-        float messageUntil, measuredFrom, longest;
-        int frames;
+        bool settings;
+        float messageUntil;
 
         public HandPanel(HeadsetApp app, VisualElement root) : base(app, false)
         {
@@ -22,7 +19,6 @@ namespace Vistara.Headset
             bar = Add(root, "bar");
             root.Add(panel);
             foot = Add(root, "foot");
-            speed = new Label();
             message = Add(root, "message");
             message.pickingMode = PickingMode.Ignore;
             message.style.display = DisplayStyle.None;
@@ -45,7 +41,6 @@ namespace Vistara.Headset
                 message.style.display = DisplayStyle.None;
                 messageUntil = 0;
             }
-            Measure();
             var state = (app.IsOpen, app.Selected, app.Project, app.Body.Height, app.Storey, settings, app.Pairing?.State, app.Pairing?.Code, app.NeedsPairing, app.Link, app.Waiting, app.Problems, app.Tape.IsOn, app.Places, app.Missing.Kind, Typing, app.Typed);
             if (IsUsed || (!changed && state.Equals(drawn)))
                 return;
@@ -74,8 +69,8 @@ namespace Vistara.Headset
                 panel.Add(new Label(Texts.Get("headset.eye")));
                 Choice(panel, new[] { "studio.eye.standing", "studio.eye.sitting", "studio.eye.child" }, (int)app.Body.Height, i => app.Body.Height = (EyeHeight)i);
                 DrawSettings(panel);
-                var show = new Toggle(Texts.Get("headset.speed")) { value = measures };
-                show.RegisterValueChangedCallback(e => (measures, changed) = (e.newValue, true));
+                var show = new Toggle(Texts.Get("headset.speed")) { value = app.ShowsSpeed };
+                show.RegisterValueChangedCallback(e => app.ShowsSpeed = e.newValue);
                 panel.Add(show);
                 Buttons(("headset.pair", app.Pair), ("headset.address", TypeAddress));
             }
@@ -86,23 +81,6 @@ namespace Vistara.Headset
                 DrawSelection("headset.help");
             }
             foot.Add(DrawLink());
-            if (measures)
-                foot.Add(speed);
-        }
-
-        /// Frames per second and the longest frame, once a second.
-        void Measure()
-        {
-            if (!measures)
-                return;
-            frames++;
-            longest = Mathf.Max(longest, Time.unscaledDeltaTime);
-            var seconds = Time.unscaledTime - measuredFrom;
-            if (seconds < 1)
-                return;
-            speed.text = Texts.Get("headset.speed.value", ("frames", (frames / seconds).ToString("0", Texts.Culture)), ("longest", (longest * 1000).ToString("0", Texts.Culture)));
-            Debug.Log(FormattableString.Invariant($"Speed: {frames / seconds:0.0} frames per second, longest {longest * 1000:0.0} ms"));
-            (frames, longest, measuredFrom) = (0, 0, Time.unscaledTime);
         }
     }
 }
