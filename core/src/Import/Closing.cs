@@ -15,6 +15,14 @@ namespace Vistara.Core
         const float SmallHole = 0.15f;
         /// This far from a border the surface says which way it faces there.
         const float Rim = 0.08f;
+        /// A border that swings by less than this counts as straight.
+        const float Tooth = 0.05f;
+        /// The widest gap in what is led to a wall or the floor that gets closed.
+        const float Gap = 0.3f;
+        /// What is led on from a narrower place than this would hang down like a thread.
+        const float Thread = 0.1f;
+        /// A fold of a border that surrounds less than this, in square metres, is none of the outline.
+        const float Nothing = 0.01f;
 
         readonly List<Vector3> points = new List<Vector3>();
         readonly List<bool> touches = new List<bool>();
@@ -210,32 +218,142 @@ namespace Vistara.Core
                 return;
             var nearest = Nearest(face, surface, rooms);
             var near = Enumerable.Range(0, classes.Count).ToLookup(t => Around(Middle(t)));
-            var facing = new Dictionary<int, bool>();
+            var ends = new Dictionary<int, bool>();
             foreach (var loop in Loops())
             {
                 if (Extent(loop) < SmallHole)
                     continue;
                 var n = loop.Count;
-                var hidden = loop.Select(v => Away(v) && Front(v) && !(nearest.TryGetValue(CellAt(face, points[v]), out var d) && d < face.Seen(points[v]) - 0.08f)).ToArray();
+                var unseen = loop.Select(v => Away(v) && !(nearest.TryGetValue(CellAt(face, points[v]), out var d) && d < face.Seen(points[v]) - 0.08f)).ToArray();
                 // One cell more or less must not tear a side open.
-                hidden = hidden.Select((_, i) => Mostly(loop, hidden, i) && Away(loop[i])).ToArray();
-                var below = new int[n];
-                for (var i = 0; i < n; i++)
-                    if (hidden[i])
+                unseen = unseen.Select((_, i) => Mostly(loop, unseen, i) && Away(loop[i])).ToArray();
+                var hidden = loop.Select((v, i) => unseen[i] && Ends(v)).ToArray();
+                hidden = hidden.Select((_, i) => Mostly(loop, hidden, i) && unseen[i]).ToArray();
+                Bridge(loop, hidden, unseen);
+                var below = new Dictionary<int, int>();
+                int Below(int i)
+                {
+                    if (!below.TryGetValue(i %= n, out var v))
                     {
-                        below[i] = points.Count;
+                        below[i] = v = points.Count;
                         var p = points[loop[i]];
                         points.Add(p - face.Normal * face.Distance(p));
                         touches.Add(true);
                     }
-                for (var i = 0; i < n; i++)
-                {
-                    var j = (i + 1) % n;
-                    if (hidden[i])
-                        Add(loop[j], loop[i], below[i], 0);
-                    if (hidden[j])
-                        Add(loop[j], hidden[i] ? below[i] : loop[i], below[j], 0);
+                    return v;
                 }
+                var first = Math.Max(0, Array.IndexOf(hidden, false));
+                for (int i = first, j; i < first + n; i = j)
+                {
+                    j = i + 1;
+                    if (hidden[i % n])
+                    {
+                        while (j < first + n && hidden[j % n])
+                            j++;
+                        // Up to the last hidden place, or once around if all of it is hidden.
+                        var way = Straight(loop, i, j == first + n && hidden[first] ? j : j - 1);
+                        for (var k = 1; k < way.Count; k++)
+                        {
+                            var (from, to) = (way[k - 1], way[k]);
+                            Add(loop[to % n], loop[from % n], Below(from), 0);
+                            Add(loop[to % n], Below(from), Below(to), 0);
+                            if (to - from > 1)
+                                Cap(Enumerable.Range(0, to - from + 1).Select(s => loop[(to - s) % n]).ToList());
+                        }
+                        i = way[way.Count - 1];
+                        if (i == first + n)
+                            break;
+                        j = i + 1;
+                        Add(loop[j % n], loop[i % n], Below(i), 0);
+                    }
+                    if (hidden[j % n] && !hidden[i % n])
+                        Add(loop[j % n], loop[i % n], Below(j), 0);
+                }
+            }
+
+            // Closes the gaps of a border that is ragged at its lower end, which would hang down in strips, and leaves out single narrow places.
+            void Bridge(List<int> loop, bool[] hidden, bool[] unseen)
+            {
+                var n = loop.Count;
+                var first = Array.IndexOf(hidden, true);
+                for (var i = first; first >= 0 && i < first + n;)
+                {
+                    var j = i + 1;
+                    while (j < first + n && !hidden[j % n] && unseen[j % n])
+                        j++;
+                    if (hidden[j % n] && (points[loop[j % n]] - points[loop[i % n]]).Length() < Gap)
+                        for (var k = i + 1; k < j; k++)
+                            hidden[k % n] = true;
+                    while (j < first + n && !hidden[j % n])
+                        j++;
+                    i = j;
+                }
+                first = Array.IndexOf(hidden, false);
+                for (var i = first; first >= 0 && i < first + n;)
+                {
+                    var j = i + 1;
+                    while (j < first + n && hidden[j % n])
+                        j++;
+                    if (j > i + 1 && Extent(Enumerable.Range(i + 1, j - i - 1).Select(k => loop[k % n]).ToList()) < Thread)
+                        for (var k = i + 1; k < j; k++)
+                            hidden[k % n] = false;
+                    i = j;
+                }
+            }
+
+            // The places of a border between 2 others that it cannot do without. Each tooth of a ragged border would otherwise become a fold as high as the piece.
+            List<int> Straight(List<int> loop, int from, int to)
+            {
+                Vector3 At(int i) => points[loop[i % loop.Count]];
+                var way = Direct(loop, from, to);
+                var kept = new List<int> { from };
+                var open = new Stack<(int, int)>();
+                open.Push((0, way.Count - 1));
+                while (open.Count > 0)
+                {
+                    var (a, b) = open.Pop();
+                    var start = At(way[a]);
+                    var (line, worst, at) = (At(way[b]) - start, Tooth, -1);
+                    for (var i = a + 1; i < b; i++)
+                    {
+                        var s = Math.Max(0, Math.Min(1, Vector3.Dot(At(way[i]) - start, line) / Math.Max(1e-9f, line.LengthSquared())));
+                        var off = (At(way[i]) - start - line * s).Length();
+                        if (off > worst)
+                            (worst, at) = (off, i);
+                    }
+                    if (at >= 0)
+                    {
+                        open.Push((at, b));
+                        open.Push((a, at));
+                    }
+                    else if (b > a)
+                        kept.Add(way[b]);
+                }
+                return kept;
+            }
+
+            // Leaves out where a border goes along a fold and comes back to the same place. Seen from the wall or the floor nothing lies between,
+            // and both ways would be led on top of each other.
+            List<int> Direct(List<int> loop, int from, int to)
+            {
+                var up = face.Class == Shell.Floor ? Vector3.UnitZ : Vector3.UnitY;
+                var right = Vector3.Cross(up, face.Normal);
+                var flat = Enumerable.Range(from, to - from + 1).Select(i => points[loop[i % loop.Count]]).Select(p => new Vector2(Vector3.Dot(p, right), Vector3.Dot(p, up))).ToArray();
+                var way = new List<int> { from };
+                for (var a = 0; a < flat.Length - 1;)
+                {
+                    var (next, area) = (a + 1, 0f);
+                    for (var b = a + 1; b < flat.Length; b++)
+                    {
+                        var (last, now) = (flat[b - 1] - flat[a], flat[b] - flat[a]);
+                        area += (last.X * now.Y - last.Y * now.X) / 2;
+                        if (now.LengthSquared() < Tooth * Tooth && Math.Abs(area) < Nothing)
+                            next = b;
+                    }
+                    a = next;
+                    way.Add(from + a);
+                }
+                return way;
             }
 
             // What most of the border says around here. Fine triangles need more neighbours for the same length.
@@ -260,19 +378,22 @@ namespace Vistara.Core
             bool Away(int v) => face.Distance(points[v]) > 0.01f && face.Spans(points[v], 0.02f);
 
             // Only a front goes back to the wall. Where the scan shows a top or a side, it also shows where they end.
+            // And nothing goes on from a border where the surface itself goes that way, like from the upper end of a front to the floor.
             // All triangles around count: the rim itself is ragged, and more so the finer the scan is.
-            bool Front(int v)
+            bool Ends(int v)
             {
-                if (face.Class == Shell.Floor)
-                    return true;
-                if (facing.TryGetValue(v, out var known))
+                if (ends.TryGetValue(v, out var known))
                     return known;
-                var (sum, (x, y, z)) = (Vector3.Zero, Around(points[v]));
+                var (sum, inwards, (x, y, z)) = (Vector3.Zero, Vector3.Zero, Around(points[v]));
                 for (var n = 0; n < 27; n++)
                     foreach (var t in near[(x + n % 3 - 1, y + n / 3 % 3 - 1, z + n / 9 - 1)])
-                        if ((Middle(t) - points[v]).LengthSquared() < Rim * Rim)
+                        if (Middle(t) - points[v] is var way && way.LengthSquared() < Rim * Rim)
+                        {
                             sum += Cross(t);
-                return facing[v] = Vector3.Dot(Surface.Unit(sum), face.Normal) > 0.3f;
+                            inwards += way * Cross(t).Length();
+                        }
+                return ends[v] = Vector3.Dot(Surface.Unit(inwards), face.Normal) > -0.5f
+                    && (face.Class == Shell.Floor || Vector3.Dot(Surface.Unit(sum), face.Normal) > 0.3f);
             }
 
             Vector3 Middle(int t) => (points[corners[t * 3]] + points[corners[t * 3 + 1]] + points[corners[t * 3 + 2]]) / 3;
@@ -365,7 +486,7 @@ namespace Vistara.Core
                 {
                     var cross = Cross(t);
                     var at = (Vector3.Dot(points[corners[t * 3]], side) + Vector3.Dot(points[corners[t * 3 + 1]], side) + Vector3.Dot(points[corners[t * 3 + 2]], side)) / 3;
-                    if (at > end - 0.05f && Vector3.Dot(Surface.Unit(cross), side) > 0.93f)
+                    if (at > end - 0.07f && Vector3.Dot(Surface.Unit(cross), side) > 0.93f)
                         flat.Add((at, cross.Length() / 2));
                 }
                 var area = flat.Sum(x => x.area);
