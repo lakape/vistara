@@ -83,6 +83,25 @@ struct RoomScene: UIViewRepresentable {
         return scene
     }
 
+    /// The rooms as the photos show them. Their light is already in the pictures.
+    nonisolated static func real(_ built: Built) -> SCNScene {
+        let geometry = SCNGeometry(
+            sources: [SCNGeometrySource(vertices: built.surface.vertices.map(SCNVector3.init)),
+                      SCNGeometrySource(textureCoordinates: built.surface.spots.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) })],
+            elements: built.surface.parts.map { SCNGeometryElement(indices: $0, primitiveType: .triangles) })
+        geometry.materials = built.pictures.map { picture in
+            let material = SCNMaterial()
+            material.lightingModel = .constant
+            material.diffuse.contents = UIImage(contentsOfFile: picture.path)
+            material.diffuse.mipFilter = .linear
+            material.diffuse.maxAnisotropy = 4
+            return material
+        }
+        let scene = SCNScene()
+        scene.rootNode.addChildNode(SCNNode(geometry: geometry))
+        return scene
+    }
+
     nonisolated static func rooms(_ scan: Scan) -> SCNScene {
         let scene = litScene()
         func add(_ geometry: SCNGeometry, _ color: UIColor) -> SCNNode {

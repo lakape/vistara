@@ -112,6 +112,7 @@ struct HomeView: View {
             }
         }
         .deleteDialog($toDelete, delete)
+        .onChange(of: flow != nil || home.isOpen) { _, isAway in Builder.shared.wait(isAway) }
     }
 
     private func show(_ folder: ScanFolder?) {
@@ -121,6 +122,7 @@ struct HomeView: View {
 
     private func delete(_ folder: ScanFolder) {
         link.forget(folder)
+        Builder.shared.forget(folder)
         try? folder.delete()
         path = []
         scans = ScanFolder.all(in: root)
@@ -198,9 +200,11 @@ extension ScanFolder {
 /// The scan in 3D, with the size of every room.
 struct ScanDetail: View {
     let folder: ScanFolder
+    var builder = Builder.shared
     let onDelete: () -> Void
 
-    enum Look: Hashable { case surface, rooms }
+    /// The rooms as they really look take the place of the grey surface.
+    enum Look: Hashable { case real, surface, rooms }
 
     @EnvironmentObject private var settings: Settings
     @State private var scan: Scan?
@@ -211,6 +215,7 @@ struct ScanDetail: View {
     @State private var isLoading = true
     @State private var toDelete: ScanFolder?
     @State private var showPrint = false
+    @State private var report: BuildReport?
 
     private var isSample: Bool { folder == HomeView.sample }
     private var canPrint: Bool {
@@ -240,11 +245,12 @@ struct ScanDetail: View {
             }
             .sheet(isPresented: $showPrint) {
                 if let scan {
-                    PrintSheet(title: folder.title(settings), scan: scan, surface: mesh, initialUseSurface: look == .surface)
+                    PrintSheet(title: folder.title(settings), scan: scan, surface: mesh, initialUseSurface: look != .rooms)
                 }
             }
             .deleteDialog($toDelete) { _ in onDelete() }
             .task { await load() }
+            .onChange(of: builder.finished) { Task { await load() } }
     }
 
     @ViewBuilder private var content: some View {
@@ -268,11 +274,18 @@ struct ScanDetail: View {
             List {
                 if scenes.count > 1 {
                     Picker(settings.text("scan.view"), selection: $look) {
-                        Text(settings.text("scan.view.surface")).tag(Look.surface)
-                        Text(settings.text("scan.view.rooms")).tag(Look.rooms)
+                        if scenes[.real] != nil { Text(settings.text("scan.view.real")).tag(Look.real) }
+                        if scenes[.surface] != nil { Text(settings.text("scan.view.surface")).tag(Look.surface) }
+                        if scenes[.rooms] != nil { Text(settings.text("scan.view.rooms")).tag(Look.rooms) }
                     }.pickerStyle(.segmented)
                 }
                 if let scan {
+                    if !isSample, scan.canBuild {
+                        BuildPanel(folder: folder, report: report, state: builder.state(of: folder)) { builder.start(folder) } stop: { builder.stop() } delete: {
+                            folder.deleteBuilt()
+                            Task { await load() }
+                        }
+                    }
                     ForEach(scan.rooms, id: \.id) { room in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(room.name).font(.headline)
@@ -290,17 +303,18 @@ struct ScanDetail: View {
 
     private func load() async {
         let folder = folder
-        let (scan, mesh, maps, scenes) = await Task.detached(priority: .userInitiated) { () -> (Scan?, Mesh?, [PhotoMap], [Look: SCNScene]) in
-            guard let scan = try? folder.read() else { return (nil, nil, [], [:]) }
-            if scan.isPhotos { return (scan, nil, scan.photoMaps(folder.roomStarts), [:]) }
+        let (scan, mesh, maps, scenes, report) = await Task.detached(priority: .userInitiated) { () -> (Scan?, Mesh?, [PhotoMap], [Look: SCNScene], BuildReport?) in
+            guard let scan = try? folder.read() else { return (nil, nil, [], [:], nil) }
+            if scan.isPhotos { return (scan, nil, scan.photoMaps(folder.roomStarts), [:], nil) }
             var scenes: [Look: SCNScene] = [:]
             if !scan.rooms.isEmpty { scenes[.rooms] = RoomScene.rooms(scan) }
             let mesh = folder.readMesh()
-            if let mesh, !mesh.faces.isEmpty { scenes[.surface] = RoomScene.surface(mesh) }
-            return (scan, mesh, [], scenes)
+            let built = folder.readBuilt()
+            if let built { scenes[.real] = RoomScene.real(built) } else if let mesh, !mesh.faces.isEmpty { scenes[.surface] = RoomScene.surface(mesh) }
+            return (scan, mesh, [], scenes, built?.report)
         }.value
-        (self.scan, self.mesh, self.maps, self.scenes, isLoading) = (scan, mesh, maps, scenes, false)
-        if scenes[.surface] != nil { look = .surface }
+        (self.scan, self.mesh, self.maps, self.scenes, self.report, isLoading) = (scan, mesh, maps, scenes, report, false)
+        look = [.real, .surface, .rooms].first { scenes[$0] != nil } ?? .rooms
     }
 
     /// Along the longest wall, across it, and up.

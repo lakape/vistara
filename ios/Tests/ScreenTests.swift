@@ -93,6 +93,20 @@ final class ScreenTests: XCTestCase {
         try await draw("detail-rooms", detail(roomScan(in: root)))
     }
 
+    /// The invented room before, while and after the iPhone builds it in 3D.
+    func testBuild() async throws {
+        let folder = try BuildTests.scan(in: folder())
+        func detail(_ builder: Builder? = nil) -> some View { NavigationStack { ScanDetail(folder: folder, builder: builder ?? Builder(), onDelete: {}) } }
+        try await draw("build-start", detail())
+        try await draw("build-start-de-large", Self.large, detail())
+        try await draw("build-running-de", Self.german, detail(Builder(folder, share: 0.42)))
+        try await draw("build-running-slow", detail(Builder(folder, share: 0.42, isSlow: true)))
+        await Builder().start(folder, BuildTests.coarse)?.value
+        try await draw("build-done", detail())
+        try await draw("build-done-dark", Self.dark, detail())
+        try await draw("build-done-de", Self.german, detail())
+        try await draw("build-done-de-large", Self.large, detail())
+    }
     func testOnePhoto() async throws {
         let folder = try photoScan(in: folder())
         let shots = Shot.all(of: try folder.read(), in: folder)

@@ -14,6 +14,8 @@ struct ScanFolder: Identifiable, Hashable {
     private var frames: URL { url.appending(path: "frames.jsonl") }
     private var mesh: URL { url.appending(path: "mesh.ply") }
     private var starts: URL { url.appending(path: "rooms.json") }
+    /// What this iPhone made of the scan. Not a part of it: neither sent nor shared.
+    var cache: URL { url.appending(path: "cache") }
     private static let files = FileManager.default
 
     private static let dates: DateFormatter = {
@@ -45,7 +47,7 @@ struct ScanFolder: Identifiable, Hashable {
     /// Completes what a crash or an empty battery interrupted, and clears files left from sharing.
     static func recover(in root: URL = root) {
         for file in (try? files.contentsOfDirectory(at: .temporaryDirectory, includingPropertiesForKeys: nil)) ?? []
-        where ["zip", "stl", "3mf", "sharing"].contains(file.pathExtension) {
+        where ["zip", "stl", "3mf", "sharing", "rebuild"].contains(file.pathExtension) {
             try? files.removeItem(at: file)
         }
         // Only what the app recorded itself: finish() removes an empty folder, and the Files app can put anything here.
@@ -133,7 +135,7 @@ struct ScanFolder: Identifiable, Hashable {
         try Self.files.createDirectory(at: outer, withIntermediateDirectories: true)
         let copy = ScanFolder(url: outer.appending(path: id))
         try Self.files.copyItem(at: url, to: copy.url)
-        if Self.files.fileExists(atPath: copy.starts.path) { try Self.files.removeItem(at: copy.starts) }
+        for own in [copy.starts, copy.cache] where Self.files.fileExists(atPath: own.path) { try Self.files.removeItem(at: own) }
         var failure: NSError?
         var result = Result<URL, Error>.success(target)
         NSFileCoordinator().coordinate(readingItemAt: copy.url, options: .forUploading, error: &failure) { zipped in
