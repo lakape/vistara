@@ -41,6 +41,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [x] Tell the iPhone when the disk of the Studio is full, and why the Studio refuses a scan (#61)
 - [x] Send the scan to the Studio over the local network (#16)
 - [x] Open the project of the Studio, walk through it and change it, like on Android (#102)
+- [x] Furniture from the share menu: 3D files and pictures. Links are pasted (#133)
 - [x] The Studio rebuilds a scan in higher quality (#95)
 
 **Studio on Windows, macOS and Linux**

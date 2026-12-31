@@ -139,6 +139,16 @@ enum Picture {
         return CGImageDestinationFinalize(target) ? onlyPixels(data as Data) : nil
     }
 
+    /// As JPEG, or as PNG if parts of it are clear. Only the pixels.
+    static func bare(_ image: CGImage, isClear: Bool) -> Data? {
+        let data = NSMutableData()
+        let type = isClear ? UTType.png : .jpeg
+        guard let target = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(target, image, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
+        guard CGImageDestinationFinalize(target) else { return nil }
+        return isClear ? onlyPixels(data as Data) : withoutMetadata(data as Data)
+    }
+
     /// ImageIO adds an Exif chunk to every PNG. Only the header, the pixels and the end stay.
     private static func onlyPixels(_ png: Data) -> Data {
         var clean = png.prefix(8)

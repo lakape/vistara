@@ -154,6 +154,8 @@ final class Orientation: NSObject, UIApplicationDelegate {
 struct MyHomeRow: View {
     let home: MyHome
     let isPaired: Bool
+    /// So many pieces from other apps wait for it.
+    var ready = 0
     let action: () -> Void
     @EnvironmentObject private var settings: Settings
     @ScaledMetric(relativeTo: .title2) private var icon = 44
@@ -180,6 +182,6 @@ struct MyHomeRow: View {
     }
 
     private var hint: String {
-        home.hasFailed ? "home.open.failed" : home.isOpen ? "home.open.busy" : isPaired ? "home.open.hint" : "home.open.pair"
+        home.hasFailed ? "home.open.failed" : home.isOpen ? "home.open.busy" : !isPaired ? "home.open.pair" : ready > 0 ? "home.open.ready" : "home.open.hint"
     }
 }
