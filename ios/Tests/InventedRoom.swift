@@ -49,12 +49,13 @@ struct InventedRoom {
     /// Somebody turns in a small circle and looks a little up and down.
     func frames(_ turns: Int, width: Int, height: Int) -> [Scan.Frame] {
         (0..<turns * 3).map { i in
-            let yaw = (Double(i % turns) + Double(i / turns) / 3) / Double(turns) * 2 * .pi
+            let part: Double = Double(i % turns) + Double(i / turns) / 3
+            let yaw: Double = part / Double(turns) * 2 * .pi
             let pitch = [-0.55, 0.0, 0.5][i / turns]
             let middle = SIMD3<Double>(1.4, 1.4, 1.6)
             let (a, b) = (SIMD4(0, sin(yaw / 2), 0, cos(yaw / 2)), SIMD4(sin(pitch / 2), 0, 0, cos(pitch / 2)))
             // First the pitch, then the yaw.
-            let turn = SIMD4(a.w * b.x, a.y * b.w, -a.y * b.x, a.w * b.w)
+            let turn = SIMD4<Double>(a.w * b.x, a.y * b.w, -(a.y * b.x), a.w * b.w)
             let name = String(format: "%04d", i + 1)
             return Scan.Frame(photo: "photos/\(name).jpg", depth: "depth/\(name).png", position: middle + [sin(yaw) * 0.5, 0, cos(yaw) * 0.5], rotation: turn,
                               width: width, height: height, focal: [Double(width) * 0.72, Double(width) * 0.72], center: [Double(width) / 2, Double(height) / 2],
@@ -76,7 +77,8 @@ struct InventedRoom {
     private func each(_ frame: Scan.Frame, _ width: Int, _ height: Int, _ body: (Int, Box, SIMD3<Float>, Float) -> Void) {
         let eye = Eye(frame)
         for i in 0..<width * height {
-            let ray = eye.point((Float(i % width) + 0.5) / Float(width), (Float(i / width) + 0.5) / Float(height), 1) - eye.place
+            let (u, v) = ((Float(i % width) + 0.5) / Float(width), (Float(i / width) + 0.5) / Float(height))
+            let ray = eye.point(u, v, 1) - eye.place
             let (box, far) = hit(eye.place, ray)
             body(i, box, eye.place + ray * far, far)
         }
@@ -86,8 +88,9 @@ struct InventedRoom {
     func depth(_ frame: Scan.Frame, _ width: Int, _ height: Int, noise: Float = 0.008) -> [UInt16] {
         var result = [UInt16](repeating: 0, count: width * height)
         each(frame, width, height) { i, _, _, far in
-            let wave = sinf(Float(i) * 12.9898 + Float(frame.position.x) * 78.233) * 43758.547
-            result[i] = UInt16((far + (wave - wave.rounded(.down) - 0.5) * 2 * noise) * 1000)
+            let wave: Float = sinf(Float(i) * 12.9898 + Float(frame.position.x) * 78.233) * 43758.547
+            let share: Float = wave - wave.rounded(.down) - 0.5
+            result[i] = UInt16((far + share * 2 * noise) * 1000)
         }
         return result
     }

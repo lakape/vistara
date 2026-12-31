@@ -82,10 +82,12 @@ Only programs on this computer that have the key get in. The Studio itself sends
 
 **Scan a home.** Tap *New scan*. The first time, three pages say how to walk; *How it works* shows them again. Walk along the walls until the room is complete, tap *Room done*, and go on in the next room or finish. One hint at a time says what helps: slower, more light, closer, the ceiling too. A hint stays for at least 2 seconds. If a call interrupts the scan, go back to where you were. When the app goes to the background, the scan ends and is saved.
 
-- With LiDAR the iPhone finds the rooms itself and shows them in 3D.
+- With LiDAR the iPhone finds the rooms itself and shows them in 3D. *Build in 3D* below shows them the way they really look.
 - Without LiDAR it takes photos by itself and notes where each one was taken, about 60 for a room. Walk sideways, because turning on the spot gives no depth. There is nothing in 3D on the iPhone: the Studio builds the rooms from the photos.
 - A small map from above shows the room while you take photos: dots where photos were taken, blue where the camera looked, orange where something still seems to be missing. It turns with you, so what is orange on its left is on your left. If you end a room with orange left, the app asks once. The map does not know walls or furniture, so it cannot see what is hidden behind a cupboard, and it says nothing about the ceiling and the floor.
 - The page of the scan has the same map of all rooms, and all photos below it. Tap a photo to see it large, and swipe to the next one.
+
+**Build in 3D.** On the page of a scan with LiDAR, the iPhone turns the scan into rooms with the colours of the photos, without a computer and without the internet. You can go on using the app meanwhile, but leave it open: in the background the calculation rests, and if iOS ends the app, it starts again from the beginning. It goes slower when the iPhone gets warm, and waits while you scan or while *My home* is open. *Stop* ends it, and the scan stays as it was. Afterwards the scan opens with *Real look*, and *Rooms* shows the clean ones. What no photo shows gets the colour of its surroundings, and what the scan has never seen stays open. A line below says how long it took, how much memory the app needed and how warm the iPhone got. The result only stays on this iPhone: it is neither sent nor shared, and *Delete the real look* frees its space.
 
 **From my photos.** Makes a scan of up to 300 photos that are already on the iPhone. [photos.md](photos.md) says which ones work. The app only sees the photos you choose. They become JPEG and keep what the camera wrote into them, also the place, because it helps to find out where they were taken. A photo that cannot be read is left out.
 

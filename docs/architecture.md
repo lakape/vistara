@@ -45,7 +45,12 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 
 ## Reconstruction
 
-- The iPhone reconstructs its own scan, so a room can be seen without a computer (*unproven* for whole homes).
+- The iPhone reconstructs its own scan with `ios/Vistara/Rebuild/`, so a room can be seen without a computer (*unproven* on a real iPhone).
+  1. **Surface:** the depth pictures are merged as in the Studio, in cells of 2.2 cm. Only blocks near a surface exist. The surface of ARKit fills what no picture shows. Then edges shrink where the surface moves by less than a quarter of a cell, which leaves some thousand triangles for each room.
+  2. **Pictures:** the surface is cut into flat charts on up to 3 pictures of 4096 pixels. Each tile of 8 by 8 pixels takes its detail from the photo that shows it best and its tone from up to 4. The depth of the finished surface, checked against that of the sensor, says what is hidden.
+  3. **Brightness:** the exposure of each photo and what several photos show together say how they differ. Each place gets the brightness of the photos around it, so a dark room does not turn black beside a bright one. The light stays in the colours.
+  - It runs on the processor, not on the graphics chip: that was fast enough and can be tested without an iPhone. A few photos at most are in memory at once. With little free memory it uses larger cells and one picture, and it stops before iOS would end the app.
+  - An invented flat of 5 rooms with 405 photos takes 18 seconds on 4 cores of a test computer and 550 MB of memory, without reading the files.
 - The Studio builds the surface of a LiDAR scan again before it takes the rooms apart, with `photos/`: all depth pictures are merged at the places the phone noted, in cells of 2 cm. The phone builds its own while it is carried around, with triangles of a few centimetres. Its surface fills what no picture shows and says what is a wall or a table. A photo whose depth lies more than 6 cm beside it is left out. It takes a few seconds for a room, needs no download, and the scan itself is not changed. If it fails, the surface of the phone is used.
   - Measured in 2 furnished rooms of a public dataset with laser depth, with a surface as coarse as a phone builds it: the median error falls from 2.7 and 3.3 cm to 2.3 and 2.2 cm, and 90 % of the surface is within 4.4 and 6.7 cm instead of 6.3 and 10.4 cm. The sensor itself is about 2 cm off, so smaller cells gain nothing. The depth network and COLMAP gained nothing either. What is thinner than the depth pictures can show, such as the pole of a lamp, goes missing.
   - Pieces of a scan keep at most 20,000 triangles, so a finer scan is not heavier for a headset.
@@ -65,7 +70,7 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 - A project is an ordinary folder without a database:
   - `project.json`: rooms, materials, furniture, lights, daylight, pictures of floor plans, notes
   - `assets/`: models and textures, named by the hash of their content. Patterns like wood or tiles are only a name, a size and a colour in `project.json`: each app draws them itself
-  - `scans/<id>/`: `scan.json`, `mesh.ply`, `photos/`, `depth/`. `scan.json` is written last and says that the scan is complete. On the iPhone, `rooms.json` beside it names the first photo of each room of a scan without LiDAR. Only its map needs that, so neither sending nor sharing includes it.
+  - `scans/<id>/`: `scan.json`, `mesh.ply`, `photos/`, `depth/`. `scan.json` is written last and says that the scan is complete. On the iPhone, `rooms.json` beside it names the first photo of each room of a scan without LiDAR. Only its map needs that, so neither sending nor sharing includes it. The same goes for `cache/`, what *Build in 3D* made of the scan. It is written somewhere else and moved there when it is complete.
   - `cache/`: can be rebuilt at any time
 - `core/src/Project.cs` and `core/src/Scan.cs` define both files, `fixtures/invented/` has a sample of each. Apps in other languages test against the samples.
 - Right-handed, Y up, as in glTF and ARKit. `unity/Assets/App/Border.cs` is the only place that converts for Unity. It mirrors X, as glTFast does with models.

@@ -187,13 +187,16 @@ struct Eye {
 
     /// What lies at this place of the picture.
     func point(_ u: Float, _ v: Float, _ depth: Float) -> SIMD3<Float> {
-        place + depth * (ahead + right * ((u - center.x) / focal.x) + up * ((center.y - v) / focal.y))
+        let (x, y) = ((u - center.x) / focal.x, (center.y - v) / focal.y)
+        let ray: SIMD3<Float> = ahead + right * x + up * y
+        return place + ray * depth
     }
 
     /// Whether a ball could be in the picture.
     func reaches(_ middle: SIMD3<Float>, _ radius: Float) -> Bool {
         let p = local(middle - place)
-        return p.z > -radius && abs(p.x) - 2 * radius < (p.z + radius) * reach.x && abs(p.y) - 2 * radius < (p.z + radius) * reach.y
+        let (far, wide) = (p.z + radius, 2 * radius)
+        return far > 0 && abs(p.x) - wide < far * reach.x && abs(p.y) - wide < far * reach.y
     }
 }
 

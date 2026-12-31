@@ -74,18 +74,23 @@ enum Thinner {
 
         /// The mean squared distance. A bump of the size of a hand also counts in the middle of a large wall.
         func cost(_ p: SIMD3<Double>) -> Double {
-            let sum = xx * p.x * p.x + yy * p.y * p.y + zz * p.z * p.z + ww
-                + 2 * (xy * p.x * p.y + xz * p.x * p.z + yz * p.y * p.z + xw * p.x + yw * p.y + zw * p.z)
+            let a: Double = xx * p.x + 2 * (xy * p.y + xz * p.z + xw)
+            let b: Double = yy * p.y + 2 * (yz * p.z + yw)
+            let c: Double = zz * p.z + 2 * zw
+            let sum: Double = a * p.x + b * p.y + c * p.z + ww
             return max(0, sum) / max(min(area, 0.02), 1e-9)
         }
 
         /// The place with the least cost. Nil on a plane or along an edge, where many are equally good.
         var best: SIMD3<Double>? {
-            let (a, b, c) = (yy * zz - yz * yz, xz * yz - xy * zz, xy * yz - xz * yy)
-            let det = xx * a + xy * b + xz * c
+            let a: Double = yy * zz - yz * yz, b: Double = xz * yz - xy * zz, c: Double = xy * yz - xz * yy
+            let det: Double = xx * a + xy * b + xz * c
             guard det > 1e-3 * area * area * area else { return nil }
-            let (d, e, f) = (xx * zz - xz * xz, xy * xz - xx * yz, xx * yy - xy * xy)
-            return [-(a * xw + b * yw + c * zw) / det, -(b * xw + d * yw + e * zw) / det, -(c * xw + e * yw + f * zw) / det]
+            let d: Double = xx * zz - xz * xz, e: Double = xy * xz - xx * yz, f: Double = xx * yy - xy * xy
+            let x: Double = a * xw + b * yw + c * zw
+            let y: Double = b * xw + d * yw + e * zw
+            let z: Double = c * xw + e * yw + f * zw
+            return SIMD3<Double>(x, y, z) / -det
         }
     }
 

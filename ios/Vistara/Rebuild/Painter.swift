@@ -50,7 +50,9 @@ final class Painter {
     /// How much farther a place may be than what the photo shows there. A surface seen from the side changes its depth quickly.
     private static func tolerance(_ eye: Eye, _ depth: DepthPicture, _ place: SIMD3<Float>, _ normal: SIMD3<Float>, _ z: Float) -> Float {
         let (n, ray) = (eye.local(normal), eye.local(place - eye.place) / z)
-        let slope = z * max(abs(n.x) / (eye.focal.x * Float(depth.width)), abs(n.y) / (eye.focal.y * Float(depth.height))) / max(abs(simd_dot(n, ray)), 0.05)
+        let across: Float = abs(n.x) / (eye.focal.x * Float(depth.width))
+        let along: Float = abs(n.y) / (eye.focal.y * Float(depth.height))
+        let slope: Float = z * max(across, along) / max(abs(simd_dot(n, ray)), 0.05)
         return 0.025 + 0.01 * z + 1.5 * slope
     }
 
@@ -90,8 +92,8 @@ final class Painter {
                     guard at.z > 0.1, at.x > 0, at.y > 0, at.x < 1, at.y < 1,
                           Self.shows(depth, at, Self.tolerance(eye, depth, tile.place, tile.normal, at.z)) else { continue }
                     // Less at the edge of a photo, where it is darker and less sharp.
-                    let edge = min(1, 8 * min(min(at.x, 1 - at.x), min(at.y, 1 - at.y)) + 0.2)
-                    let score = facing * edge / max(far, 0.7) / max(far, 0.7)
+                    let inside: Float = min(min(at.x, 1 - at.x), min(at.y, 1 - at.y))
+                    let score: Float = facing * min(1, 8 * inside + 0.2) / (max(far, 0.7) * max(far, 0.7))
                     var k = (t + 1) * most
                     while k > t * most, scores[k - 1] < score {
                         k -= 1
@@ -135,12 +137,15 @@ final class Painter {
     /// The light at a place of a photo, 0 to 1 from its upper left corner.
     @inline(__always)
     private static func light(_ photo: Pixels, _ u: Float, _ v: Float) -> SIMD3<Float> {
-        let x = max(0, min(Float(photo.width) - 1.001, u * Float(photo.width) - 0.5)), y = max(0, min(Float(photo.height) - 1.001, v * Float(photo.height) - 0.5))
+        let (wide, high) = (Float(photo.width), Float(photo.height))
+        let x: Float = max(0, min(wide - 1.001, u * wide - 0.5))
+        let y: Float = max(0, min(high - 1.001, v * high - 0.5))
         let (x0, y0) = (Int(x), Int(y))
         let (s, t, i) = (x - Float(x0), y - Float(y0), y0 * photo.width + x0)
         let values = photo.values.at
-        return (light(values[i]) * (1 - s) + light(values[i + 1]) * s) * (1 - t)
-            + (light(values[i + photo.width]) * (1 - s) + light(values[i + photo.width + 1]) * s) * t
+        let above: SIMD3<Float> = light(values[i]) * (1 - s) + light(values[i + 1]) * s
+        let below: SIMD3<Float> = light(values[i + photo.width]) * (1 - s) + light(values[i + photo.width + 1]) * s
+        return above * (1 - t) + below * t
     }
 
     private static func blurred(_ photo: Pixels) -> Pixels {
@@ -213,8 +218,9 @@ final class Painter {
             var next: [Cell: SIMD4<Float>] = [:]
             for (at, sum) in around {
                 for i in 0..<27 {
-                    let way = Cell(Int32(i % 3) - 1, Int32(i / 3 % 3) - 1, Int32(i / 9) - 1)
-                    next[at &+ way, default: .zero] += sum / Float(1 << (abs(way.x) + abs(way.y) + abs(way.z)))
+                    let way = Cell(Int32(i % 3), Int32(i / 3 % 3), Int32(i / 9)) &- 1
+                    let steps: Int32 = abs(way.x) + abs(way.y) + abs(way.z)
+                    next[at &+ way, default: .zero] += sum / Float(1 << steps)
                 }
             }
             around = next
@@ -227,7 +233,8 @@ final class Painter {
                 var sum = SIMD4<Float>.zero
                 for i in 0..<8 {
                     let way = SIMD3<Int32>(Int32(i & 1), Int32(i >> 1 & 1), Int32(i >> 2))
-                    let w = (way.x == 0 ? 1 - share.x : share.x) * (way.y == 0 ? 1 - share.y : share.y) * (way.z == 0 ? 1 - share.z : share.z)
+                    let (wx, wy, wz) = (way.x == 0 ? 1 - share.x : share.x, way.y == 0 ? 1 - share.y : share.y, way.z == 0 ? 1 - share.z : share.z)
+                    let w: Float = wx * wy * wz
                     if let there = around[Cell(corner) &+ way], there.w > 0 { sum += w * there / there.w }
                 }
                 let here = sum.w > 0 ? SIMD3(sum.x, sum.y, sum.z) / sum.w : .zero
@@ -270,7 +277,7 @@ final class Painter {
 
     // MARK: What no photo shows
 
-    private func isKnown(_ t: Int) -> Bool { views[t * Self.most] >= 0 || views[t * Self.most + 1] >= 0 || views[t * Self.most + 2] >= 0 || views[t * Self.most + 3] >= 0 }
+    private func isKnown(_ t: Int) -> Bool { (t * Self.most..<(t + 1) * Self.most).contains { views[$0] >= 0 } }
 
     /// The tile beside another one on the same chart, or -1.
     private func beside(_ tile: Atlas.Tile, _ dx: Int32, _ dy: Int32) -> Int {
@@ -373,7 +380,8 @@ final class Painter {
         }
         for y in 0..<size {
             for x in 0..<size {
-                let (s, t) = ((Float(x) + 0.5) / Float(size) - 0.5, (Float(y) + 0.5) / Float(size) - 0.5)
+                let s: Float = (Float(x) + 0.5) / Float(size) - 0.5
+                let t: Float = (Float(y) + 0.5) / Float(size) - 0.5
                 var (sum, weight) = (SIMD3<Float>.zero, Float(0))
                 for (dx, wx) in [(0, 1 - abs(s)), (s < 0 ? -1 : 1, abs(s))] {
                     for (dy, wy) in [(0, 1 - abs(t)), (t < 0 ? -1 : 1, abs(t))] {
@@ -419,7 +427,8 @@ final class Painter {
                     guard Self.shows(depth, at, tolerance) else { return }
                     let base = simd_max(Self.light(small, at.x, at.y) * factor, SIMD3(repeating: 1e-4))
                     let ratio = simd_clamp(tone / base, SIMD3(repeating: 0.5), SIMD3(repeating: 2))
-                    picture.at[i] = Self.pixel(Self.light(photo, at.x, at.y) * factor * ratio, rank)
+                    let light: SIMD3<Float> = Self.light(photo, at.x, at.y) * factor
+                    picture.at[i] = Self.pixel(light * ratio, rank)
                 }
             }
         }
@@ -433,7 +442,8 @@ final class Painter {
                 let tile = atlas.tiles[t]
                 let (page, picture) = (atlas.pages[Int(tile.page)], pictures[Int(tile.page)])
                 tone(of: tile, t) { dx, dy, tone in
-                    let i = (Int(tile.y) * size + dy) * page.width + Int(tile.x) * size + dx
+                    let y = Int(tile.y) * size + dy
+                    let i = y * page.width + Int(tile.x) * size + dx
                     if page.heights.at[i] == Atlas.empty { picture.at[i].w = 0 } else if picture.at[i].w == 0 { picture.at[i] = Self.pixel(tone) } else { picture.at[i].w = 255 }
                 }
             }

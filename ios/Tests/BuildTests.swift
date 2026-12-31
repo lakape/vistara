@@ -51,7 +51,7 @@ final class BuildTests: XCTestCase {
             }
         }
         // The inner sides of the room and the cupboard.
-        XCTAssertEqual(all, 48.8, accuracy: 4)
+        XCTAssertEqual(all, 46.7, accuracy: 3)
         XCTAssertGreaterThan(inward / all, 0.95, "the front looks into the room")
         XCTAssertGreaterThan(looks.filter(\.isRight).reduce(0) { $0 + $1.area } / all, 0.85)
         // The photos were up to 4 times as bright as others. The room is not.
@@ -61,9 +61,9 @@ final class BuildTests: XCTestCase {
     }
 
     func testStoppingLeavesTheScanAsItWas() throws {
-        let before = try files()
+        let (before, coarser) = (try files(), Rebuild.Detail(cell: 0.1, texel: 0.03, side: 512, pictures: 2, triangles: 50_000))
         var asked = 0
-        XCTAssertTrue(try folder.build(Self.coarse, Work(cores: { asked += 1; return 4 }), report: report))
+        XCTAssertTrue(try folder.build(coarser, Work(cores: { asked += 1; return 4 }), report: report))
         folder.deleteBuilt()
         for share in [0.02, 0.5, 0.9, 1] {
             var left = Int(Double(asked) * share)
@@ -72,7 +72,7 @@ final class BuildTests: XCTestCase {
                 if left <= 0 { throw Work.Stop.cancelled }
                 return 4
             })
-            XCTAssertThrowsError(try folder.build(Self.coarse, work, report: report))
+            XCTAssertThrowsError(try folder.build(coarser, work, report: report))
             XCTAssertEqual(try files(), before)
             XCTAssertFalse(FileManager.default.fileExists(atPath: folder.cache.path))
         }

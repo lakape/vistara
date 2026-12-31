@@ -233,14 +233,15 @@ final class Atlas {
         guard abs(det) > 1e-9 else { return }
         let (low, high) = (simd_min(a, simd_min(b, c)), simd_max(a, simd_max(b, c)))
         guard high.x > 0, high.y > 0, low.x < Float(width), low.y < Float(height) else { return }
-        let (x0, x1) = (Int(max(0, (low.x - 0.5).rounded(.down))), Int(min(Float(width - 1), (high.x - 0.5).rounded(.up))))
-        let (y0, y1) = (Int(max(0, (low.y - 0.5).rounded(.down))), Int(min(Float(height - 1), (high.y - 0.5).rounded(.up))))
+        let first = simd_max((low - 0.5).rounded(.down), .zero)
+        let last = simd_min((high - 0.5).rounded(.up), SIMD2<Float>(Float(width - 1), Float(height - 1)))
+        let (x0, x1, y0, y1) = (Int(first.x), Int(last.x), Int(first.y), Int(last.y))
         guard x0 <= x1, y0 <= y1 else { return }
         for y in y0...y1 {
             for x in x0...x1 {
-                let p = SIMD2(Float(x) + 0.5, Float(y) + 0.5) - a
-                let q = (p.x * ac.y - ac.x * p.y) / det
-                let r = (ab.x * p.y - p.x * ab.y) / det
+                let p = SIMD2<Float>(Float(x) + 0.5, Float(y) + 0.5) - a
+                let q: Float = (p.x * ac.y - ac.x * p.y) / det
+                let r: Float = (ab.x * p.y - p.x * ab.y) / det
                 if q >= -1e-4, r >= -1e-4, q + r <= 1.0001 { set(x, y, 1 - q - r, q, r) }
             }
         }
@@ -286,8 +287,10 @@ final class Atlas {
     private func corner(_ chart: Chart) -> SIMD2<Float> { SIMD2(Float(chart.x), Float(chart.y)) * Float(Self.tile) + Float(Self.padding) }
 
     func point(_ chart: Chart, _ x: Int, _ y: Int, height: Int16) -> SIMD3<Float> {
-        let at = (SIMD2(Float(x) + 0.5, Float(y) + 0.5) - corner(chart)) * texel + chart.low
-        return chart.u * at.x + chart.v * at.y + chart.normal * (chart.level + Float(height) * Self.step)
+        let spot = SIMD2<Float>(Float(x) + 0.5, Float(y) + 0.5) - corner(chart)
+        let at = spot * texel + chart.low
+        let up: Float = chart.level + Float(height) * Self.step
+        return chart.u * at.x + chart.v * at.y + chart.normal * up
     }
 
     /// Notes which pixels show what.
@@ -299,10 +302,12 @@ final class Atlas {
             for t in chart.triangles {
                 let (a, b, c) = spots(Int(t), chart, texel)
                 let (p, q, r) = shape.corners(Int(t))
-                let levels = SIMD3(simd_dot(p, chart.normal), simd_dot(q, chart.normal), simd_dot(r, chart.normal)) - chart.level
+                let levels = SIMD3<Float>(simd_dot(p, chart.normal), simd_dot(q, chart.normal), simd_dot(r, chart.normal)) - chart.level
                 Self.raster(a + corner, b + corner, c + corner, page.width, page.height) { x, y, i, j, k in
-                    page.heights[y * page.width + x] = Int16(max(-32000, min(32000, simd_dot(levels, [i, j, k]) / Self.step)))
-                    normals[(y / size - chart.y) * chart.width + x / size - chart.x] += smooth[Int(t)]
+                    let height: Float = simd_dot(levels, SIMD3<Float>(i, j, k)) / Self.step
+                    page.heights[y * page.width + x] = Int16(max(-32000, min(32000, height)))
+                    let row = y / size - chart.y
+                    normals[row * chart.width + x / size - chart.x] += smooth[Int(t)]
                 }
             }
             var tiles: [Tile] = []
@@ -345,7 +350,8 @@ final class Atlas {
                     let name = shape.triangles[Int(t)][k]
                     if numbers[name] == nil {
                         let p = shape.vertices[Int(name)]
-                        let at = (SIMD2(simd_dot(p, chart.u), simd_dot(p, chart.v)) - chart.low) / texel + corner
+                        let flat = SIMD2<Float>(simd_dot(p, chart.u), simd_dot(p, chart.v)) - chart.low
+                        let at = flat / texel + corner
                         numbers[name] = UInt32(result.vertices.count)
                         result.vertices.append(p)
                         result.spots.append(at / SIMD2(Float(page.width), Float(page.height)))

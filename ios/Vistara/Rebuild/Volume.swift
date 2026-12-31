@@ -38,7 +38,8 @@ final class Volume {
             for y in stride(from: 1, to: depth.height, by: 3) {
                 for x in stride(from: 1, to: depth.width, by: 3) where sure[y * depth.width + x] > 0 {
                     let d = Float(depth.values[y * depth.width + x]) / 1000
-                    let ray = eye.point((Float(x) + 0.5) / Float(depth.width), (Float(y) + 0.5) / Float(depth.height), 1) - eye.place
+                    let (u, v) = ((Float(x) + 0.5) / Float(depth.width), (Float(y) + 0.5) / Float(depth.height))
+                    let ray = eye.point(u, v, 1) - eye.place
                     for step in -1...1 { touched.insert(Vistara.cell(eye.place + ray * (d + Float(step) * band), block)) }
                 }
             }
@@ -76,7 +77,8 @@ final class Volume {
             let near = under[places[i]]
             for k in 0..<Self.size {
                 if let below, !near.isEmpty, weight[k] < 3 * least {
-                    let place = corner + SIMD3(Float(k % side), Float(k / side % side), Float(k / side / side)) * edge
+                    let step = SIMD3<Float>(Float(k % side), Float(k / side % side), Float(k / side / side))
+                    let place = corner + step * edge
                     let distance = below.apart(place, near, within: band)
                     if abs(distance) < band {
                         sum[k] += least * distance / band
@@ -111,13 +113,16 @@ final class Volume {
                 guard d > 0, d < far * 1000 else { continue }
                 let l = x > 0 ? Float(depth[i - 1]) : d, r = x + 1 < width ? Float(depth[i + 1]) : d
                 let t = y > 0 ? Float(depth[i - width]) : d, b = y + 1 < height ? Float(depth[i + width]) : d
-                guard max(abs(l - d), abs(r - d), abs(t - d), abs(b - d)) < d * 0.08 else { continue }
-                let (u, v) = ((Float(x) + 0.5) / Float(width) - eye.center.x, (Float(y) + 0.5) / Float(height) - eye.center.y)
-                let ray = SIMD3(u / eye.focal.x, v / eye.focal.y, 1)
-                let across = SIMD3(ray.x * (r - l) + 2 * d * step.x, ray.y * (r - l), r - l)
-                let along = SIMD3(ray.x * (b - t), ray.y * (b - t) + 2 * d * step.y, b - t)
+                let jump = max(abs(l - d), abs(r - d), abs(t - d), abs(b - d))
+                guard jump < d * 0.08 else { continue }
+                let u: Float = (Float(x) + 0.5) / Float(width) - eye.center.x
+                let v: Float = (Float(y) + 0.5) / Float(height) - eye.center.y
+                let ray = SIMD3<Float>(u / eye.focal.x, v / eye.focal.y, 1)
+                let across: SIMD3<Float> = ray * (r - l) + SIMD3<Float>(2 * d * step.x, 0, 0)
+                let along: SIMD3<Float> = ray * (b - t) + SIMD3<Float>(0, 2 * d * step.y, 0)
                 let normal = simd_cross(across, along)
-                result[i] = UInt8(max(1, abs(simd_dot(normal, ray)) / (simd_length(normal) * simd_length(ray)) * 255))
+                let share: Float = abs(simd_dot(normal, ray)) / (simd_length(normal) * simd_length(ray))
+                result[i] = UInt8(max(1, min(255, share * 255)))
             }
         }
         return result
@@ -149,8 +154,10 @@ final class Volume {
                                 let i = y0 * width + x0
                                 if sure[i] > 0, sure[i + 1] > 0, sure[i + width] > 0, sure[i + width + 1] > 0 {
                                     let (s, t) = (max(u, 0) - Float(x0), max(v, 0) - Float(y0))
-                                    d = (Float(depth[i]) * (1 - s) + Float(depth[i + 1]) * s) * (1 - t)
-                                        + (Float(depth[i + width]) * (1 - s) + Float(depth[i + width + 1]) * s) * t
+                                    let (a, b) = (Float(depth[i]), Float(depth[i + 1]))
+                                    let (c, e) = (Float(depth[i + width]), Float(depth[i + width + 1]))
+                                    let (above, below) = (a + (b - a) * s, c + (e - c) * s)
+                                    d = above + (below - above) * t
                                 }
                             }
                             d /= 1000
@@ -172,20 +179,30 @@ final class Volume {
 
     /// A block with one more row on each side.
     private static let wide = side + 2
-    private static func at(_ x: Int, _ y: Int, _ z: Int) -> Int { ((z + 1) * wide + y + 1) * wide + x + 1 }
+    private static func at(_ x: Int, _ y: Int, _ z: Int) -> Int {
+        let row = (z + 1) * wide + y + 1
+        return row * wide + x + 1
+    }
+    /// Where a cell is in its own block, also if it is counted from another one.
+    private static func inside(_ x: Int, _ y: Int, _ z: Int) -> Int {
+        let row = (z & 7) * side + (y & 7)
+        return row * side + (x & 7)
+    }
 
     private func around(_ block: Int) -> [Int16] {
         let side = Self.side
         var blocks = [Int](repeating: -1, count: 27)
         for i in 0..<27 {
-            if let other = index[places[block] &+ Cell(Int32(i % 3) - 1, Int32(i / 3 % 3) - 1, Int32(i / 9) - 1)] { blocks[i] = Int(other) }
+            let way = Cell(Int32(i % 3), Int32(i / 3 % 3), Int32(i / 9)) &- 1
+            if let other = index[places[block] &+ way] { blocks[i] = Int(other) }
         }
         var result = [Int16](repeating: Self.unknown, count: Self.wide * Self.wide * Self.wide)
         for z in -1...side {
             for y in -1...side {
                 for x in -1...side {
-                    let other = blocks[(((z >> 3) + 1) * 3 + (y >> 3) + 1) * 3 + (x >> 3) + 1]
-                    if other >= 0 { result[Self.at(x, y, z)] = values[other * Self.size + ((z & 7) * side + (y & 7)) * side + (x & 7)] }
+                    let row = ((z >> 3) + 1) * 3 + (y >> 3) + 1
+                    let other = blocks[row * 3 + (x >> 3) + 1]
+                    if other >= 0 { result[Self.at(x, y, z)] = values[other * Self.size + Self.inside(x, y, z)] }
                 }
             }
         }
@@ -224,7 +241,8 @@ final class Volume {
                 }
                 guard whole, crossings > 0 else { continue }
                 numbers[block * size + i] = Int16(made.count)
-                made.append((origin + [Float(x), Float(y), Float(z)] + sum / crossings) * edge)
+                let spot = origin + SIMD3<Float>(Float(x), Float(y), Float(z)) + sum / crossings
+                made.append(spot * edge)
             }
             return made
         }
@@ -240,7 +258,7 @@ final class Volume {
                     guard let found = index[places[block] &+ Cell(Int32(x >> 3), Int32(y >> 3), Int32(z >> 3))] else { return nil }
                     other = Int(found)
                 }
-                let number = numbers[other * size + ((z & 7) * side + (y & 7)) * side + (x & 7)]
+                let number = numbers[other * size + Self.inside(x, y, z)]
                 return number < 0 ? nil : UInt32(starts[other] + Int(number))
             }
             func square(_ flip: Bool, _ a: UInt32?, _ b: UInt32?, _ c: UInt32?, _ d: UInt32?) {
@@ -307,7 +325,8 @@ struct Surroundings {
     func apart(_ eye: Eye, _ picture: DepthPicture) -> Float {
         var far: [Float] = []
         for i in stride(from: 0, to: picture.values.count, by: 211) where picture.values[i] > 0 {
-            let (u, v) = ((Float(i % picture.width) + 0.5) / Float(picture.width), (Float(i / picture.width) + 0.5) / Float(picture.height))
+            let u: Float = (Float(i % picture.width) + 0.5) / Float(picture.width)
+            let v: Float = (Float(i / picture.width) + 0.5) / Float(picture.height)
             far.append(distance(eye.point(u, v, Float(picture.values[i]) / 1000)))
         }
         far.sort()
@@ -357,8 +376,13 @@ struct Surroundings {
         let vb = d5 * d2 - d1 * d6
         if vb <= 0, d2 >= 0, d6 <= 0 { return a + ac * (d2 / (d2 - d6)) }
         let va = d3 * d6 - d5 * d4
-        if va <= 0, d4 - d3 >= 0, d5 - d6 >= 0 { return b + (c - b) * ((d4 - d3) / (d4 - d3 + (d5 - d6))) }
+        if va <= 0, d4 - d3 >= 0, d5 - d6 >= 0 {
+            let share: Float = (d4 - d3) / (d4 - d3 + d5 - d6)
+            return b + (c - b) * share
+        }
         let sum = va + vb + vc
-        return sum > 0 ? a + ab * (vb / sum) + ac * (vc / sum) : a
+        guard sum > 0 else { return a }
+        let (s, t) = (vb / sum, vc / sum)
+        return a + ab * s + ac * t
     }
 }
