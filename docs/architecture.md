@@ -92,6 +92,7 @@ Known limits: whatever is flatter than about 4 cm, like a carpet or the foot of 
 - Devices pair with a code and talk encrypted over the local network.
 - The apps open a page on the internet only when the user gives them its link, without cookies.
 - An outside service is only ever opt-in and never receives a scan. An AI assistant that the user connects can read the open home, and the settings of the Studio say how it is connected.
+- The surroundings of the house come from the drone photos and from no map service. The large ones need an account and the exact place of the home, and forbid to keep what they show.
 - A project knows its place in whole degrees only, enough for the sun. The exact place is in the file of a drone flight, which stays outside of the project.
 - Locations are removed from photos in every export. Logs contain no paths and no device names.
 - Tests and screenshots use invented rooms only. `scripts/privacy` guards the repository before each commit and in CI.
