@@ -341,14 +341,33 @@ namespace Vistara.App
             return material;
         }
 
+        /// One after the other: all at once would stop the picture for as long as all of them take.
+        readonly System.Threading.SemaphoreSlim reader = new System.Threading.SemaphoreSlim(1);
+
         async Task<GltfImport?> Read(string file)
         {
-            return await Read(await Task.Run(() => File.ReadAllBytes(file)));
+            var cache = folder!.Cache;
+            await reader.WaitAsync();
+            try
+            {
+                var model = await Read(await Task.Run(() => File.ReadAllBytes(file)), LightModels.IsOn ? cache : null);
+                await Task.Yield();
+                if (LightModels.IsOn && model != null)
+                    _ = LightModels.AddLevels(model, file, cache);
+                return model;
+            }
+            finally
+            {
+                reader.Release();
+            }
         }
 
-        async Task<GltfImport?> Read(byte[] bytes)
+        /// Cache is where light pictures are kept, or null to load them as they are.
+        async Task<GltfImport?> Read(byte[] bytes, string? cache = null)
         {
             var gltf = new GltfImport(new NoDownloads(), materialGenerator: new ModelMaterials(assets));
+            if (cache != null)
+                new LightModels.Pictures(cache).Inject(gltf);
             try
             {
                 if (await gltf.Load(bytes, importSettings: new ImportSettings { GenerateMipMaps = true, AnisotropicFilterLevel = 4 }))
