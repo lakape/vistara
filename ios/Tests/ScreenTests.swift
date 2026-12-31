@@ -49,6 +49,30 @@ final class ScreenTests: XCTestCase {
         try await draw("my-home-de-large", Self.large, home)
     }
 
+    /// Another app has shared something.
+    func testFurnitureFromOtherApps() async throws {
+        func screen(_ news: Arrivals.News, isPaired: Bool = true, hasProject: Bool = true) -> some View {
+            ArrivalView(news: news, isPaired: isPaired, hasProject: hasProject, go: {}, close: {})
+        }
+        try await draw("share-ready", screen(.init(ready: 1)))
+        try await draw("share-ready-de", Self.german, screen(.init(ready: 1)))
+        try await draw("share-ready-dark", Self.dark, screen(.init(ready: 1)))
+        try await draw("share-first-de-large", Self.large, screen(.init(ready: 1), hasProject: false))
+        try await draw("share-pair", screen(.init(ready: 1), isPaired: false, hasProject: false))
+        try await draw("share-pair-de-large", Self.large, screen(.init(ready: 1), isPaired: false, hasProject: false))
+        try await draw("share-refused", screen(.init(refusal: .unknown)))
+        try await draw("share-some", screen(.init(ready: 2, refusal: .tooLarge)))
+
+        let folder = HomeFolder(url: try folder())
+        try FileManager.default.createDirectory(at: folder.inbox.appending(path: "1-piece"), withIntermediateDirectories: true)
+        let home = MyHome(folder: folder, isBuiltIn: true)
+        func start(_ news: Arrivals.News?) throws -> some View {
+            HomeView(way: .rooms, root: try self.folder(), home: home, arrivals: Arrivals(home, news: news))
+        }
+        try await draw("share-later", start(nil))
+        try await draw("share-arrives", start(.init(ready: 1)))
+    }
+
     func testScan() async throws {
         func screen(_ way: Way, _ change: (inout ScanState) -> Void) -> some View {
             var state = ScanState(way: way)

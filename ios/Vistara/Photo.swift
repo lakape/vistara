@@ -139,6 +139,43 @@ enum Picture {
         return CGImageDestinationFinalize(target) ? onlyPixels(data as Data) : nil
     }
 
+    /// False if the end of the file is missing. ImageIO reads such a picture all the same and makes the rest grey.
+    static func isWhole(_ file: Data) -> Bool {
+        func number(_ at: Int, _ count: Int) -> Int { file[at..<at + count].reduce(0) { $0 << 8 + Int($1) } }
+        guard file.count > 12 else { return false }
+        if file.starts(with: [0xFF, 0xD8]) {
+            var at = 2
+            // A small picture in the metadata has an end of its own, so this looks behind the start of scan.
+            while at + 4 <= file.count, file[at] == 0xFF, file[at + 1] != 0xDA { at += 2 + number(at + 2, 2) }
+            return at < file.count && file.range(of: Data([0xFF, 0xD9]), in: at..<file.count) != nil
+        }
+        if file.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return file.range(of: Data("IEND".utf8), options: .backwards) != nil }
+        if file.starts(with: Data("RIFF".utf8)) { return file[4..<8].reversed().reduce(0) { $0 << 8 + Int($1) } + 8 <= file.count }
+        guard file[4..<8] == Data("ftyp".utf8) else { return true }
+        // HEIC is a row of boxes, and each one says how long it is.
+        var at = 0
+        while at + 8 <= file.count {
+            let size = number(at, 4)
+            // The last one may go to the end, and a very large one has its size behind its name.
+            if size == 0 { return true }
+            guard size != 1 || at + 16 <= file.count else { return false }
+            let next = size == 1 ? number(at + 9, 7) : size
+            guard next >= 8 else { return false }
+            at += next
+        }
+        return at == file.count
+    }
+
+    /// As JPEG, or as PNG if parts of it are clear. Only the pixels.
+    static func bare(_ image: CGImage, isClear: Bool) -> Data? {
+        let data = NSMutableData()
+        let type = isClear ? UTType.png : .jpeg
+        guard let target = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(target, image, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
+        guard CGImageDestinationFinalize(target) else { return nil }
+        return isClear ? onlyPixels(data as Data) : withoutMetadata(data as Data)
+    }
+
     /// ImageIO adds an Exif chunk to every PNG. Only the header, the pixels and the end stay.
     private static func onlyPixels(_ png: Data) -> Data {
         var clean = png.prefix(8)

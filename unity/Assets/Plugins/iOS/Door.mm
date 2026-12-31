@@ -59,30 +59,34 @@ static UIImage *Small(NSData *data, BOOL *isClear) {
     }];
 }
 
-/// Puts one file into the inbox. If it cannot be read, an unknown one says so.
-static void Arrive(NSURL *file, NSString *name, NSString *purpose) {
+/// Puts what `fill` writes into the inbox. If that fails, an unknown file says so.
+static void Put(NSString *purpose, BOOL (^fill)(NSURL *part)) {
     NSFileManager *files = NSFileManager.defaultManager;
     NSURL *inbox = [Home() URLByAppendingPathComponent:@"inbox" isDirectory:YES];
     NSString *lot = [NSString stringWithFormat:@"%lld-%@", (long long)(NSDate.date.timeIntervalSince1970 * 1000), purpose];
     NSURL *part = [inbox URLByAppendingPathComponent:[lot stringByAppendingString:@".part"] isDirectory:YES];
     [files createDirectoryAtURL:part withIntermediateDirectories:YES attributes:nil error:nil];
-    NSNumber *bytes = nil;
-    [file getResourceValue:&bytes forKey:NSURLFileSizeKey error:nil];
-    BOOL isThere = NO;
-    if (bytes && bytes.unsignedLongLongValue <= MOST_BYTES) {
-        NSData *data = [NSData dataWithContentsOfURL:file options:NSDataReadingMappedIfSafe error:nil];
-        if (data.length > 4 && memcmp(data.bytes, "glTF", 4) == 0)
-            isThere = [data writeToURL:[part URLByAppendingPathComponent:[Name(name) stringByAppendingString:@".glb"]] atomically:NO];
-        else if (data) {
-            BOOL isClear = NO;
-            UIImage *picture = Small(data, &isClear);
-            NSData *small = isClear ? UIImagePNGRepresentation(picture) : picture ? UIImageJPEGRepresentation(picture, 0.92) : nil;
-            isThere = small && [small writeToURL:[part URLByAppendingPathComponent:[Name(name) stringByAppendingString:isClear ? @".png" : @".jpg"]] atomically:NO];
-        }
-    }
-    if (!isThere)
+    if (!fill(part))
         [files createFileAtPath:[part URLByAppendingPathComponent:@"1.unknown"].path contents:nil attributes:nil];
     [files moveItemAtURL:part toURL:[inbox URLByAppendingPathComponent:lot isDirectory:YES] error:nil];
+}
+
+static void Arrive(NSURL *file, NSString *name, NSString *purpose) {
+    Put(purpose, ^BOOL(NSURL *part) {
+        NSNumber *bytes = nil;
+        [file getResourceValue:&bytes forKey:NSURLFileSizeKey error:nil];
+        if (!bytes || bytes.unsignedLongLongValue > MOST_BYTES)
+            return NO;
+        NSData *data = [NSData dataWithContentsOfURL:file options:NSDataReadingMappedIfSafe error:nil];
+        if (data.length > 4 && memcmp(data.bytes, "glTF", 4) == 0)
+            return [data writeToURL:[part URLByAppendingPathComponent:[Name(name) stringByAppendingString:@".glb"]] atomically:NO];
+        BOOL isClear = NO;
+        UIImage *picture = data ? Small(data, &isClear) : nil;
+        if (!picture)
+            return NO;
+        NSData *small = isClear ? UIImagePNGRepresentation(picture) : UIImageJPEGRepresentation(picture, 0.92);
+        return [small writeToURL:[part URLByAppendingPathComponent:[Name(name) stringByAppendingString:isClear ? @".png" : @".jpg"]] atomically:NO];
+    });
 }
 
 @interface VistaraDoor : NSObject <UIDocumentPickerDelegate, PHPickerViewControllerDelegate>
@@ -149,6 +153,14 @@ static void Arrive(NSURL *file, NSString *name, NSString *purpose) {
     [Front() presentViewController:picker animated:YES completion:nil];
 }
 
+/// iOS asks the user whether Vistara may see it. PhoneApp.cs looks for the link in it, and says so if there is none.
+- (void)pasteLink {
+    UIPasteboard *copied = UIPasteboard.generalPasteboard;
+    NSString *text = (copied.hasURLs ? copied.URL.absoluteString : copied.string) ?: @"";
+    NSData *link = [[text substringToIndex:MIN(8192, text.length)] dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:YES];
+    Put(self.purpose, ^BOOL(NSURL *part) { return [link writeToURL:[part URLByAppendingPathComponent:@"1.link"] atomically:NO]; });
+}
+
 - (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
     NSString *purpose = self.purpose;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -178,13 +190,15 @@ extern "C" {
 /// Freed by the caller.
 char *VistaraHome() { return strdup(Home().path.UTF8String); }
 
-/// The texts are of the menu that asks where the picture is.
-void VistaraChoose(const char *purpose, const char *photos, const char *files, const char *cancel) {
+/// The texts are of the menu that asks where the picture is. Without one for a link, there is no such way.
+void VistaraChoose(const char *purpose, const char *photos, const char *files, const char *link, const char *cancel) {
     VistaraDoor *door = VistaraDoor.only;
     door.purpose = Text(purpose);
     UIAlertController *menu = [UIAlertController alertControllerWithTitle:nil message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     [menu addAction:[UIAlertAction actionWithTitle:Text(photos) style:UIAlertActionStyleDefault handler:^(UIAlertAction *) { [door choosePhoto]; }]];
     [menu addAction:[UIAlertAction actionWithTitle:Text(files) style:UIAlertActionStyleDefault handler:^(UIAlertAction *) { [door chooseFile]; }]];
+    if (link)
+        [menu addAction:[UIAlertAction actionWithTitle:Text(link) style:UIAlertActionStyleDefault handler:^(UIAlertAction *) { [door pasteLink]; }]];
     [menu addAction:[UIAlertAction actionWithTitle:Text(cancel) style:UIAlertActionStyleCancel handler:nil]];
     [Front() presentViewController:menu animated:YES completion:nil];
 }

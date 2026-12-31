@@ -34,6 +34,7 @@ struct HomeView: View {
     var way = Way.best
     var root = ScanFolder.root
     var home = MyHome.shared
+    var arrivals = Arrivals.shared
 
     @EnvironmentObject private var settings: Settings
     @Environment(StudioLink.self) private var link
@@ -45,6 +46,9 @@ struct HomeView: View {
     @AppStorage("guide.seen") private var hasSeenGuide = false
     @State private var showSettings = false
     @State private var toDelete: ScanFolder?
+    @State private var showsNews = false
+    /// What the news lead to, once they are off the screen.
+    @State private var goesOn = false
 
     /// What covers the list: the guide and then the camera, or the camera at once.
     private enum Flow: Identifiable {
@@ -57,11 +61,9 @@ struct HomeView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                if home.isBuiltIn, home.hasProject || !link.paired.isEmpty {
+                if home.isBuiltIn, home.hasProject || !link.paired.isEmpty || arrivals.ready > 0 {
                     Section {
-                        MyHomeRow(home: home, isPaired: !link.paired.isEmpty) {
-                            if link.paired.isEmpty { isPairing = true } else { home.open(link, settings) }
-                        }
+                        MyHomeRow(home: home, isPaired: !link.paired.isEmpty, ready: arrivals.ready, action: openHome)
                     }
                 }
                 Section {
@@ -94,7 +96,22 @@ struct HomeView: View {
                 .padding([.horizontal, .top]).background(.bar)
             }
         }
-        .onAppear { scans = ScanFolder.all(in: root) }
+        .onAppear {
+            scans = ScanFolder.all(in: root)
+            arrivals.look()
+        }
+        .onOpenURL { arrivals.take($0) }
+        .sheet(isPresented: $showsNews) {
+            arrivals.heard()
+            if goesOn { openHome() }
+            goesOn = false
+        } content: {
+            ArrivalView(news: arrivals.news ?? .init(), isPaired: !link.paired.isEmpty, hasProject: home.hasProject) {
+                goesOn = true
+                showsNews = false
+            } close: { showsNews = false }
+        }
+        .task(id: hasNewsToShow) { await showNews() }
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $isPairing) {
             if !link.paired.isEmpty { home.open(link, settings) }
@@ -113,6 +130,23 @@ struct HomeView: View {
         }
         .deleteDialog($toDelete, delete)
         .onChange(of: flow != nil || home.isOpen) { _, isAway in Builder.shared.wait(isAway) }
+        .onChange(of: flow != nil) { _, isScanning in arrivals.isHeld = isScanning }
+        .onChange(of: home.isOpen) { arrivals.look() }
+    }
+
+    private func openHome() {
+        if link.paired.isEmpty { isPairing = true } else { home.open(link, settings) }
+    }
+
+    private var hasNewsToShow: Bool { arrivals.news != nil && flow == nil && !isPicking && !isPairing && !home.isOpen }
+
+    /// Whoever comes from another app sees at once what became of the file, wherever this app was.
+    private func showNews() async {
+        guard hasNewsToShow, !showsNews else { return }
+        (showSettings, path) = (false, [])
+        // Only one sheet can be there at a time, and the one before needs a moment to go.
+        guard (try? await Task.sleep(for: .milliseconds(700))) != nil else { return }
+        showsNews = true
     }
 
     private func show(_ folder: ScanFolder?) {

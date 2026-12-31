@@ -100,6 +100,11 @@ Only programs on this computer that have the key get in. The Studio itself sends
 - Language, units and whether the axes are shown are the same in both parts, wherever they are changed.
 - VoiceOver reads the entry, but not what is inside the home.
 
+**Furniture from other apps.** In Files, Mail and other apps that hold files, choose *Share* and then *Open in Vistara* or *Copy to Vistara* for a `.glb` file or a picture. Vistara says when the piece is ready, and *Open My home* places it: a model in its real size, a picture asks for the size that the shop gives. If a scan is running, that comes after the scan. A file that comes before the iPhone knows a Studio waits. The copy of a picture has no place and no camera data in it.
+
+- The Photos app may not offer Vistara. Then choose *Change*, *Add furniture* and *Photos* in *My home*.
+- iOS offers the link of a page only to app extensions, and Vistara has none. Copy the link, then choose *Change*, *Add furniture* and *Paste a copied link* in *My home*.
+
 **3D print.** Open a LiDAR scan and tap the cube button to export it directly on the iPhone as `.3mf` or `.stl`, without the Studio. Choose between the clean rooms model (solid base, thickened walls with doors and windows, optional furniture) or the thickened scanned surface, pick a scale (fit to 180 mm, 1:50, 1:100 or 1:200), and share the file to Files, AirDrop or a slicer app.
 
 - After a lost connection it goes on by itself where it stopped, as long as the app is open. In the background it pauses. The iPhone does not lock itself while it sends.

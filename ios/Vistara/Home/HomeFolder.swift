@@ -10,7 +10,12 @@ struct HomeFolder {
     private var identity: URL { keys.appending(path: "identity.json") }
     /// `Follower.cs` reads it again and again.
     private var address: URL { url.appending(path: "studio.txt") }
+    /// Each file for the home lies in a folder of its own there. `Inbox.cs` takes them.
+    var inbox: URL { url.appending(path: "inbox") }
     private static let files = FileManager.default
+
+    /// So many files have not been taken yet.
+    var arrived: Int { ((try? Self.files.contentsOfDirectory(atPath: inbox.path)) ?? []).filter { $0.hasSuffix("-piece") }.count }
 
     /// A project of the Studio has been here before, so it opens without the Studio too.
     var hasProject: Bool {
@@ -34,13 +39,17 @@ struct HomeFolder {
         return format
     }()
 
-    /// The key only lies outside of the keychain while the home is open.
-    func lend(_ me: Identity) throws {
+    func prepare() throws {
         var folder = url
         try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try folder.setResourceValues(values)
+    }
+
+    /// The key only lies outside of the keychain while the home is open.
+    func lend(_ me: Identity) throws {
+        try prepare()
         try Self.files.createDirectory(at: keys, withIntermediateDirectories: true)
         try Self.files.setAttributes([.posixPermissions: 0o700, .protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
                                      ofItemAtPath: keys.path)

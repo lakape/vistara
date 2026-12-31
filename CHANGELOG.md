@@ -48,3 +48,4 @@ All notable user-visible changes to this project are documented here.
 - The picture in the VR app keeps moving while a home is opened for the first time. A piece is a plain box until it is ready, and the panel says how many are. (#127)
 - A scanned room lists far fewer scraps of walls, windows and the ceiling as furniture. (#131)
 - The iPhone turns a scan with LiDAR into rooms with their real colours by itself, not yet tried on a real iPhone. (#121)
+- The iPhone app opens 3D files and pictures that other apps share as furniture for *My home*, and *Add furniture* there takes a copied link. Not yet tried on a real iPhone. (#133)
