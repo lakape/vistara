@@ -46,3 +46,4 @@ All notable user-visible changes to this project are documented here.
 - Scanned furniture takes a headset and a phone an eighth of the memory and far fewer triangles, and opens without stutter from the second time on. *Show frame rate* in VR is a display in the picture that also says how many frames came too late. Not yet measured on a headset. (#124)
 - Furniture of a real room comes apart more cleanly: a piece that the phone has missed no longer sticks to its neighbour, and hidden sides are closed without folds. (#128)
 - The picture in the VR app keeps moving while a home is opened for the first time. A piece is a plain box until it is ready, and the panel says how many are. (#127)
+- A scanned room lists far fewer scraps of walls, windows and the ceiling as furniture. (#131)
