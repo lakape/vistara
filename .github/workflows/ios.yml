@@ -6,6 +6,7 @@ on:
       - ios/**
       - texts/**
       - fixtures/**
+      - unity/Assets/Plugins/iOS/**
       - scripts/privacy
       - test/privacy.sh
       - .github/workflows/ios.yml
@@ -37,6 +38,10 @@ jobs:
           path: ios/build/screenshots/*.png
           retention-days: 7
           if-no-files-found: warn
+      - name: What the Unity part needs from iOS compiles
+        run: >
+          xcrun --sdk iphoneos clang++ -x objective-c++ -fobjc-arc -fmodules -fcxx-modules -fsyntax-only -Wall
+          -target arm64-apple-ios17.0 unity/Assets/Plugins/iOS/Door.mm
       - name: Build for the iPhone
         run: >
           xcodebuild build -quiet -project ios/Vistara.xcodeproj -scheme Vistara

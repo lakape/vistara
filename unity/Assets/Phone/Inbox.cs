@@ -66,7 +66,7 @@ namespace Vistara.Phone
             intent.Call<AndroidJavaObject>("putExtra", "purpose", purpose).Dispose();
             activity.Call("startActivity", intent);
 #elif UNITY_IOS && !UNITY_EDITOR
-            VistaraChoose(purpose, Texts.Get("phone.choose.photos"), Texts.Get("phone.choose.files"), Texts.Get("scan.close"));
+            VistaraChoose(purpose, Texts.Get("phone.choose.photos"), Texts.Get("phone.choose.files"), purpose == Piece ? Texts.Get("phone.choose.link") : null, Texts.Get("scan.close"));
 #endif
         }
 
@@ -150,7 +150,7 @@ namespace Vistara.Phone
 
 #if UNITY_IOS && !UNITY_EDITOR
         [DllImport("__Internal")]
-        static extern void VistaraChoose(string purpose, string photos, string files, string cancel);
+        static extern void VistaraChoose(string purpose, string photos, string files, string? link, string cancel);
         [DllImport("__Internal")]
         [return: MarshalAs(UnmanagedType.I1)]
         static extern bool VistaraShare(string path);

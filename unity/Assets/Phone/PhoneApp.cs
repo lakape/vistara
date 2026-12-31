@@ -134,7 +134,7 @@ namespace Vistara.Phone
         async void Fetch(string shared)
         {
             if (!(WebLink.Find(shared) is { } link))
-                Say("phone.share.unknown");
+                Say("phone.link.none");
             else if (await FromLink(link) is not { } found)
                 return;
             else if (found.IsModel)
