@@ -96,7 +96,7 @@ final class ScreenTests: XCTestCase {
     /// The invented room before, while and after the iPhone builds it in 3D.
     func testBuild() async throws {
         let folder = try BuildTests.scan(in: folder())
-        func detail(_ builder: Builder = Builder()) -> some View { NavigationStack { ScanDetail(folder: folder, builder: builder, onDelete: {}) } }
+        func detail(_ builder: Builder? = nil) -> some View { NavigationStack { ScanDetail(folder: folder, builder: builder ?? Builder(), onDelete: {}) } }
         try await draw("build-start", detail())
         try await draw("build-start-de-large", Self.large, detail())
         try await draw("build-running-de", Self.german, detail(Builder(folder, share: 0.42)))
