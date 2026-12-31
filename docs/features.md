@@ -144,6 +144,8 @@ Only programs on this computer that have the key get in. The Studio itself sends
 
 **Eye height.** *Standing* is your real height. *Sitting* and *Child* move the floor so that your eyes are where they would be.
 
+**First opening.** The first time a headset or phone opens a home, it prepares the furniture for its graphics chip, which can take a few minutes. You can walk around meanwhile. A piece is a plain box until it is ready, and the panel says how many are. The next time they are there within seconds.
+
 **Frame rate.** *Show frame rate* in the settings of the panel hangs a small display low in the picture: frames per 
 second, how many of the last 10 seconds came too late, and the time of a frame. An entry-level headset needs 72, with 
 close to 0 % too late. While pieces are still loading for the first time it is worse.

@@ -86,6 +86,7 @@
   "headset.looking.pair": "Open a project in Vistara on your computer and choose “Connect device” there.",
   "headset.other_version": "The Studio has another version. Update both.",
   "headset.pair": "Connect with another Studio",
+  "headset.preparing": "Preparing the home: {done} of {count}",
   "headset.removed": "The Studio no longer knows this device. Connect it again in the settings.",
   "headset.speed": "Show frame rate",
   "headset.speed.value": "{frames} frames per second\n{late} % too late\n{time} ms per frame",

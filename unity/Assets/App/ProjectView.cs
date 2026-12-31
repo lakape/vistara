@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using GLTFast;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Vistara.Core;
@@ -72,6 +74,13 @@ namespace Vistara.App
         /// Models and patterns that are still being read or drawn.
         public int Loading { get; private set; }
 
+        (int Done, int All) pieces;
+        float since;
+        /// Pieces whose model is there, of all that get one. None once all are there, or if it is a matter of a moment.
+        public (int Done, int All) Pieces => pieces.All > 0 && Time.unscaledTime > since + 1 ? pieces : (0, 0);
+        /// Stops what is still being read for this project.
+        CancellationTokenSource open = new CancellationTokenSource();
+
         public static ProjectView Create(AppAssets assets)
         {
             var view = new GameObject("Project").AddComponent<ProjectView>();
@@ -86,8 +95,13 @@ namespace Vistara.App
             return view;
         }
 
+        void OnDestroy() => open.Cancel();
+
         public void Clear()
         {
+            open.Cancel();
+            open = new CancellationTokenSource();
+            pieces = (0, 0);
             foreach (var part in shown.Values)
                 Discard(part.Object);
             shown.Clear();
@@ -301,11 +315,14 @@ namespace Vistara.App
                 }));
                 return;
             }
+            var stop = open.Token;
             Loading++;
+            if (pieces.All++ == 0)
+                since = Time.unscaledTime;
             try
             {
                 if (!models.TryGetValue(model, out var task))
-                    models[model] = task = Read(folder.Asset(model));
+                    models[model] = task = Read(folder.Asset(model), stop);
                 var gltf = await task;
                 if (gltf == null || root == null)
                     return;
@@ -326,9 +343,17 @@ namespace Vistara.App
                 }
                 Fit(root, root.GetComponent<BoxCollider>().size);
             }
+            catch (OperationCanceledException)
+            {
+            }
             finally
             {
                 Loading--;
+                if (!stop.IsCancellationRequested && ++pieces.Done == pieces.All)
+                {
+                    pieces = (0, 0);
+                    Spare.Clear();
+                }
             }
         }
 
@@ -342,18 +367,24 @@ namespace Vistara.App
         }
 
         /// One after the other: all at once would stop the picture for as long as all of them take.
-        readonly System.Threading.SemaphoreSlim reader = new System.Threading.SemaphoreSlim(1);
+        readonly SemaphoreSlim reader = new SemaphoreSlim(1);
 
-        async Task<GltfImport?> Read(string file)
+        async Task<GltfImport?> Read(string file, CancellationToken stop)
         {
             var cache = folder!.Cache;
-            await reader.WaitAsync();
+            await reader.WaitAsync(stop);
             try
             {
-                var model = await Read(await Task.Run(() => File.ReadAllBytes(file)), LightModels.IsOn ? cache : null);
+                using var bytes = await Aside.Run(() => Bytes(file), stop);
+                var model = await Read((gltf, settings) => gltf.Load(bytes.AsReadOnly(), null, settings), LightModels.IsOn ? new LightModels.Pictures(cache, stop) : null);
                 await Task.Yield();
+                if (stop.IsCancellationRequested)
+                {
+                    model?.Dispose();
+                    return null;
+                }
                 if (LightModels.IsOn && model != null)
-                    _ = LightModels.AddLevels(model, file, cache);
+                    _ = LightModels.AddLevels(model, file, cache, stop);
                 return model;
             }
             finally
@@ -362,15 +393,32 @@ namespace Vistara.App
             }
         }
 
-        /// Cache is where light pictures are kept, or null to load them as they are.
-        async Task<GltfImport?> Read(byte[] bytes, string? cache = null)
+        /// Not in the memory of C#, which would stop the picture to make room for it.
+        static NativeArray<byte> Bytes(string file)
+        {
+            using var stream = File.OpenRead(file);
+            var bytes = new NativeArray<byte>((int)stream.Length, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            for (var at = 0; at < bytes.Length;)
+            {
+                var read = stream.Read(bytes.AsSpan()[at..]);
+                if (read == 0)
+                {
+                    bytes.Dispose();
+                    throw new EndOfStreamException();
+                }
+                at += read;
+            }
+            return bytes;
+        }
+
+        /// Without pictures of its own it shows them as they are in the file.
+        async Task<GltfImport?> Read(Func<GltfImport, ImportSettings, Task<bool>> load, LightModels.Pictures? pictures = null)
         {
             var gltf = new GltfImport(new NoDownloads(), materialGenerator: new ModelMaterials(assets));
-            if (cache != null)
-                new LightModels.Pictures(cache).Inject(gltf);
+            pictures?.Inject(gltf);
             try
             {
-                if (await gltf.Load(bytes, importSettings: new ImportSettings { GenerateMipMaps = true, AnisotropicFilterLevel = 4 }))
+                if (await load(gltf, new ImportSettings { GenerateMipMaps = true, AnisotropicFilterLevel = 4 }))
                     return gltf;
             }
             catch (Exception e)
@@ -391,7 +439,7 @@ namespace Vistara.App
         public async Task<(string Asset, Vector3 Size)?> Keep(byte[] bytes, Func<string> store)
         {
             var into = folder;
-            var model = await Read(bytes);
+            var model = await Read((gltf, settings) => gltf.Load(bytes, null, settings));
             if (model == null)
                 return null;
             var holder = new GameObject("New");

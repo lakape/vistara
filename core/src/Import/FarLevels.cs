@@ -59,11 +59,11 @@ namespace Vistara.Core
         }
 
         /// Null if it is damaged or does not belong to a model with so many corners.
-        public static FarLevels? Read(byte[] file, int corners)
+        public static FarLevels? Read(Stream file, int corners)
         {
             if (file.Length < 12)
                 return null;
-            using var reader = new BinaryReader(new MemoryStream(file));
+            using var reader = new BinaryReader(file);
             var (more, near, far) = (reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32());
             if (more < 0 || near < 0 || far < 0 || near % 3 != 0 || far % 3 != 0 || 12 + 12L * more + 4L * near + 4L * far != file.Length)
                 return null;
