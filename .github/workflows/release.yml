@@ -21,10 +21,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: release
-  cancel-in-progress: false
-
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -176,7 +172,7 @@ jobs:
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         run: |
           [[ -f $RUNNER_TEMP/signed-in ]] || exit 0
-          "$EDITOR_DIR/Data/Resources/Licensing/Client/Unity.Licensing.Client" --return-ulf \
+          "$EDITOR_DIR/Data/Resources/Licensing/Client/Unity.Licensing.Client" --deactivate-all \
             --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD" >/dev/null 2>&1 ||
             echo "::warning::The licence was not returned, code $?."
       - name: Keep only what is shipped
@@ -196,6 +192,9 @@ jobs:
   draft:
     needs: [plan, unity]
     runs-on: ubuntu-latest
+    concurrency:
+      group: release-draft
+      cancel-in-progress: false
     timeout-minutes: 20
     permissions:
       contents: write
