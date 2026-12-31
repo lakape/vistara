@@ -43,6 +43,8 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [x] Open the project of the Studio, walk through it and change it, like on Android (#102)
 - [x] Furniture from the share menu: 3D files and pictures. Links are pasted (#133)
 - [x] The Studio rebuilds a scan in higher quality (#95)
+- [x] The Studio takes a scan whose surface did not arrive (#147)
+- [ ] Find out why the surface of a LiDAR scan can arrive empty
 
 **Studio on Windows, macOS and Linux**
 
@@ -58,6 +60,8 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [x] Original size: a hint when an object differs from it, one click back to it, one click to make the current size the original (#18)
 - [x] Axes that show how the view is turned (#98)
 - [x] A list of the furniture, and adding what the scan missed (#99)
+- [x] Delete, move and shorten walls and corners in the floor plan (#148)
+- [x] Look at a scan with its photos, the way it really is (#149)
 - [x] Walk through the rooms in first person, with the eye height standing, sitting and as a child (#18)
 - [x] Export rooms, storeys or furniture as 3D printable files (3MF and STL) (#103)
 

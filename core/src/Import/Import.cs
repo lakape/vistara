@@ -193,7 +193,7 @@ namespace Vistara.Core
         }
 
         /// The home can have been scaled and its storeys moved since the scan. A room that has kept its shape shows how much.
-        static (double Scale, double Lift) Placed(IReadOnlyList<Room> scanned, Project project, Furniture? wanted)
+        internal static (double Scale, double Lift) Placed(IReadOnlyList<Room> scanned, Project project, Furniture? wanted)
         {
             var spot = wanted == null ? default : new Vec2(wanted.Position.X, wanted.Position.Z);
             foreach (var room in project.Rooms.OrderBy(r => wanted == null || Tracing.Contains(r, spot) && Math.Abs(wanted.Position.Y - r.Level - r.Height / 2) < r.Height / 2 + 0.3 ? 0 : 1))
@@ -278,7 +278,7 @@ namespace Vistara.Core
         }
 
         /// The progress of a step within the whole.
-        sealed class Within : IProgress<double>
+        internal sealed class Within : IProgress<double>
         {
             readonly IProgress<double>? whole;
             readonly double from, to;

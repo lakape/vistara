@@ -307,7 +307,7 @@ namespace Vistara.Studio
         {
             Table.Update(Rig.Camera);
             Left.Update(folder, Missing.IsOn || (SelectedFurniture is { } chosen && CanCut(chosen)));
-            DrawSigns(Rig.Camera, !Table.IsOn);
+            DrawSigns(Rig.Camera, !Table.IsOn && !ShowsReal);
         }
 
         // Projects
@@ -356,7 +356,7 @@ namespace Vistara.Studio
             StopShapes();
             AnswerTools(false);
             server?.Dispose();
-            (server, folder) = (null, null);
+            (server, folder, ShowsReal) = (null, null, false);
             Draw();
         }
 
@@ -592,6 +592,75 @@ namespace Vistara.Studio
             // The project has its own copy.
             await Task.Run(() => Directory.Delete(scan, true));
             return true;
+        }
+
+        // The scan as it really looks
+
+        (ProjectFolder? Folder, int Rooms, IReadOnlyList<string> Scans) looks = (null, 0, Array.Empty<string>());
+
+        /// The scans of the open home that have photos.
+        IReadOnlyList<string> Looks
+        {
+            get
+            {
+                if (folder == null)
+                    return Array.Empty<string>();
+                if (looks.Folder != folder || looks.Rooms != Project.Rooms.Count)
+                    looks = (folder, Project.Rooms.Count, RealLook.Scans(folder, Project));
+                return looks.Scans;
+            }
+        }
+
+        public bool CanShowReal => Looks.Count > 0;
+        public bool ShowsReal { get => Rig.ShowsScan; private set => Rig.ShowsScan = value; }
+
+        /// The first time it has to be made, which takes about a minute for a room.
+        public async Task ShowReal(bool isOn)
+        {
+            if (ShowsReal == isOn || Busy != null || !(folder is { } from) || server == null)
+                return;
+            Cancel();
+            Select(null);
+            if (!isOn)
+            {
+                ShowsReal = false;
+                view.HideReal();
+                return;
+            }
+            var (into, home, scans) = (server, Project, Looks);
+            (Busy, Progress) = ("real.making", 0);
+            try
+            {
+                var progress = new Progress<double>(p => Progress = (float)p);
+                var models = await Task.Run(() => scans.SelectMany(scan =>
+                {
+                    if (RealLook.Models(from, scan) == null)
+                        WithSurface(from, scan, progress, (surface, rest) =>
+                        {
+                            RealLook.Make(from, scan, Jpeg, rest, surface: surface);
+                            return true;
+                        });
+                    var (scale, lift) = RealLook.Moved(from, scan, home);
+                    return RealLook.Models(from, scan)!.Select(m => (m, (float)scale, (float)lift));
+                }).ToArray());
+                if (into != server)
+                    return;
+                var isThere = await view.ShowReal(models);
+                if (into != server)
+                    return;
+                ShowsReal = isThere;
+                if (!isThere)
+                    ui.Say("real.failed");
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is NewerFormatException)
+            {
+                if (into == server)
+                    ui.Say("real.failed");
+            }
+            finally
+            {
+                Busy = null;
+            }
         }
 
         /// The house from outside, from the photos of a drone or from a scan of them. It takes the place of the one before.

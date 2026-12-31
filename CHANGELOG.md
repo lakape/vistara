@@ -49,3 +49,6 @@ All notable user-visible changes to this project are documented here.
 - A scanned room lists far fewer scraps of walls, windows and the ceiling as furniture. (#131)
 - The iPhone turns a scan with LiDAR into rooms with their real colours by itself, not yet tried on a real iPhone. (#121)
 - The iPhone app opens 3D files and pictures that other apps share as furniture for *My home*, and *Add furniture* there takes a copied link. Not yet tried on a real iPhone. (#133)
+- The Studio takes a LiDAR scan whose surface did not arrive, with shapes and colours. (#147)
+- Corners and walls can be deleted and moved in the floor plan, and a wall takes a typed length. (#148)
+- *Real look* shows a scan in the Studio with its photos on it. (#149)

@@ -13,8 +13,8 @@ namespace Vistara.Core
         /// Edges sharper than this stay sharp.
         static readonly float Crease = (float)Math.Cos(50 * Math.PI / 180);
 
-        /// The texture is a PNG or JPEG and needs a mesh with uvs. The model is centred on its bounding box, in metres.
-        public static void Write(Stream stream, Mesh mesh, byte[]? texture = null)
+        /// The texture is a PNG or JPEG and needs a mesh with uvs. The model is centred on its bounding box, in metres, unless it has to stay in its place.
+        public static void Write(Stream stream, Mesh mesh, byte[]? texture = null, bool staysInPlace = false)
         {
             if (mesh.Triangles.Length == 0)
                 throw new ArgumentException("The mesh is empty.");
@@ -27,7 +27,7 @@ namespace Vistara.Core
             var high = new Vector3(float.MinValue);
             foreach (var p in positions)
                 (low, high) = (Vector3.Min(low, p), Vector3.Max(high, p));
-            var centre = (low + high) / 2;
+            var centre = staysInPlace ? Vector3.Zero : (low + high) / 2;
 
             var file = new GlbWriter();
             var attributes = new JObject

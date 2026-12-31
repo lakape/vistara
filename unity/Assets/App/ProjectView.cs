@@ -104,6 +104,7 @@ namespace Vistara.App
             open.Cancel();
             open = new CancellationTokenSource();
             pieces = (0, 0);
+            HideReal();
             foreach (var part in shown.Values)
                 Discard(part.Object);
             shown.Clear();
@@ -161,6 +162,8 @@ namespace Vistara.App
             }
             Illuminate(levels, next.Daylight);
             project = next;
+            if (ShowsReal)
+                Veil(true);
         }
 
         void Update()
@@ -174,6 +177,101 @@ namespace Vistara.App
                 there.Then();
             }
         }
+
+        // The scan as it really looks
+
+        GameObject? real;
+        readonly List<GltfImport> realModels = new List<GltfImport>();
+
+        /// Shows these models instead of the rooms and of what was scanned. They only cannot be seen any more: feet still find the floor.
+        /// Scale and lift are what has happened to the home since the scan. False if nothing can be shown.
+        public async Task<bool> ShowReal(IReadOnlyList<(string File, float Scale, float Lift)> models)
+        {
+            HideReal();
+            var (root, stop) = (new GameObject("Real"), open.Token);
+            real = root;
+            root.transform.SetParent(transform, false);
+            root.SetActive(false);
+            Loading++;
+            try
+            {
+                foreach (var (file, scale, lift) in models)
+                {
+                    var gltf = await Read(file, stop);
+                    if (gltf == null)
+                        continue;
+                    if (root == null || real != root)
+                    {
+                        gltf.Dispose();
+                        return false;
+                    }
+                    realModels.Add(gltf);
+                    var holder = new GameObject("Part");
+                    holder.transform.SetParent(root.transform, false);
+                    (holder.transform.localPosition, holder.transform.localScale) = (Vector3.up * lift, Vector3.one * scale);
+                    await Place(gltf, holder.transform);
+                    if (root == null || real != root)
+                        return false;
+                    foreach (var renderer in holder.GetComponentsInChildren<MeshRenderer>())
+                    {
+                        // The light of that day is in the photos.
+                        var material = new UnityEngine.Material(assets.line);
+                        material.SetTexture(BaseMap, renderer.sharedMaterial.GetTexture(BaseMap));
+                        material.SetColor(BaseColor, Color.white);
+                        (renderer.sharedMaterial, renderer.shadowCastingMode) = (material, ShadowCastingMode.Off);
+                    }
+                }
+                if (realModels.Count == 0)
+                {
+                    HideReal();
+                    return false;
+                }
+                root.SetActive(true);
+                Veil(true);
+                return true;
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+            finally
+            {
+                Loading--;
+            }
+        }
+
+        public void HideReal()
+        {
+            if (real == null)
+                return;
+            foreach (var renderer in real.GetComponentsInChildren<MeshRenderer>(true))
+                Destroy(renderer.sharedMaterial);
+            Discard(real);
+            real = null;
+            foreach (var model in realModels)
+                model.Dispose();
+            realModels.Clear();
+            Veil(false);
+        }
+
+        void Veil(bool isOn)
+        {
+            foreach (var part in shown.Values)
+                if (part.Part is Room || part.Part is Light || part.Part is Furniture { Source: FurnitureSource.Scanned })
+                    foreach (var renderer in part.Object.GetComponentsInChildren<Renderer>(true))
+                        renderer.forceRenderingOff = isOn;
+        }
+
+        /// The rooms as they can be changed, while a picture is drawn for somebody else.
+        public void PauseReal(bool isPaused)
+        {
+            if (real == null || realModels.Count == 0)
+                return;
+            real.SetActive(!isPaused);
+            Veil(!isPaused);
+        }
+
+        bool ShowsReal => real != null && real.activeSelf;
 
         /// Only parts for which this is true can be seen, touched and lit.
         public void Reveal(Func<Part, bool> isSeen)
@@ -344,6 +442,8 @@ namespace Vistara.App
                         renderer.sharedMaterial = Outdoors(renderer.sharedMaterial);
                 }
                 Fit(root, root.GetComponent<BoxCollider>().size);
+                if (ShowsReal)
+                    Veil(true);
             }
             catch (OperationCanceledException)
             {

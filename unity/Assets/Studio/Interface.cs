@@ -100,7 +100,7 @@ namespace Vistara.Studio
             }
             wasEmpty = isEmpty;
             var pairing = app.Server?.Pairing;
-            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Report, app.Shown, app.Problems, app.Tape.IsOn, app.Places, app.Missing.Kind, app.Tape.IsDone ? app.Tape.Metres : null, app.View, app.Storey, app.Table.Tool, app.Table.Choice, app.Table.Corners, app.ShowsOutside, app.Shaped, app.AsksForTools, printCard.Revision, app.Left.IsThere);
+            var state = (app.IsOpen, app.Selected, app.Project, app.Rig.Walks, app.Rig.Height, window, browsing, pairing?.State, pairing?.Code, app.Busy, app.Report, app.Shown, app.Problems, app.Tape.IsOn, app.Places, app.Missing.Kind, app.Tape.IsDone ? app.Tape.Metres : null, app.View, app.Storey, app.Table.Tool, app.Table.Choice, app.Table.Corners, app.ShowsOutside, app.Shaped, app.AsksForTools, printCard.Revision, app.Left.IsThere, app.ShowsReal);
             if (IsUsed || (!changed && state.Equals(drawn)))
             {
                 if (app.Busy != null && front.Q<ProgressBar>() is { } progress)
@@ -141,6 +141,8 @@ namespace Vistara.Studio
                 Choice(bar, new[] { "plan.title", "studio.view.overview", "studio.view.walk" }, (int)app.View, i => app.Show((StudioView)i));
             else
                 Choice(bar, new[] { "studio.view.overview", "studio.view.walk" }, app.Rig.Walks ? 1 : 0, i => app.Show(i == 1 ? StudioView.Walk : StudioView.Overview));
+            if (app.View != StudioView.Plan && app.CanShowReal)
+                Button(bar, "real.title", () => _ = app.ShowReal(!app.ShowsReal)).EnableInClassList("main", app.ShowsReal);
             if (app.View != StudioView.Plan)
                 Button(bar, "measure.title", ToggleTape).EnableInClassList("main", app.Tape.IsOn);
             Add(bar, "space");
@@ -197,6 +199,13 @@ namespace Vistara.Studio
             }
             if (app.Selected == null && !app.Tape.IsOn && !app.Places)
                 DrawStoreys();
+            if (app.ShowsReal && app.Selected == null && !app.Tape.IsOn)
+            {
+                Title(Texts.Get("real.title"));
+                Help("real.help");
+                Button(panel, "real.change", () => _ = app.ShowReal(false)).AddToClassList("main");
+                return;
+            }
             if (IsEmpty && app.Selected == null)
             {
                 Title(Texts.Get("studio.scan.empty"));
@@ -253,7 +262,23 @@ namespace Vistara.Studio
                         ("plan.door.side", () => table.ChangeOpening(o => o with { OpensInward = !o.OpensInward })));
                 Buttons(("scan.delete", app.Delete));
             }
-            else if (table.ChosenRoom is { } room)
+            else if (table.ChosenCorner != null)
+            {
+                Subtitle("plan.corner");
+                Help("plan.corner.help");
+                Buttons(("scan.delete", app.Delete));
+            }
+            else if (table.ChosenWall is { } wall)
+            {
+                Subtitle("plan.wall");
+                Metres("plan.wall.length", Tracing.Distance(wall.Start, wall.End), 0.05, 100, table.SetLength);
+                Help("plan.wall.help");
+                if (Tracing.IsSide(table.ChosenRoom!, wall))
+                    Buttons(("plan.corner.add", table.AddCorner), ("scan.delete", app.Delete));
+                else
+                    Buttons(("scan.delete", app.Delete));
+            }
+            else if (table.Choice is { Wall: < 0, Corner: null } && table.ChosenRoom is { } room)
             {
                 Subtitle("plan.tool.room");
                 Entered(Field(panel, "plan.name", room.Name), text =>

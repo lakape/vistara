@@ -127,6 +127,7 @@ namespace Vistara.App
             try
             {
                 Signs.gameObject.SetActive(false);
+                view.PauseReal(true);
                 view.gameObject.SetActive(isSeen != null);
                 if (isSeen != null)
                     view.Reveal(isSeen);
@@ -135,6 +136,7 @@ namespace Vistara.App
             finally
             {
                 Signs.gameObject.SetActive(true);
+                view.PauseReal(false);
                 view.gameObject.SetActive(was);
                 Reveal();
             }

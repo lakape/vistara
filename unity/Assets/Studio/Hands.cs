@@ -53,7 +53,7 @@ namespace Vistara.Studio
                 if (!app.Tape.IsOn && !app.Places && app.SelectedFurniture is { Source: FurnitureSource.Outside } outside)
                     // Nobody can touch it, so it moves wherever the mouse is. The right button still turns the view.
                     GrabGround(outside, at);
-                else if (!app.Tape.IsOn && !app.Places && Hit(at, out var hit) is { IsSurface: false } part && app.Project.Furniture.Any(f => f.Id == part.Id))
+                else if (!app.Tape.IsOn && !app.Places && !app.ShowsReal && Hit(at, out var hit) is { IsSurface: false } part && app.Project.Furniture.Any(f => f.Id == part.Id))
                     Grab(part.Id, hit.point);
             }
             if (pressed && mouse.leftButton.isPressed)
@@ -89,6 +89,9 @@ namespace Vistara.Studio
         void Click(Vector2 at)
         {
             var hits = Hit(at, out var hit) != null;
+            if (!app.Tape.IsOn && app.ShowsReal)
+                // Whoever wants to touch something first goes back to what can be changed.
+                return;
             if (!app.Tape.IsOn)
                 app.Choose(app.Rig.Camera.ScreenPointToRay(at), hits ? hit : (RaycastHit?)null);
             else if (hits)
