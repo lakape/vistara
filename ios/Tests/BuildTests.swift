@@ -67,17 +67,17 @@ final class BuildTests: XCTestCase {
 
     func testStoppingLeavesTheScanAsItWas() throws {
         let (before, coarser) = (try files(), Rebuild.Detail(cell: 0.1, texel: 0.03, side: 512, pictures: 2, triangles: 50_000))
-        var asked = 0
-        XCTAssertTrue(try folder.build(coarser, Work(cores: { asked += 1; return 4 }), report: report))
-        folder.deleteBuilt()
         for share in [0.02, 0.5, 0.9, 1] {
-            var left = Int(Double(asked) * share)
+            var stops = false
             let work = Work(cores: {
-                left -= 1
-                if left <= 0 { throw Work.Stop.cancelled }
+                if stops { throw Work.Stop.cancelled }
                 return 4
-            })
-            XCTAssertThrowsError(try folder.build(coarser, work, report: report))
+            }, report: { if $0 >= share { stops = true } })
+            // Only the last moment is left for a share of 1: everything is built, but not kept yet.
+            XCTAssertThrowsError(try folder.build(coarser, work, report: { painted, photos in
+                stops = true
+                return self.report(painted, photos)
+            })) { XCTAssertEqual($0 as? Work.Stop, .cancelled) }
             XCTAssertEqual(try files(), before)
             XCTAssertFalse(FileManager.default.fileExists(atPath: folder.cache.path))
         }

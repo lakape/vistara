@@ -176,13 +176,16 @@ namespace Vistara.App
             return Enumerable.Range(0, 24).Select(i => i * 15f).OrderByDescending(t => Mathf.Min(Far(t - 15), Far(t), Far(t + 15))).First();
         }
 
+        /// Outside every direction can be reached, also from below, but the home never stands on its head.
         public void Turn(Vector2 pixels)
         {
+            if (IsFlat)
+                return;
             var speed = Walks ? 0.15f : 0.3f;
             yaw += pixels.x * speed * (Walks ? -1 : 1);
             pitch -= pixels.y * speed * (Walks ? -1 : 1);
             if (!Walks)
-                pitch = Mathf.Clamp(pitch, 5, 89);
+                pitch = Mathf.Clamp(pitch, -90, 90);
             else
             {
                 var angles = look.eulerAngles;
@@ -195,11 +198,11 @@ namespace Vistara.App
         /// Shows the home from one side, or looks the same way inside of it.
         public void LookFrom(Vector3 side)
         {
-            if (IsFlat || (!Walks && side.y < 0))
+            if (IsFlat)
                 return;
             var up = Mathf.Asin(side.y) * Mathf.Rad2Deg;
-            // From above it lies the way it does on a plan.
-            var turn = side.y > 0 ? 180 : side.y < 0 ? look.eulerAngles.y : Quaternion.LookRotation(-side).eulerAngles.y;
+            // From above it lies the way it does on a plan, and from below x stays on the right.
+            var turn = side.y == 0 ? Quaternion.LookRotation(-side).eulerAngles.y : Walks && side.y < 0 ? look.eulerAngles.y : 180;
             if (Walks)
                 look = Quaternion.Euler(Mathf.Clamp(up, -80, 80), turn, 0);
             else

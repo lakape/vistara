@@ -316,6 +316,7 @@
   "scan.axes": "Axes",
   "scan.axes.above": "See from above (Z)",
   "scan.axes.back": "See from the back (Y)",
+  "scan.axes.below": "See from below",
   "scan.axes.front": "See from the front",
   "scan.axes.left": "See from the left",
   "scan.axes.right": "See from the right (X)",

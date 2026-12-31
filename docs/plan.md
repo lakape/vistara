@@ -25,7 +25,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 
 **Try first, with throwaway code**
 
-- [ ] A furnished, textured room holds 72 fps on an entry-level standalone headset. Otherwise rendering on the PC becomes the default there.
+- [x] A furnished, textured room holds 72 fps on an entry-level standalone headset (#136)
 - [ ] A scanned room splits into walls, floor and separate furniture without manual work, and still looks like the room
 - [ ] An iPhone turns its own scan into a textured room without a computer. Measure time, heat and memory.
 

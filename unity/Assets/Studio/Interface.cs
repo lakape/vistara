@@ -36,7 +36,7 @@ namespace Vistara.Studio
             root.pickingMode = PickingMode.Ignore;
             bar = Add(root, "bar");
             Hold(bar);
-            root.Add(axes = new Axes(() => app.Rig.Camera.transform.rotation, app.Rig.LookFrom));
+            root.Add(axes = new Axes(() => app.Rig.Camera.transform.rotation, app.Rig.LookFrom, app.Rig.Turn));
             root.Add(panel);
             front = Add(root, "front");
             Hold(front);
