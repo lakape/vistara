@@ -16,16 +16,21 @@ namespace Vistara.Studio
     {
         /// So near on the screen means exactly there.
         const float ReachPixels = 10, DragPixels = 4;
+        /// A corner is small, so it can be taken from a little farther away.
+        const float GrabPixels = 16;
 
-        /// What is chosen: an opening, or a room if Wall is less than 0.
+        /// What is chosen: a corner, an opening, a wall if Opening is less than 0, or a room if Wall is too.
         public readonly struct Chosen : IEquatable<Chosen>
         {
             public readonly string Room;
             public readonly int Wall, Opening;
+            public readonly Vec2? Corner;
+            /// Which end of a wall moves if its length is typed: the one that was clicked.
+            public readonly bool MovesEnd;
 
-            public Chosen(string room, int wall = -1, int opening = -1) => (Room, Wall, Opening) = (room, wall, opening);
+            public Chosen(string room, int wall = -1, int opening = -1, Vec2? corner = null, bool movesEnd = false) => (Room, Wall, Opening, Corner, MovesEnd) = (room, wall, opening, corner, movesEnd);
 
-            public bool Equals(Chosen other) => (Room, Wall, Opening) == (other.Room, other.Wall, other.Opening);
+            public bool Equals(Chosen other) => (Room, Wall, Opening, MovesEnd) == (other.Room, other.Wall, other.Opening, other.MovesEnd) && Nullable.Equals(Corner, other.Corner);
         }
 
         readonly StudioApp app;
@@ -40,6 +45,8 @@ namespace Vistara.Studio
         string? shownImage;
         PlanTool tool;
         Vec2? pointer, first, grabbed;
+        /// A corner or a wall that is being moved, and what the pointer would take.
+        Chosen? held, hovered;
         Vector2 pressedAt;
         bool pressed, moved;
         int used;
@@ -134,15 +141,23 @@ namespace Vistara.Studio
         double Reach => ReachPixels * MetresPerPixel;
         IEnumerable<Room> Rooms => app.Project.Rooms.Where(r => Tracing.IsAt(r, Level));
 
+        /// The room of whatever is chosen.
         public Room? ChosenRoom => Choice == null ? null : app.Project.Rooms.FirstOrDefault(r => r.Id == Choice.Value.Room);
 
-        public Opening? ChosenOpening => Choice is { Wall: >= 0 } c && ChosenRoom is { } room && c.Wall < room.Walls.Count && c.Opening < room.Walls[c.Wall].Openings.Count
+        /// Null if it is not there any more, for example after a step back.
+        public Vec2? ChosenCorner => Choice?.Corner is { } at && ChosenRoom is { } room && Tracing.Corners(room).Any(c => Tracing.Distance(c, at) <= 0.001) ? at : (Vec2?)null;
+
+        public Wall? ChosenWall => WallOf(Choice);
+
+        Wall? WallOf(Chosen? chosen) => chosen is { Wall: >= 0, Opening: < 0 } c && app.Project.Rooms.FirstOrDefault(r => r.Id == c.Room) is { } room && c.Wall < room.Walls.Count ? room.Walls[c.Wall] : null;
+
+        public Opening? ChosenOpening => Choice is { Wall: >= 0, Opening: >= 0 } c && ChosenRoom is { } room && c.Wall < room.Walls.Count && c.Opening < room.Walls[c.Wall].Openings.Count
             ? room.Walls[c.Wall].Openings[c.Opening] : null;
 
         void Forget()
         {
             corners.Clear();
-            (pointer, first, grabbed, pressed) = (null, null, null, false);
+            (pointer, first, grabbed, pressed, held, hovered) = (null, null, null, false, null, null);
         }
 
         // Mouse and keyboard
@@ -154,7 +169,8 @@ namespace Vistara.Studio
             if (mouse.leftButton.wasPressedThisFrame && !overInterface)
             {
                 (pressed, moved, pressedAt) = (true, false, at);
-                grabbed = Tool == PlanTool.Change ? Corner(place) : Tool == PlanTool.Move ? place : null;
+                held = Tool == PlanTool.Change && Find(place) is { } there && (there.Corner != null || WallOf(there) != null) ? there : (Chosen?)null;
+                grabbed = held != null ? held.Value.Corner ?? place : Tool == PlanTool.Move ? place : (Vec2?)null;
             }
             if (pressed && mouse.leftButton.isPressed)
             {
@@ -171,8 +187,9 @@ namespace Vistara.Studio
                     app.Commit();
                 else if (!moved)
                     Click(place, isFree);
-                grabbed = null;
+                (grabbed, held) = (null, null);
             }
+            hovered = Tool != PlanTool.Change || overInterface ? null : held ?? Find(place);
             if (overInterface)
                 return;
             Aim(place, isFree);
@@ -185,13 +202,6 @@ namespace Vistara.Studio
         {
             var at = app.Rig.Camera.ScreenPointToRay(screen).origin.ToVistara();
             return new Vec2(at.X, at.Z);
-        }
-
-        /// The corner of a room within reach.
-        Vec2? Corner(Vec2 at)
-        {
-            var near = Rooms.SelectMany(r => r.Floor).Where(c => Tracing.Distance(c, at) <= Reach).OrderBy(c => Tracing.Distance(c, at)).ToArray();
-            return near.Length > 0 ? near[0] : (Vec2?)null;
         }
 
         public void Aim(Vec2 at, bool isFree)
@@ -279,14 +289,37 @@ namespace Vistara.Studio
                         ? Edit.Of(Change.Replace(now, now with { Corner = new Vec2(now.Corner.X + to.X - from.X, now.Corner.Y + to.Y - from.Y) })) : null);
                 return;
             }
-            bool Is(Vec2 c) => Tracing.Distance(c, from) <= 0.001;
-            var own = Rooms.Where(r => r.Floor.Any(Is)).ToArray();
-            var place = isFree ? to : Snap(to, own.SelectMany(r => r.Floor).Where(c => !Is(c)), Rooms.Except(own).SelectMany(r => r.Floor));
-            app.Preview(p => Tracing.MoveCorner(p, from, place, Level));
+            if (!(held is { } chosen))
+                return;
+            if (chosen.Corner == null)
+            {
+                app.Preview(p => p.Rooms.FirstOrDefault(r => r.Id == chosen.Room) is { } room && chosen.Wall < room.Walls.Count ? Tracing.SlideWall(p, room, chosen.Wall, from, to, isFree ? 0 : Reach) : null);
+                Choice = chosen;
+                return;
+            }
+            var place = to;
+            // With the rooms as they were before the drag.
+            app.Preview(p =>
+            {
+                var rooms = p.Rooms.Where(r => Tracing.IsAt(r, Level)).ToArray();
+                var own = rooms.First(r => r.Id == chosen.Room);
+                if (!isFree)
+                    place = Tracing.Snap(own, from, to, Reach);
+                if (!isFree && place.Equals(to))
+                {
+                    var others = rooms.Where(r => !Tracing.Corners(r).Any(c => Tracing.Distance(c, from) <= 0.001)).SelectMany(r => r.Floor);
+                    place = Snap(to, own.Floor.Where(c => Tracing.Distance(c, from) > 0.001), others);
+                }
+                return Tracing.MoveCorner(p, from, place, Level);
+            });
+            Choice = new Chosen(chosen.Room, corner: app.HasPreview ? place : from);
         }
 
         Chosen? Find(Vec2 at)
         {
+            var corner = Rooms.SelectMany(r => Tracing.Corners(r).Select(c => (Is: new Chosen(r.Id, corner: c), Away: Tracing.Distance(c, at)))).Where(c => c.Away <= GrabPixels * MetresPerPixel).OrderBy(c => c.Away).ToArray();
+            if (corner.Length > 0)
+                return corner[0].Is;
             var openings = Rooms.SelectMany(r => r.Walls.SelectMany((w, i) => w.Openings.Select((o, n) =>
             {
                 var (along, away) = Tracing.Beside(w, at);
@@ -294,6 +327,13 @@ namespace Vistara.Studio
             }))).Where(o => o.Fits && o.Away <= Reach).OrderBy(o => o.Away).ToArray();
             if (openings.Length > 0)
                 return openings[0].Is;
+            var walls = Rooms.SelectMany(r => r.Walls.Select((w, i) =>
+            {
+                var (along, away) = Tracing.Beside(w, at);
+                return (Is: new Chosen(r.Id, i, movesEnd: along > Tracing.Distance(w.Start, w.End) / 2), Away: away);
+            })).Where(w => w.Away <= Reach).OrderBy(w => w.Away).ToArray();
+            if (walls.Length > 0)
+                return walls[0].Is;
             return Rooms.Where(r => Tracing.Contains(r, at)).OrderBy(r => Tracing.Area(r.Floor)).FirstOrDefault() is { } room ? new Chosen(room.Id) : (Chosen?)null;
         }
 
@@ -333,9 +373,55 @@ namespace Vistara.Studio
         {
             if (ChosenOpening != null)
                 ChangeOpening(_ => null);
+            else if (ChosenCorner is { } corner)
+            {
+                if (!Try(p => Tracing.RemoveCorner(p, corner, Level)))
+                    return;
+            }
+            else if (ChosenWall != null)
+            {
+                var wall = Choice!.Value.Wall;
+                if (!Try(p => p.Rooms.FirstOrDefault(r => r.Id == Choice.Value.Room) is { } now ? Tracing.RemoveWall(now, wall) : null))
+                    return;
+            }
+            else if (Choice is { } old && (old.Corner != null || old.Wall >= 0))
+            {
+                // It has gone in the meantime. The room it was in stays.
+            }
             else if (ChosenRoom is { } room)
                 app.Do(p => p.Rooms.FirstOrDefault(r => r.Id == room.Id) is { } now ? Edit.Of(Change.Delete(now)) : null);
             Choice = null;
+        }
+
+        /// False if a room would not be one any more, and the user knows.
+        bool Try(Func<Project, Edit?> change)
+        {
+            var worked = false;
+            app.Do(p =>
+            {
+                var edit = change(p);
+                worked = edit != null;
+                return edit;
+            });
+            if (!worked)
+                app.Tell("plan.needed");
+            return worked;
+        }
+
+        public void SetLength(double metres)
+        {
+            if (ChosenWall != null && Choice is { } c)
+                Try(p => p.Rooms.FirstOrDefault(r => r.Id == c.Room) is { } room ? Tracing.SetLength(p, room, c.Wall, metres, c.MovesEnd) : null);
+        }
+
+        /// In the middle of the wall. It is chosen, so the next drag takes it.
+        public void AddCorner()
+        {
+            if (!(ChosenWall is { } wall) || !(Choice is { } c))
+                return;
+            var middle = Tracing.At(wall, Tracing.Distance(wall.Start, wall.End) / 2);
+            if (Try(p => p.Rooms.FirstOrDefault(r => r.Id == c.Room) is { } room ? Tracing.AddCorner(room, c.Wall, middle) : null))
+                Choice = new Chosen(c.Room, corner: middle);
         }
 
         public void ChangeRoom(Func<Room, Room> change)
@@ -366,24 +452,26 @@ namespace Vistara.Studio
             foreach (var room in app.Project.Rooms.Where(r => app.Levels.Count > 1 && Storeys.At(app.Levels, r.Level) == beside))
                 foreach (var wall in room.Walls)
                     other.Line(wall.Start, wall.End, 4);
-            var chosen = ChosenRoom;
+            var chosen = Choice is { Wall: < 0, Corner: null } ? ChosenRoom : null;
             foreach (var room in Rooms)
             {
-                (room == chosen && ChosenOpening == null ? chosenFloor : floor).Fill(room);
+                (room == chosen ? chosenFloor : floor).Fill(room);
                 foreach (var wall in room.Walls)
                     walls.Line(wall.Start, wall.End, 3);
                 for (var i = 0; i < room.Walls.Count; i++)
                     for (var n = 0; n < room.Walls[i].Openings.Count; n++)
                         DrawOpening(room, room.Walls[i], room.Walls[i].Openings[n], Choice?.Equals(new Chosen(room.Id, i, n)) == true);
-                if (room == chosen && ChosenOpening == null)
+                if (room == chosen)
                     foreach (var wall in room.Walls)
                         Length(wall.Start, wall.End, eye);
                 else if (room.Name != "")
                     Write(new Vec2(room.Floor.Average(c => c.X), room.Floor.Average(c => c.Y)), room.Name, eye);
                 if (Tool == PlanTool.Change)
-                    foreach (var corner in room.Floor)
-                        walls.Dot(corner, 4);
+                    foreach (var corner in Tracing.Corners(room))
+                        walls.Dot(corner, 6);
             }
+            if (Tool == PlanTool.Change)
+                DrawChosen(eye);
             foreach (var stairs in app.Project.Furniture.Where(f => f.Stairs != null && (Math.Abs(Stairs.Foot(f) - Level) < Stairs.Step || Math.Abs(Stairs.Top(f) - Level) < Stairs.Step)))
                 DrawSteps(stairs);
             DrawPointer(eye);
@@ -508,6 +596,26 @@ namespace Vistara.Studio
             for (var i = 0; i < Steps; i++)
                 ink.Line(Leaf(Math.PI / 2 * i / Steps), Leaf(Math.PI / 2 * (i + 1) / Steps), 1);
             ink.Line(hinge, Leaf(Math.PI / 2), 2);
+        }
+
+        void DrawChosen(Camera eye)
+        {
+            if (hovered?.Corner is { } near)
+                live.Dot(near, 10);
+            else if (WallOf(hovered) is { } wall)
+                live.Line(wall.Start, wall.End, 4);
+            if (ChosenCorner is { } corner)
+            {
+                live.Dot(corner, 12);
+                foreach (var beside in ChosenRoom!.Walls.Where(w => Tracing.Distance(w.Start, corner) <= 0.001 || Tracing.Distance(w.End, corner) <= 0.001))
+                    Length(beside.Start, beside.End, eye);
+            }
+            else if (ChosenWall is { } own)
+            {
+                live.Line(own.Start, own.End, 6);
+                live.Dot(Choice!.Value.MovesEnd ? own.End : own.Start, 11);
+                Length(own.Start, own.End, eye);
+            }
         }
 
         void DrawPointer(Camera eye)

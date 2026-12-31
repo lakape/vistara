@@ -370,7 +370,7 @@ namespace Vistara.Core
                     {
                         var (along, away) = Beside(wall, At(old, opening.Offset + opening.Width / 2));
                         var start = along - opening.Width / 2;
-                        if (away > Thickest || along < 0 || along > length || openings.Any(o => o.Offset < start + opening.Width && start < o.Offset + o.Width))
+                        if (away > Thickest || along < 0 || along >= length || openings.Any(o => o.Offset < start + opening.Width && start < o.Offset + o.Width))
                             continue;
                         var isTurned = (old.End.X - old.Start.X) * (b.X - a.X) + (old.End.Y - old.Start.Y) * (b.Y - a.Y) < 0;
                         openings.Add(opening with { Offset = start, Hinge = !isTurned ? opening.Hinge : opening.Hinge switch { Hinge.Start => Hinge.End, Hinge.End => Hinge.Start, _ => opening.Hinge } });

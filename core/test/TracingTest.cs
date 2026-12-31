@@ -148,6 +148,8 @@ public sealed class TracingTest
         var bent = Flat.Apply(Tracing.AddCorner(Scanned, 0, new(4, 3.1))!);
         Assert.Equal((9, 9), (bent.Rooms[0].Floor.Count, bent.Rooms[0].Walls.Count));
         Assert.Single(WallAt(bent, new(6, 3), new(4, 3)).Openings);
+        // Also in the middle of the window.
+        Assert.Single(Flat.Apply(Tracing.AddCorner(Scanned, 0, new(4.5, 3))!).Rooms[0].Walls.SelectMany(w => w.Openings), o => o.Kind == OpeningKind.Window);
 
         // Its walls lie on each other, as if somebody had tried to get rid of corners by putting them in line.
         var crossed = Scanned with { Floor = [new(0, 0), new(3, 0), new(2, 0), new(2.5, 0), new(6, 0), new(6, 3), new(0, 3)], Walls = [] };
