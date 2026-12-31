@@ -23,6 +23,12 @@ public class LightPictureTest
         Assert.Equal((true, false, plain.Levels.Length / 8 + 14), (packed.IsPacked, packed.HasAlpha, packed.Levels.Length));
         Assert.InRange(Likeness(packed.Levels, plain.Levels, side, false), 36, 99);
 
+        // A smooth surface must not get steps.
+        var smooth = new byte[side * side * 4];
+        for (var i = 0; i < smooth.Length; i++)
+            smooth[i] = (byte)(i % 4 == 3 ? 255 : 90 + (i % 4 + 1) * (i / 4 % side) / 8 + (2 - i % 4) * (i / 4 / side) / 5);
+        Assert.InRange(Likeness(LightPicture.Of([.. smooth], side, side, true).Levels, smooth, side, false), 46, 99);
+
         // An edge that shines through, and even parts that have to stay exact.
         for (var i = 0; i < side * side; i++)
             plain.Levels[i * 4 + 3] = (byte)Math.Clamp((i % side - i / side) * 6, 0, 255);
@@ -59,6 +65,17 @@ public class LightPictureTest
     {
         var bits = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(b[4..]);
         var pixels = new int[48];
+        var blue = (b[2] >> 3) + ((b[2] & 7) << 29 >> 29);
+        if ((b[3] & 2) != 0 && blue is < 0 or > 31)
+        {
+            var all = System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(b);
+            int Bits(int from, int count) => (int)(all >> from & (1ul << count) - 1);
+            int[] codes = [Bits(57, 6), Bits(56, 1) << 6 | Bits(49, 6), Bits(48, 1) << 5 | Bits(43, 2) << 3 | Bits(39, 3), Bits(34, 5) << 1 | Bits(32, 1), Bits(25, 7), Bits(19, 6), Bits(13, 6), Bits(6, 7), Bits(0, 6)];
+            var ends = codes.Select((c, i) => i % 3 == 1 ? c << 1 | c >> 6 : c << 2 | c >> 4).ToArray();
+            for (var i = 0; i < 48; i++)
+                pixels[i] = Math.Clamp((i / 12 * (ends[3 + i % 3] - ends[i % 3]) + i / 3 % 4 * (ends[6 + i % 3] - ends[i % 3]) + 4 * ends[i % 3] + 2) >> 2, 0, 255);
+            return pixels;
+        }
         for (var i = 0; i < 16; i++)
         {
             var second = (b[3] & 1) == 0 ? i / 8 : i % 4 / 2;

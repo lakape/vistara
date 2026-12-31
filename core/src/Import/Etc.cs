@@ -2,7 +2,7 @@ using System;
 
 namespace Vistara.Core
 {
-    /// Packs 4 by 4 pixels into 8 bytes for the graphics chip. Of ETC2 it uses what ETC1 had already, which is enough for photos.
+    /// Packs 4 by 4 pixels into 8 bytes for the graphics chip. Of what ETC2 has more than ETC1 it uses the even slopes: without them smooth surfaces get steps.
     /// https://registry.khronos.org/DataFormat/specs/1.3/dataformat.1.3.html#ETC2
     static class Etc
     {
@@ -54,7 +54,46 @@ namespace Vistara.Core
                 if (error < least)
                     (best, least) = (block, error);
             }
-            return best;
+            var (slope, off) = Slope(pixels);
+            return off < least ? slope : best;
+        }
+
+        /// The colours at a corner and a block further to both sides, and everything between them even.
+        static (ulong Block, int Error) Slope(ReadOnlySpan<int> pixels)
+        {
+            var error = 0;
+            Span<ulong> codes = stackalloc ulong[9];
+            for (var c = 0; c < 3; c++)
+            {
+                float sum = 0, right = 0, up = 0;
+                for (var i = 0; i < 16; i++)
+                {
+                    var value = pixels[c * 16 + i];
+                    (sum, right, up) = (sum + value, right + (i / 4 - 1.5f) * value, up + (i % 4 - 1.5f) * value);
+                }
+                (sum, right, up) = (sum / 16, right / 20, up / 20);
+                var corner = sum - 1.5f * (right + up);
+                var most = c == 1 ? 127 : 63;
+                Span<int> ends = stackalloc int[3];
+                for (var e = 0; e < 3; e++)
+                {
+                    var code = Math.Max(0, Math.Min(most, (int)((corner + (e == 1 ? 4 * right : e == 2 ? 4 * up : 0)) * most / 255 + 0.5f)));
+                    codes[e * 3 + c] = (ulong)code;
+                    ends[e] = c == 1 ? code << 1 | code >> 6 : code << 2 | code >> 4;
+                }
+                for (var i = 0; i < 16; i++)
+                {
+                    var away = Math.Max(0, Math.Min(255, (i / 4 * (ends[1] - ends[0]) + i % 4 * (ends[2] - ends[0]) + 4 * ends[0] + 2) >> 2)) - pixels[c * 16 + i];
+                    error += away * away;
+                }
+            }
+            var (r, g, b) = (codes[0], codes[1], codes[2]);
+            var block = r << 57 | (g >> 6) << 56 | (g & 63) << 49 | (b >> 5) << 48 | (b >> 3 & 3) << 43 | (b & 7) << 39
+                | (codes[3] >> 1) << 34 | 1ul << 33 | (codes[3] & 1) << 32 | codes[4] << 25 | codes[5] << 19 | codes[6] << 13 | codes[7] << 6 | codes[8];
+            // The chip knows it by a blue that is out of range, while red and green are not.
+            block |= (block >> 58 & 1) << 63 | (block >> 50 & 1) << 55;
+            block |= (block >> 43 & 3) + (block >> 40 & 3) > 3 ? 7ul << 45 : 1ul << 42;
+            return (block, error);
         }
 
         /// The left or right half, or the lower or upper one.
