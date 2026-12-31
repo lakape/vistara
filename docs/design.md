@@ -17,6 +17,8 @@ Only document what no linter or test checks. Nothing here may be reversed withou
   - *Reset to original size*
   - *Set as original size*, for dimensions that arrived wrong
 - **After a scan without LiDAR the app shows a map from above** of where photos were taken and what seems to be missing, and all photos. The map draws no walls, because nobody knows them yet. While scanning it is there too, small, and turns with the user. It never keeps anybody from ending a room.
+- **A corner or a wall of the floor plan can be clicked, dragged and deleted.** Near it is enough to hit it.
+- **The Studio also shows the scan the way it really looks,** with the photos on it, like the iPhone does.
 - **Units can be switched in the app** between metric (m, cm) and imperial (miles, feet, inches).
 - **The user walks through the rooms,** from one to the next, in VR and in the Studio.
 - **Axes in every app** at the upper right of the rooms, like in Blender: x red, y green, z blue and up, with darker balls at the other ends. They are shown until somebody hides them in the settings. A click on a ball shows the home from that side, and dragging anywhere in their circle turns the view freely, also to below. The home never stands on its head. In VR they float at the panel, or over the left hand while there is none.

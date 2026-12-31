@@ -20,13 +20,15 @@ Planned features are in [plan.md](plan.md).
 
 **Rooms from an IFC file.** *Rooms from a floor plan* also takes the building model of an architect as `.ifc`. Its rooms (`IfcSpace`), doors and windows are there at once, on every storey, with the direction of north. Only these are taken: names of people, companies and the address in the file do not get into the project. A slanted ceiling becomes a flat one at its highest point, a round wall becomes straight pieces, and furniture and stairs are left out.
 
-**Changing rooms.** *Floor plan* works for every home, also for one that was scanned. Without a plan the paper is white.
+**Changing rooms.** *Floor plan* works for every home, also for one that was scanned. Without a plan the paper is white. Under *Change*, click a corner or a wall: it turns bright blue, and near a corner is enough. Drag it to move it, or press `Del`. A deleted corner makes its wall go straight on. A deleted wall lets the walls beside it meet. For a wall you can also type the length: the end with the blue dot moves. *Add corner* puts one in the middle of the wall. Doors and windows stay in their wall, and a wall between 2 rooms moves for both.
 
 **Storeys.** In the floor plan under *Change*, *Add storey above* or *below* takes another plan, or another page of the same file. The walls of the storey next to it shine through in orange. Set the scale if the file does not know it, then *Move picture* until both lie over each other. *Floor to floor* is the distance to the storey below; everything above moves along. In the floor plan, *Scale* corrects only the storey on the table, in the overview the whole home. With more than one storey the panel has a button for each: the overview then shows the home up to there, and on foot or in VR it takes you there.
 
 **Stairs.** With more than one storey, *Add stairs* puts stairs along a wall of the room in view, up to the next storey, and opens the ceiling and the floor above them. They are straight or turn left or right, by a quarter or back beside the first steps. Move, turn and resize them like furniture. When the storey above is lifted, they grow with it. On foot, on a phone and in VR you walk up and down them, and nobody can step into the opening from the side. The panel says how high and deep a step is. There is no railing. Stairs that a scan has found stay a piece of furniture that nobody can walk on: delete them and add new ones.
 
 **Overview.** Click something to change it, drag furniture to move it. Dragging beside it turns the view, scrolling zooms, the middle button pans. Walls are only drawn from the inside, so no wall is ever in the way.
+
+**Real look.** *Real look* in the bar shows the scan with its photos on it, the way the rooms looked that day, in the overview and on foot. The first time it takes about a minute for each room. It is only there to look at, so nothing can be moved in it, and it does not show what you have changed since. Furniture that you added stands in it. Holes are places that the phone did not see. *Change the home* leads back.
 
 **Walk.** `W` `A` `S` `D` or the arrow keys, `Shift` to go faster. Walls stop you. Furniture stops you for a moment, so that a gap below 22 cm shows. Keep walking, and you go through it. The eye height can be standing, sitting or that of a child.
 

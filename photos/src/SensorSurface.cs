@@ -12,6 +12,8 @@ static class SensorSurface
     /// The place of a photo may be older than the last correction of the phone. Its depth then lies beside the surface and would double the walls.
     const float Astray = 0.06f;
     const float Near = 0.1f;
+    /// Nothing of the phone within this distance means that it has no surface there, not that a photo is in the wrong place.
+    const float Empty = 0.5f;
 
     public static Mesh Make(string folder, Action<double> progress, CancellationToken cancel)
     {
@@ -29,7 +31,7 @@ static class SensorSurface
         {
             var millimetres = ColorFiles.ReadDepth(Path.Combine(folder, frames[i].Depth!), out var width, out var height);
             var map = DepthMap.From(Places.Seen(frames[i]), width, height, [.. millimetres.Select(m => m / 1000f)], true);
-            read[i] = Apart(map, known) < Astray ? map : null;
+            read[i] = Fits(map, known) ? map : null;
             progress(0.3 * Interlocked.Increment(ref done) / frames.Length);
         });
         DepthMap[] maps = [.. read.OfType<DepthMap>()];
@@ -51,13 +53,17 @@ static class SensorSurface
         return new Mesh([.. made.SelectMany(v => new[] { v.X, v.Y, v.Z })], triangles, null, classes);
     }
 
-    /// How far a depth picture lies from the surface, as the median of some of its pixels.
-    static float Apart(DepthMap map, Triangles known)
+    /// Whether nothing speaks against a depth picture: some of its pixels lie on the surface of the phone, or there is none.
+    static bool Fits(DepthMap map, Triangles known)
     {
-        var far = new List<float>();
+        if (known.Count == 0)
+            return true;
+        var points = new List<Vector3>();
         for (var i = 0; i < map.Depth.Length; i += 499)
             if (map.Depth[i] > 0)
-                far.Add(known.Nearest(map.Point(i % map.Width, i / map.Width, map.Depth[i]), Near) is var (_, distance) ? distance : Near);
-        return far.Count == 0 ? float.MaxValue : Linear.Median(far);
+                points.Add(map.Point(i % map.Width, i / map.Width, map.Depth[i]));
+        return points.Count > 0
+            && (Linear.Median(points.Select(p => known.Nearest(p, Near) is var (_, distance) ? distance : Near)) < Astray
+                || points.Count(p => known.Nearest(p, Empty) == null) > points.Count / 2);
     }
 }

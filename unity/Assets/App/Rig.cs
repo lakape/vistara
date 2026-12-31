@@ -31,6 +31,8 @@ namespace Vistara.App
         /// Straight from above and without perspective, the way a floor plan is drawn.
         public bool IsFlat { get; private set; }
         public EyeHeight Height { get; set; }
+        /// What the scan did not see is a hole, and the sky in it would dazzle.
+        public bool ShowsScan { get; set; }
 
         float EyeLevel => Height switch { EyeHeight.Sitting => 1.2f, EyeHeight.Child => 1, _ => 1.65f };
 
@@ -299,7 +301,7 @@ namespace Vistara.App
                 distance = FarFrom(home, eye.aspect);
                 Place();
             }
-            eye.backgroundColor = Walks ? Sky(app.Project) : Calm;
+            eye.backgroundColor = Walks && !ShowsScan ? Sky(app.Project) : Calm;
         }
     }
 }
