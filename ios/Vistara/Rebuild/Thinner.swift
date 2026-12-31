@@ -104,6 +104,8 @@ enum Thinner {
         var isFixed: [Bool] = []
         private var isBorder: [Bool] = []
         private var quadrics: [Quadric] = []
+        /// Where the surface looks at each triangle, from all that lies around it.
+        private var looks: [SIMD3<Double>] = []
         /// Twice the area of a triangle that is too small to look anywhere.
         private let tiny: Double
         private var gone: [Bool] = []
@@ -143,8 +145,10 @@ enum Thinner {
             quadrics = [Quadric](repeating: Quadric(), count: vertices.count)
             isBorder = [Bool](repeating: false, count: vertices.count)
             var open: [SIMD2<Int32>: Int] = [:]
+            var normals = [SIMD3<Double>](repeating: .zero, count: vertices.count)
             for (i, t) in triangles.enumerated() {
                 let n = normal(t)
+                for k in 0..<3 { normals[Int(t[k])] += n }
                 let length = simd_length(n)
                 for k in 0..<3 {
                     if length > 0 { quadrics[Int(t[k])] += Quadric(n / length, through: vertices[Int(t.x)], area: length / 2) }
@@ -152,6 +156,10 @@ enum Thinner {
                     let key = SIMD2(min(a, b), max(a, b))
                     open[key] = open[key] == nil ? i : -1
                 }
+            }
+            looks = triangles.map { t in
+                let sum: SIMD3<Double> = normals[Int(t.x)] + normals[Int(t.y)] + normals[Int(t.z)]
+                return sum / max(simd_length(sum), 1e-12)
             }
             // The border of the surface stays where it is, as if a wall stood on it.
             for (key, t) in open where t >= 0 {
@@ -175,7 +183,8 @@ enum Thinner {
                     gather()
                     for t in triangles.indices { shrink(t, below: most * share) }
                     cancel()
-                    triangles = triangles.indices.filter { !gone[$0] }.map { triangles[$0] }
+                    let left = triangles.indices.filter { !gone[$0] }
+                    (triangles, looks) = (left.map { triangles[$0] }, left.map { looks[$0] })
                 }
             }
         }
@@ -251,6 +260,9 @@ enum Thinner {
                 }
                 let (now, before) = (shape(place), shape(vertices[a]))
                 if now.needle < 0.01, now.needle <= before.needle { return true }
+                // No triangle grows that looks away from where the surface looks: it would be a slit, or a splinter in front of the room.
+                let look = looks[Int(refs[i])]
+                if simd_dot(now.normal, look) < 0.1 * now.area, now.area > before.area || simd_dot(before.normal, look) >= 0.1 * before.area { return true }
                 // Where the surface runs along the grid of the volume it has tiny triangles and needles that look anywhere.
                 if before.needle > 0.25, before.area > tiny, simd_dot(now.normal, before.normal) < 0.3 * now.area * before.area { return true }
             }

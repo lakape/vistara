@@ -34,7 +34,10 @@ final class BuildTests: XCTestCase {
 
         // Where the middle of each triangle is, what the picture shows there and what the room has there, each as large as the triangle.
         let pictures = try built.pictures.map { try XCTUnwrap(Picture.pixels($0, size: nil)) }
-        var (looks, all, inward) = ([(ratio: Float, isRight: Bool, area: Float)](), Float(0), Float(0))
+        var (looks, all, turned) = ([(ratio: Float, isRight: Bool, area: Float)](), Float(0), Float(0))
+        var floor: [[SIMD2<Float>]] = []
+        // Behind the cupboard nobody sees which way the surface looks.
+        let cupboard = InventedRoom.Box(low: [2.49, -0.1, -0.1], high: [3.3, 1.31, 0.91], color: .zero)
         for (part, picture) in zip(built.surface.parts, pictures) {
             for t in stride(from: 0, to: part.count, by: 3) {
                 let ids = (0..<3).map { Int(part[t + $0]) }
@@ -42,7 +45,8 @@ final class BuildTests: XCTestCase {
                 let normal = simd_cross(b - a, c - a)
                 let (middle, area) = ((a + b + c) / 3, simd_length(normal) / 2)
                 all += area
-                if simd_dot(normal, SIMD3(1.4, 1.4, 1.6) - middle) > 0 { inward += area }
+                if cupboard.distance(middle) > 0, simd_dot(normal, SIMD3(1.4, 1.4, 1.6) - middle) < 0 { turned += area }
+                if max(abs(a.y), abs(b.y), abs(c.y)) < 0.05 { floor.append([a, b, c].map { [$0.x, $0.z] }) }
                 let spot = (built.surface.spots[ids[0]] + built.surface.spots[ids[1]] + built.surface.spots[ids[2]]) / 3 * SIMD2(Float(picture.width), Float(picture.height))
                 let shown = light(picture.values[Int(spot.y) * picture.width + Int(spot.x)])
                 let real = room.light(middle)
@@ -52,7 +56,8 @@ final class BuildTests: XCTestCase {
         }
         // The inner sides of the room and the cupboard.
         XCTAssertEqual(all, 46.7, accuracy: 3)
-        XCTAssertGreaterThan(inward / all, 0.95, "the front looks into the room")
+        XCTAssertLessThan(turned, 0.002, "the front looks into the room, without slits and splinters")
+        XCTAssertEqual(holes(in: floor), [], "no holes where only the iPhone's own surface knows the floor")
         XCTAssertGreaterThan(looks.filter(\.isRight).reduce(0) { $0 + $1.area } / all, 0.85)
         // The photos were up to 4 times as bright as others. The room is not.
         looks.sort { $0.ratio < $1.ratio }
@@ -101,6 +106,19 @@ final class BuildTests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// The places of the floor, away from the walls and the cupboard, that no triangle covers.
+    private func holes(in floor: [[SIMD2<Float>]]) -> [SIMD2<Float>] {
+        func side(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ p: SIMD2<Float>) -> Float { (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) }
+        var holes: [SIMD2<Float>] = []
+        for x in stride(from: Float(0.153), to: 3.1, by: 0.05) {
+            for z in stride(from: Float(0.153), to: 2.7, by: 0.05) where x < 2.35 || z > 1.05 {
+                let p = SIMD2(x, z)
+                if !floor.contains(where: { side($0[0], $0[1], p) <= 0 && side($0[1], $0[2], p) <= 0 && side($0[2], $0[0], p) <= 0 }) { holes.append(p) }
+            }
+        }
+        return holes
+    }
 
     private func report(_ made: Painted, _ photos: Int) -> BuildReport {
         BuildReport(seconds: 1, megabytes: 1, heat: .nominal, photos: photos, triangles: made.parts.reduce(0) { $0 + $1.count / 3 })

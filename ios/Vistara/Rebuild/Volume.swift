@@ -359,6 +359,8 @@ struct Surroundings {
             let up = simd_dot(way, unit(simd_cross(b - a, c - a)))
             if far < best * 0.9999 || !side.isFinite || abs(up) > abs(side) { (best, side) = (far, up) }
         }
+        // On the surface itself only the rounding would say which way it is.
+        if side.isFinite, best < 1e-8 { return side }
         return !side.isFinite || abs(side) < 0.5 * best.squareRoot() ? .infinity : side < 0 ? -best.squareRoot() : best.squareRoot()
     }
 
