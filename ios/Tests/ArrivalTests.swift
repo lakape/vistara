@@ -54,7 +54,7 @@ final class ArrivalTests: XCTestCase {
         let png = root.appending(path: "lamp.png")
         try picture(width: 40, height: 20, .png, isClear: true).write(to: png)
         let webp = root.appending(path: "vase.webp")
-        try XCTUnwrap(Data(base64Encoded: "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA")).write(to: webp)
+        try Self.webp.write(to: webp)
         let arrivals = arrivals()
         arrivals.take(png)
         await arrivals.take(webp)?.value
@@ -78,8 +78,12 @@ final class ArrivalTests: XCTestCase {
     }
 
     func testWhatIsBrokenOrTooLargeIsRefused() async throws {
-        let photo = try picture(width: 800, height: 600, .jpeg)
-        let broken = [("text.jpg", Data("No picture".utf8)), ("half.jpg", photo.prefix(photo.count / 2)), ("half.glb", Self.model.prefix(16)), ("empty.png", Data())]
+        var broken = [("text.jpg", Data("No picture".utf8)), ("half.glb", Self.model.prefix(16)), ("empty.png", Data())]
+        for type in [UTType.jpeg, .png, .heic] {
+            let photo = try picture(width: 800, height: 600, type)
+            broken.append(("half.\(type.preferredFilenameExtension!)", photo.prefix(photo.count / 2)))
+        }
+        broken.append(("half.webp", Self.webp.prefix(30)))
         for (name, data) in broken {
             let file = copies.appending(path: name)
             try Self.files.createDirectory(at: copies, withIntermediateDirectories: true)
@@ -145,6 +149,8 @@ final class ArrivalTests: XCTestCase {
     }
 
     // MARK: Invented files
+
+    private static let webp = Data(base64Encoded: "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA")!
 
     /// The head of a binary glTF and an empty scene.
     private static let model: Data = {

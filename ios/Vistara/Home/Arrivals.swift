@@ -86,7 +86,7 @@ struct ArrivalView: View {
                 Image(systemName: isReady ? "chair.lounge.fill" : "exclamationmark.triangle.fill").font(.system(size: 72))
                     .foregroundStyle(isReady ? AnyShapeStyle(.tint) : AnyShapeStyle(.orange)).accessibilityHidden(true)
                 Text(title).font(.title.bold()).accessibilityAddTraits(.isHeader)
-                if isReady { Text(settings.text(isPaired ? hasProject ? "home.share.place" : "home.share.first" : "home.share.pair")).font(.title3) }
+                if isReady { ForEach(whatToDo, id: \.self) { Text(settings.text($0)).font(.title3) } }
                 if let refusal = news.refusal {
                     if isReady { Text(settings.text("home.share.refused")).font(.title3.bold()) }
                     Text(settings.text(refusal.rawValue)).font(.title3)
@@ -101,6 +101,12 @@ struct ArrivalView: View {
             }
             .padding().background(.bar)
         }
+    }
+
+    private var whatToDo: [String] {
+        guard isPaired else { return ["home.share.pair"] }
+        let place = news.ready == 1 ? "home.share.place" : "home.share.place.many"
+        return hasProject ? [place] : [place, "home.share.first"]
     }
 
     private var title: String {

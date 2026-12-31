@@ -133,7 +133,8 @@ actor Door {
 
     /// Upright, not too large, and without the place where it was taken.
     private static func picture(_ file: URL) throws -> (Data, String) {
-        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil), CGImageSourceGetCount(source) > 0 else { throw Refusal.unknown }
+        guard let data = try? Data(contentsOf: file, options: .mappedIfSafe), Picture.isWhole(data),
+              let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 else { throw Refusal.unknown }
         let index = CGImageSourceGetPrimaryImageIndex(source)
         guard CGImageSourceGetStatusAtIndex(source, index) == .statusComplete,
               let about = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
@@ -148,7 +149,7 @@ actor Door {
                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                      bitmapInfo: (isClear ? CGImageAlphaInfo.premultipliedLast : .noneSkipLast).rawValue) else { throw Refusal.unknown }
         canvas.draw(small, in: CGRect(x: 0, y: 0, width: small.width, height: small.height))
-        guard let image = canvas.makeImage(), let data = Picture.bare(image, isClear: isClear) else { throw Refusal.unknown }
-        return (data, isClear ? "png" : "jpg")
+        guard let image = canvas.makeImage(), let bare = Picture.bare(image, isClear: isClear) else { throw Refusal.unknown }
+        return (bare, isClear ? "png" : "jpg")
     }
 }
