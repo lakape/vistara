@@ -144,4 +144,6 @@ Only programs on this computer that have the key get in. The Studio itself sends
 
 **Eye height.** *Standing* is your real height. *Sitting* and *Child* move the floor so that your eyes are where they would be.
 
-**Frame rate.** The settings of the panel can show it, to check whether a home is too heavy for a headset.
+**Frame rate.** *Show frame rate* in the settings of the panel hangs a small display low in the picture: frames per 
+second, how many of the last 10 seconds came too late, and the time of a frame. An entry-level headset needs 72, with 
+close to 0 % too late. While pieces are still loading for the first time it is worse.

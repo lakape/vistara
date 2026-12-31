@@ -15,6 +15,7 @@ namespace Vistara.Headset
         HandPanel ui = null!;
         Marker marker = null!;
         AxesInHand axes = null!;
+        FrameRate speed = null!;
         Pointer left = null!, right = null!;
         bool lowerLeft, lowerRight, upperLeft, upperRight, isShown, isAtRight, floorIsSet;
 
@@ -35,6 +36,13 @@ namespace Vistara.Headset
         }
         protected override void Say(string key) => ui.Say(key);
 
+        /// Whether the home is too heavy for this headset.
+        public bool ShowsSpeed
+        {
+            get => PlayerPrefs.GetInt("speed", 0) != 0;
+            set => PlayerPrefs.SetInt("speed", value ? 1 : 0);
+        }
+
         void Awake()
         {
             Begin("headset");
@@ -43,6 +51,7 @@ namespace Vistara.Headset
             ui = new HandPanel(this, screen.Root);
             marker = new Marker(this, assets);
             axes = new AxesInHand(assets);
+            speed = new FrameRate(Body.Eye, assets);
             (left, right) = (new Pointer(this, Body, Body.Left, assets), new Pointer(this, Body, Body.Right, assets));
             isShown = true;
         }
@@ -79,6 +88,7 @@ namespace Vistara.Headset
             marker.Update();
             Draw();
             DrawSigns(Body.Eye);
+            speed.Update(Body.Eye, ShowsSpeed);
         }
 
         void Press(Controls now)
