@@ -117,8 +117,18 @@ namespace Vistara.Core
             else
                 Parallel.For(0, nodes, parallel, n => arrives[n] = light.At(atlas.Position[n], atlas.Normal[n]) + little);
             Soften(atlas, arrives);
-            Finish(atlas, coarse, fine, arrives);
+            Finish(atlas, coarse, fine, arrives, keepLight ? null : Shine(atlas));
             return coarse;
+        }
+
+        /// The sun at each node: how much of it arrives, and its light where all of it does. Null if it reaches none.
+        (float Share, Vector3 Light)[]? Shine(ColorAtlas atlas)
+        {
+            if (light.Sun is not { } sun)
+                return null;
+            var result = new (float Share, Vector3 Light)[atlas.Position.Count];
+            Parallel.For(0, result.Length, parallel, n => result[n] = (sun.Share(atlas.Position[n], atlas.Normal[n]), sun.Facing(atlas.Normal[n]) * sun.Power));
+            return result.Any(r => r.Share > 0) ? result : null;
         }
 
         /// What turns a pixel of most photos into light. Divided by it, the picture is as bright as they are.
@@ -319,9 +329,10 @@ namespace Vistara.Core
         }
 
         /// Takes the light out and fills what no photo shows. The result replaces coarse: textures are the largest thing in memory.
-        void Finish(ColorAtlas atlas, Vector4[] coarse, Vector4[] fine, Vector3[] arrives)
+        void Finish(ColorAtlas atlas, Vector4[] coarse, Vector4[] fine, Vector3[] arrives, (float Share, Vector3 Light)[]? sun)
         {
             var nodes = atlas.Position.Count;
+            var beside = sun == null ? Array.Empty<float>() : Shaded(atlas, coarse, arrives, sun);
             var sums = new Vector4[nodes];
             var trusted = new float[nodes];
             for (var f = 0; f < atlas.Faces.Count; f++)
@@ -334,7 +345,21 @@ namespace Vistara.Core
                     if (fine[at].W > 0)
                         color += new Vector3(fine[at].X, fine[at].Y, fine[at].Z) / fine[at].W;
                     var face = atlas.Faces[f];
-                    color = Vector3.Max(color, Vector3.Zero) / (a * arrives[face.A] + b * arrives[face.B] + c * arrives[face.C]);
+                    var arriving = a * arrives[face.A] + b * arrives[face.B] + c * arrives[face.C];
+                    if (sun != null && a * sun[face.A].Share + b * sun[face.B].Share + c * sun[face.C].Share is var share && share > 0)
+                    {
+                        var full = a * sun[face.A].Light + b * sun[face.B].Light + c * sun[face.C].Light;
+                        var known = beside[face.A] > 0 && beside[face.B] > 0 && beside[face.C] > 0 ? a * beside[face.A] + b * beside[face.B] + c * beside[face.C] : 0;
+                        var part = InSun(ColorSpace.Luminance(color), ColorSpace.Luminance(arriving), ColorSpace.Luminance(full), share, known);
+                        // Too bright for every photo, or the border of a shadow: the surroundings know better.
+                        if (part < 0 || part > 0 && weight < Trusted)
+                        {
+                            coarse[at] = Vector4.Zero;
+                            return;
+                        }
+                        arriving += part * full;
+                    }
+                    color = Vector3.Max(color, Vector3.Zero) / arriving;
                     // Brighter than white is a highlight or a mistake in the light. Keep the tone.
                     var top = Math.Max(color.X, Math.Max(color.Y, color.Z));
                     color = top > 0.95f ? color * (0.95f / top) : color;
@@ -373,6 +398,64 @@ namespace Vistara.Core
                         pixel(y * atlas.Width + x, a, b, c);
                 });
             }
+        }
+
+        /// How much of the sun shines on a pixel, or -1 if that cannot be told. The windows say where it should shine, but a frame, a
+        /// blind or a tree throws shadows nobody knows about. So the brightness decides, as long as it fits the colour close by.
+        static float InSun(float bright, float shade, float sun, float share, float beside)
+        {
+            var step = MathF.Log(1 + sun / Math.Max(1e-6f, shade));
+            // In a flat light both sides look alike, and a border does not show.
+            if (step < 0.7f)
+                return share;
+            if (beside <= 0)
+                return share > 0.99f ? 1 : -1;
+            // 0 is the brightness of the surroundings in the shade, 1 the same in the sun.
+            var at = MathF.Log(Math.Max(1e-6f, bright) / (beside * shade)) / step;
+            var middle = share > 0.99f ? 0.42f : 0.5f;
+            return at > middle + 0.13f ? 1 : at < middle - 0.13f ? 0 : -1;
+        }
+
+        /// How bright the surface itself is at each node, from the closest places the sun does not reach. 0 if there are none.
+        float[] Shaded(ColorAtlas atlas, Vector4[] coarse, Vector3[] arrives, (float Share, Vector3 Light)[] sun)
+        {
+            var (sums, weights) = (new float[sun.Length], new float[sun.Length]);
+            for (var f = 0; f < atlas.Faces.Count; f++)
+            {
+                var face = atlas.Faces[f];
+                if (sun[face.A].Share + sun[face.B].Share + sun[face.C].Share > 0)
+                    continue;
+                ColorAtlas.Raster(face.Ua, face.Ub, face.Uc, atlas.Width, atlas.Height, (x, y, a, b, c) =>
+                {
+                    var pixel = coarse[y * atlas.Width + x];
+                    if (atlas.Owner[y * atlas.Width + x] != f || pixel.W < Trusted)
+                        return;
+                    var own = ColorSpace.Luminance(new Vector3(pixel.X, pixel.Y, pixel.Z)) / pixel.W / ColorSpace.Luminance(a * arrives[face.A] + b * arrives[face.B] + c * arrives[face.C]);
+                    (sums[face.A], sums[face.B], sums[face.C]) = (sums[face.A] + a * own, sums[face.B] + b * own, sums[face.C] + c * own);
+                    (weights[face.A], weights[face.B], weights[face.C]) = (weights[face.A] + a, weights[face.B] + b, weights[face.C] + c);
+                });
+            }
+            var beside = Beside(atlas);
+            var queue = new Queue<int>();
+            for (var n = 0; n < sums.Length; n++)
+                if (weights[n] > 0)
+                {
+                    sums[n] /= weights[n];
+                    queue.Enqueue(n);
+                }
+            var order = new List<int>();
+            while (queue.Count > 0)
+                foreach (var other in beside[queue.Dequeue()])
+                    if (weights[other] <= 0 && sums[other] == 0)
+                    {
+                        sums[other] = beside[other].Where(o => sums[o] > 0).Average(o => sums[o]);
+                        order.Add(other);
+                        queue.Enqueue(other);
+                    }
+            for (var round = 0; round < 60; round++)
+                foreach (var n in order)
+                    sums[n] = beside[n].Average(o => sums[o]);
+            return sums;
         }
 
         /// The weight of a pixel that at least one photo shows away from any edge.

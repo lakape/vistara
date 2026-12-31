@@ -41,3 +41,4 @@ All notable user-visible changes to this project are documented here.
 - Without LiDAR the iPhone app shows a map from above of where photos were taken and what seems to be missing, while scanning and afterwards, and all photos of a scan instead of 9. Not yet tried on a real iPhone. (#97)
 - Rooms from photos of a phone have even walls and floors and whole pieces of furniture, and take less than half the time. The Studio says which photo it is at and how long it will take. (#101)
 - *My home* in the iPhone app opens the project of the Studio, to walk through it and change it, also without the Studio. Not yet tried on a real iPhone. (#102)
+- Patches of sun from the day of the scan no longer stay on floors, walls and furniture, as long as the scan knows the windows. (#119)

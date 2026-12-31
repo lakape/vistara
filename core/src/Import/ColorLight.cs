@@ -11,7 +11,7 @@ namespace Vistara.Core
     ///
     /// The photos show how bright every surface is, and each surface lights the others. So the light that arrives at a point is
     /// known except for what comes straight from lamps and windows, which are too bright for the photos. Their strength is chosen
-    /// so that each wall, floor and ceiling has one colour once the light is taken out.
+    /// so that each wall, floor and ceiling has one colour once the light is taken out. If the sun shone in, it is one more light.
     sealed class ColorLight
     {
         const int Rays = 96, PerPatch = 10;
@@ -33,16 +33,21 @@ namespace Vistara.Core
         /// How bright each patch is, in cd/m².
         readonly Vector3[] radiance;
         readonly float[] seen;
+        /// Patches that are too bright in most of the photos that show them.
+        readonly bool[] clipped;
         /// Light other surfaces throw on each patch, divided by pi.
         Vector3[] reflected = Array.Empty<Vector3>();
         readonly bool[] glows;
+        /// Patches with the end of a shadow of the sun, and what comes to each from others in the sun.
+        bool[] border;
+        readonly Vector3[] bounce;
         readonly Vector3[] directions = Hemisphere(Rays);
 
         public ColorLight(ColorSurfaces surfaces, IReadOnlyList<ColorView> views, ParallelOptions parallel, Action<double> progress)
         {
             (this.surfaces, this.views, this.parallel) = (surfaces, views, parallel);
             var n = surfaces.Position.Count;
-            (radiance, seen, glows) = (new Vector3[n], new float[n], new bool[n]);
+            (radiance, seen, glows, clipped, border, bounce) = (new Vector3[n], new float[n], new bool[n], new bool[n], new bool[n], new Vector3[n]);
             (sky, ground) = (new Vector3[surfaces.Windows.Count], new Vector3[surfaces.Windows.Count]);
             Balance();
             progress(0.2);
@@ -64,6 +69,8 @@ namespace Vistara.Core
             var from = new int[n * PerPatch];
             var score = new float[n * PerPatch];
             var log = new Vector3[n * PerPatch];
+            // How many photos know the patch, minus those in which it is too bright.
+            var balance = new int[n];
             for (var v = 0; v < views.Count; v++)
             {
                 var view = views[v];
@@ -71,7 +78,11 @@ namespace Vistara.Core
                 {
                     var s = view.Score(surfaces.Position[p], surfaces.Normal[p], out var x, out var y);
                     // Close to an edge the colour may belong to something else.
-                    if (s <= 0.005f || !view.Small(x, y, out var color) || Math.Max(color.X, Math.Max(color.Y, color.Z)) < 0.003f)
+                    if (s <= 0.005f)
+                        return;
+                    var clear = view.Small(x, y, out var color);
+                    balance[p] += clear ? 1 : -1;
+                    if (!clear || Math.Max(color.X, Math.Max(color.Y, color.Z)) < 0.003f)
                         return;
                     var worst = p * PerPatch;
                     for (var k = worst + 1; k < (p + 1) * PerPatch; k++)
@@ -146,6 +157,7 @@ namespace Vistara.Core
             for (var p = 0; p < n; p++)
             {
                 seen[p] = 0;
+                clipped[p] = balance[p] < 0;
                 for (var k = p * PerPatch; k < (p + 1) * PerPatch; k++)
                     seen[p] += score[k];
                 if (seen[p] > 0)
@@ -309,11 +321,12 @@ namespace Vistara.Core
             return count == 0 ? Vector3.Zero : sum / count;
         }
 
-        int Sources => 2 * surfaces.Windows.Count + lamps.Count;
+        /// The upper and the lower half of each window, the lamps, and the sun if it shone in.
+        int Sources => 2 * surfaces.Windows.Count + lamps.Count + (Sun == null ? 0 : 1);
 
-        Vector3 Power(int source) => source >= 2 * sky.Length ? lamps[source - 2 * sky.Length].Power : source % 2 == 0 ? sky[source / 2] : ground[source / 2];
+        Vector3 Power(int source) => source < 2 * sky.Length ? source % 2 == 0 ? sky[source / 2] : ground[source / 2] : source < 2 * sky.Length + lamps.Count ? lamps[source - 2 * sky.Length].Power : Sun!.Power;
 
-        /// What a source of strength 1 adds at a point, divided by pi.
+        /// What a source of strength 1 adds at a point, divided by pi. The sun is left out, because its shadows have hard edges.
         void Direct(Vector3 point, Vector3 normal, Span<float> parts)
         {
             const int grid = 5;
@@ -366,6 +379,9 @@ namespace Vistara.Core
             }
         }
 
+        /// Null if it did not shine into the rooms. At does not include it.
+        public ColorSun? Sun { get; private set; }
+
         /// Light that arrives at a point, divided by pi: a surface of colour c there looks like c times this.
         public Vector3 At(Vector3 point, Vector3 normal)
         {
@@ -391,11 +407,12 @@ namespace Vistara.Core
         {
             var n = radiance.Length;
             var hits = new int[n * Rays];
+            var without = Sources;
             var parts = new float[n * Sources];
             Parallel.For(0, n, parallel, p =>
             {
                 Look(surfaces.Position[p], surfaces.Normal[p], hits.AsSpan(p * Rays, Rays));
-                Direct(surfaces.Position[p], surfaces.Normal[p], parts.AsSpan(p * Sources, Sources));
+                Direct(surfaces.Position[p], surfaces.Normal[p], parts.AsSpan(p * without, without));
             });
             var usual = Median(Enumerable.Range(0, n).Where(p => seen[p] > 0).Select(p => radiance[p]));
             for (var p = 0; p < n; p++)
@@ -404,26 +421,105 @@ namespace Vistara.Core
 
             var arrives = new Vector3[n];
             reflected = new Vector3[n];
-            for (var round = 0; round < 3; round++)
+            Rounds();
+            var level = Enumerable.Range(0, n).Select(p => Level(p, arrives)).ToArray();
+            Sun = ColorSun.Find(surfaces, level.Select(Bright).ToArray(), parallel);
+            if (Sun != null)
             {
-                Parallel.For(0, n, parallel, p => reflected[p] = Reflected(hits.AsSpan(p * Rays, Rays)));
+                var (more, share) = (new float[n * Sources], new float[n]);
+                Parallel.For(0, n, parallel, p =>
+                {
+                    parts.AsSpan(p * without, without).CopyTo(more.AsSpan(p * Sources));
+                    share[p] = Sun.Share(surfaces.Position[p], surfaces.Normal[p]);
+                    more[p * Sources + without] = Sun.Facing(surfaces.Normal[p]) * share[p];
+                });
+                parts = more;
+                border = share.Select(s => s > 0 && s < 1).ToArray();
+                // In most photos the lit patches are too bright to be known. Then the usual strength is only a first guess.
+                var lit = Enumerable.Range(0, n).Where(p => share[p] >= 1).ToArray();
+                var strength = lit.Where(p => seen[p] > 0 && level[p] > Much).Select(p => Vector3.Max((radiance[p] / Albedo(p) - arrives[p]) / parts[p * Sources + without], Vector3.Zero)).ToArray();
+                Sun.Power = strength.Length < Math.Max(5, lit.Length / 4) ? UsualSun : Median(strength);
+                Rounds();
+                // From here on what no photo shows is as bright as the sun makes it.
+                for (var p = 0; p < n; p++)
+                {
+                    reflected[p] += bounce[p] * Sun.Power;
+                    if (seen[p] <= 0)
+                        radiance[p] += Albedo(p) * parts[p * Sources + without] * Sun.Power;
+                }
+            }
+            foreach (var side in surfaces.Sides)
+                FindRest(side, arrives);
+
+            void Rounds()
+            {
+                for (var round = 0; round < 3; round++)
+                    Round();
+            }
+
+            void Round()
+            {
+                Parallel.For(0, n, parallel, p =>
+                {
+                    reflected[p] = Reflected(hits.AsSpan(p * Rays, Rays));
+                    if (Sun != null)
+                        bounce[p] = Bounce(hits.AsSpan(p * Rays, Rays), parts);
+                });
                 Solve(parts);
                 Parallel.For(0, n, parallel, p =>
                 {
                     arrives[p] = reflected[p];
                     for (var i = 0; i < Sources; i++)
                         arrives[p] += parts[p * Sources + i] * Power(i);
+                    if (Sun != null)
+                        arrives[p] += bounce[p] * Sun.Power;
                 });
                 // What no photo shows gets the colour of its side, or grey.
                 for (var p = 0; p < n; p++)
                     if (seen[p] <= 0)
-                        radiance[p] = arrives[p] * (surfaces.Side[p] >= 0 && surfaces.Sides[surfaces.Side[p]].Albedo != Vector3.Zero ? surfaces.Sides[surfaces.Side[p]].Albedo : new Vector3(0.4f));
+                        radiance[p] = Albedo(p) * (Sun == null ? arrives[p] : arrives[p] - parts[p * Sources + without] * Sun.Power);
             }
-            foreach (var side in surfaces.Sides)
-                FindRest(side, arrives);
         }
 
-        bool Fits(int p) => seen[p] > 0.1f && surfaces.Side[p] >= 0 && Held(surfaces.Sides[surfaces.Side[p]], p);
+        Vector3 Albedo(int p) => surfaces.Side[p] >= 0 && surfaces.Sides[surfaces.Side[p]].Albedo != Vector3.Zero ? surfaces.Sides[surfaces.Side[p]].Albedo : new Vector3(0.4f);
+
+        /// Light that a sun of strength 1 throws on a patch from those that no photo can show, divided by pi. A patch of sun on the
+        /// floor lights the whole ceiling, and that tells how strong the sun is.
+        Vector3 Bounce(ReadOnlySpan<int> hits, float[] parts)
+        {
+            var (sum, count) = (Vector3.Zero, 0);
+            foreach (var hit in hits)
+            {
+                if (hit == int.MinValue)
+                    continue;
+                count++;
+                if (hit >= 0 && seen[hit] <= 0)
+                    sum += Albedo(hit) * parts[(hit + 1) * Sources - 1];
+            }
+            return count == 0 ? Vector3.Zero : sum / count;
+        }
+
+        /// 40,000 lux behind glass, a little yellow.
+        static readonly Vector3 UsualSun = 40_000 / MathF.PI * ColorSpace.OfKelvin(5200);
+        /// So many times brighter than the light explains is not a mistake any more.
+        const float Much = 2.5f;
+
+        /// How many times brighter a patch is than the light that is known explains. 0 if nobody knows.
+        float Level(int p, Vector3[] arrives)
+        {
+            if (clipped[p])
+                return float.PositiveInfinity;
+            if (seen[p] <= 0.05f || glows[p])
+                return 0;
+            var light = ColorSpace.Luminance(arrives[p]) + 1e-3f;
+            var own = ColorSpace.Luminance(radiance[p]);
+            // The colour of furniture is not known, but nothing is brighter than white.
+            return own / light / (surfaces.Side[p] >= 0 ? ColorSpace.Luminance(surfaces.Sides[surfaces.Side[p]].Albedo) : 0.5f);
+        }
+
+        static int Bright(float level) => level > Much ? 1 : level > 0 && level < 1.6f ? -1 : 0;
+
+        bool Fits(int p) => seen[p] > 0.1f && !border[p] && surfaces.Side[p] >= 0 && Held(surfaces.Sides[surfaces.Side[p]], p);
 
         static bool Held(ColorSurface s, int p) => s.Holds(((p - s.First) % s.Columns + 0.5f) * s.Width / s.Columns, ((p - s.First) / s.Columns + 0.5f) * s.Height / s.Rows);
 
@@ -440,8 +536,12 @@ namespace Vistara.Core
             for (var s = 0; s < sides; s++)
                 for (var c = 0; c < 3; c++)
                     x[3 * s + c] = 1 / Usual(surfaces.Sides[s]);
+            for (var c = 0; Sun != null && c < 3; c++)
+                x[size - 3 + c] = Channel(Sun.Power, c);
             var spread = 0.5;
             var level = new double[3];
+            var sun = Sun == null ? -1 : Sources - 1;
+            double Part(int p, int i, int c) => parts[p * (unknowns - sides) + i] + (i == sun ? Channel(bounce[p], c) : 0);
             for (var round = 0; round < 25; round++)
             {
                 var a = new double[size, size];
@@ -454,7 +554,7 @@ namespace Vistara.Core
                     {
                         double light = Channel(reflected[p], c);
                         for (var i = 0; i < Sources; i++)
-                            light += parts[p * Sources + i] * x[3 * (sides + i) + c];
+                            light += Part(p, i, c) * x[3 * (sides + i) + c];
                         level[c] = Math.Max(1e-3, (Channel(radiance[p], c) * x[3 * s + c] + light) / 2);
                         off += Math.Pow((Channel(radiance[p], c) * x[3 * s + c] - light) / level[c], 2);
                     }
@@ -468,7 +568,7 @@ namespace Vistara.Core
                         b[row] += weight * own * Channel(reflected[p], c);
                         for (var i = 0; i < Sources; i++)
                         {
-                            double part = parts[p * Sources + i];
+                            var part = Part(p, i, c);
                             if (part == 0)
                                 continue;
                             var column = 3 * (sides + i) + c;
@@ -476,7 +576,7 @@ namespace Vistara.Core
                             a[column, row] -= weight * own * part;
                             b[column] -= weight * part * Channel(reflected[p], c);
                             for (var j = 0; j < Sources; j++)
-                                a[column, 3 * (sides + j) + c] += weight * part * parts[p * Sources + j];
+                                a[column, 3 * (sides + j) + c] += weight * part * Part(p, j, c);
                         }
                     }
                 }
@@ -496,6 +596,12 @@ namespace Vistara.Core
                 for (var i = 0; i < Sources; i++)
                     for (var c = 0; c < 3; c++)
                         a[3 * (sides + i) + c, 3 * (sides + i) + c] += 1e-9;
+                for (var c = 0; Sun != null && c < 3; c++)
+                {
+                    var usual = Math.Max(1, Channel(Sun.Power, c));
+                    a[size - 3 + c, size - 3 + c] += 3 / (usual * usual);
+                    b[size - 3 + c] += 3 / usual;
+                }
 
                 void Bind(int i, int j, double weight)
                 {
@@ -524,7 +630,9 @@ namespace Vistara.Core
             {
                 var j = 3 * (sides + i);
                 var power = new Vector3((float)x[j], (float)x[j + 1], (float)x[j + 2]);
-                if (i >= 2 * sky.Length)
+                if (i >= 2 * sky.Length + lamps.Count)
+                    Sun!.Power = power;
+                else if (i >= 2 * sky.Length)
                     lamps[i - 2 * sky.Length].Power = power;
                 else if (i % 2 == 0)
                     sky[i / 2] = power;

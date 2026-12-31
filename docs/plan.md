@@ -49,7 +49,7 @@ The core loop comes first: scan a home with an iPhone, change it in the Studio, 
 - [x] Move, rotate, resize, duplicate and delete objects, with undo and redo (#18)
 - [x] Repaint walls, floors and ceilings (#18)
 - [x] Textured materials: wood, tiles, wallpaper (#43)
-- [ ] Take the light of the scan out of the surfaces
+- [x] Take the light of the scan out of the surfaces, also direct sun (#119)
 - [x] Set lamps, daylight and time of day (#18)
 - [x] Add furniture from a 3D file, lit like the rest of the room (#25)
 - [x] Drop files on the window (Windows), read compressed 3D files, and make heavy models light enough for a headset (#47)
