@@ -27,11 +27,11 @@ public sealed class SensorSurfaceTest : IDisposable
         return MathF.Abs(Vector3.Max(d, Vector3.Zero).Length() + MathF.Min(0, MathF.Max(d.X, MathF.Max(d.Y, d.Z))));
     }
 
-    [Fact]
-    public void Depth_pictures_give_a_finer_surface_and_the_phone_the_rest()
+    /// Photos around the room, whose depth pictures are written. The phone was wrong about the place of one.
+    Frame[] Frames(int wrong)
     {
         Directory.CreateDirectory(Path.Combine(dir, "depth"));
-        var frames = Enumerable.Range(0, 12).Select(i =>
+        return [.. Enumerable.Range(0, 12).Select(i =>
         {
             // Around the room and down, so nobody sees the ceiling.
             var turn = Quaternion.CreateFromYawPitchRoll(i * MathF.Tau / 12 + 0.1f, -0.5f, 0);
@@ -44,12 +44,18 @@ public sealed class SensorSurfaceTest : IDisposable
                 depth[k] = MathF.Min(Hit(Room, place, ray, true), Hit(Box, place, ray, false));
             }
             Image.SaveDepth(Path.Combine(dir, "depth", $"{i:0000}.png"), 128, 96, depth);
-            // The phone was wrong about one place.
-            if (i == 5)
+            if (i == wrong)
                 place += new Vector3(0.4f, 0.3f, 0);
             return new Frame { Photo = $"photos/{i:0000}.jpg", Depth = $"depth/{i:0000}.png", Position = new(place.X, place.Y, place.Z), Rotation = new(turn.X, turn.Y, turn.Z, turn.W), Width = 640, Height = 480, Focal = new(400, 400), Center = new(320, 240) };
-        }).ToArray();
+        })];
+    }
 
+    static Vector3[] Points(Mesh mesh) => [.. mesh.Positions.Chunk(3).Select(p => new Vector3(p[0], p[1], p[2]))];
+
+    [Fact]
+    public void Depth_pictures_give_a_finer_surface_and_the_phone_the_rest()
+    {
+        var frames = Frames(wrong: 5);
         // Two triangles a side, as coarse as it gets. The front looks into the room.
         var (l, h) = (Room.Low, Room.High);
         float[] corners = [l.X, l.Y, l.Z, h.X, l.Y, l.Z, h.X, l.Y, h.Z, l.X, l.Y, h.Z, l.X, h.Y, l.Z, h.X, h.Y, l.Z, h.X, h.Y, h.Z, l.X, h.Y, h.Z];
@@ -63,13 +69,29 @@ public sealed class SensorSurfaceTest : IDisposable
         var mesh = SensorSurface.Make(dir, _ => { }, default);
 
         Assert.Equal(before, File.ReadAllBytes(Path.Combine(dir, Scan.Mesh)));
-        Vector3[] points = [.. mesh.Positions.Chunk(3).Select(p => new Vector3(p[0], p[1], p[2]))];
+        var points = Points(mesh);
         // Nothing beside the walls and the box, not even from the photo in the wrong place.
         Assert.InRange(points.Max(p => MathF.Min(Off(Room, p), Off(Box, p))), 0, 0.06f);
         Assert.True(points.Count(p => MathF.Abs(p.Y - Box.High.Y) < 0.02f && p.X is > 1.6f and < 2.2f && p.Z is > 1.3f and < 1.7f) > 300);
         Assert.True(points.Count(p => p.Y > 2.45f && p.X is > 1 and < 3 && p.Z is > 1 and < 2) > 2000);
         foreach (var kind in new[] { Axes.Wall, Axes.Floor, Axes.Ceiling })
             Assert.True(mesh.Classes!.Count(k => k == kind) > mesh.Classes!.Length / 10);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Where_the_phone_has_no_surface_the_depth_pictures_make_it(bool knowsAnotherRoom)
+    {
+        using (var file = File.Create(Path.Combine(dir, Scan.Mesh)))
+            Ply.Write(file, knowsAnotherRoom ? new Mesh([9, 0, 0, 9, 0, 3, 9, 2, 0], [0, 1, 2], null, [Axes.Wall]) : new Mesh([], [], null, []));
+        ProjectFolder.WriteScan(dir, new Scan { Id = "scan", HasMesh = true, Frames = Frames(wrong: -1) });
+
+        var points = Points(SensorSurface.Make(dir, _ => { }, default)).Where(p => p.X < 8).ToArray();
+
+        Assert.InRange(points.Max(p => MathF.Min(Off(Room, p), Off(Box, p))), 0, 0.06f);
+        Assert.True(points.Count(p => MathF.Abs(p.Y - Box.High.Y) < 0.02f && p.X is > 1.6f and < 2.2f && p.Z is > 1.3f and < 1.7f) > 300);
+        Assert.True(points.Count(p => p.Y < 0.02f) > 2000);
     }
 
     [Fact]
