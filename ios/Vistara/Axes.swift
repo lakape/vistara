@@ -33,20 +33,29 @@ struct Axis {
         }.sorted { $0.depth < $1.depth }
     }
 
-    /// How high the camera may stand, in degrees. It cannot go below the floor.
-    static let heights: ClosedRange<Float> = 5...89
+    /// How high the camera may stand, in degrees. Straight up or down it would not know which way to lie.
+    static let heights: ClosedRange<Float> = -89...89
 
     /// From the middle of the home to the camera that looks from this side. From above, the home lies the way it does on a plan.
     static func camera(from way: simd_float3) -> simd_float3 {
-        let up = min(max(asin(way.y) * 180 / .pi, heights.lowerBound), heights.upperBound) * .pi / 180
         let flat: simd_float3 = way.y == 0 ? way : [0, 0, 1]
-        return flat * cos(up) + [0, sin(up), 0]
+        return camera(heading: atan2(flat.x, flat.z), up: asin(way.y))
+    }
+
+    /// The same way after a drag in points, y down. The home follows the finger.
+    static func turned(_ way: simd_float3, by drag: CGPoint) -> simd_float3 {
+        let speed = 0.4 * Float.pi / 180
+        return camera(heading: atan2(way.x, way.z) - Float(drag.x) * speed, up: asin(min(max(way.y, -1), 1)) + Float(drag.y) * speed)
+    }
+
+    private static func camera(heading: Float, up: Float) -> simd_float3 {
+        let up = min(max(up, heights.lowerBound * .pi / 180), heights.upperBound * .pi / 180)
+        return [sin(heading) * cos(up), sin(up), cos(heading) * cos(up)]
     }
 }
 
-/// The axes in a corner of a 3D view. They follow its camera, and a tap on a ball looks from there.
-/// Everything but a tap on a ball belongs to the view below, which also gets the drags that begin here.
-final class AxesView: UIView, SCNSceneRendererDelegate {
+/// The axes in a corner of a 3D view. They follow its camera, a tap on a ball looks from there, and a drag turns the view.
+final class AxesView: UIView, SCNSceneRendererDelegate, UIGestureRecognizerDelegate {
     static let side: CGFloat = 88
     private static let ball: CGFloat = 9.5
     private static let reach = side / 2 - ball - 1
@@ -58,13 +67,21 @@ final class AxesView: UIView, SCNSceneRendererDelegate {
     }
     /// Gets the side from which the home is to be seen.
     private let look: (simd_float3) -> Void
+    /// Gets how far the finger went.
+    private let turn: (CGPoint) -> Void
+    private var isHeld = false {
+        didSet { setNeedsDisplay() }
+    }
 
-    init(look: @escaping (simd_float3) -> Void) {
-        self.look = look
+    init(look: @escaping (simd_float3) -> Void, turn: @escaping (CGPoint) -> Void) {
+        (self.look, self.turn) = (look, turn)
         super.init(frame: .zero)
         (isOpaque, contentMode) = (false, .redraw)
         isAccessibilityElement = true
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tap)))
+        let drag = UIPanGestureRecognizer(target: self, action: #selector(dragged))
+        (drag.maximumNumberOfTouches, drag.delegate) = (1, self)
+        addGestureRecognizer(drag)
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -72,7 +89,7 @@ final class AxesView: UIView, SCNSceneRendererDelegate {
     /// Voice Over reads the sides as actions, because the balls move and cover each other.
     func describe(_ settings: Settings) {
         accessibilityLabel = settings.text("scan.axes")
-        let sides: [(String, simd_float3)] = [("above", [0, 1, 0]), ("front", [0, 0, 1]), ("back", [0, 0, -1]), ("left", [-1, 0, 0]), ("right", [1, 0, 0])]
+        let sides: [(String, simd_float3)] = [("above", [0, 1, 0]), ("below", [0, -1, 0]), ("front", [0, 0, 1]), ("back", [0, 0, -1]), ("left", [-1, 0, 0]), ("right", [1, 0, 0])]
         accessibilityCustomActions = sides.map { side, way in
             UIAccessibilityCustomAction(name: settings.text("scan.axes.\(side)")) { [look] _ in
                 look(way)
@@ -87,8 +104,19 @@ final class AxesView: UIView, SCNSceneRendererDelegate {
         DispatchQueue.main.async { self.eye = eye }
     }
 
-    /// Between the balls, a finger reaches what is behind them.
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { way(at: point) != nil }
+    /// The corners beside the circle belong to the view below.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        hypot(point.x - bounds.midX, point.y - bounds.midY) <= Self.side / 2
+    }
+
+    /// The view below would turn along with a drag that begins here.
+    func gestureRecognizer(_ drag: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { other.view !== self }
+
+    @objc private func dragged(_ drag: UIPanGestureRecognizer) {
+        isHeld = drag.state == .began || drag.state == .changed
+        turn(drag.translation(in: self))
+        drag.setTranslation(.zero, in: self)
+    }
 
     @objc private func tap(_ tap: UITapGestureRecognizer) {
         if let way = way(at: tap.location(in: self)) { look(way) }
@@ -110,6 +138,10 @@ final class AxesView: UIView, SCNSceneRendererDelegate {
     }
 
     override func draw(_ rect: CGRect) {
+        if isHeld {
+            UIColor.label.withAlphaComponent(0.16).setFill()
+            UIBezierPath(ovalIn: bounds).fill()
+        }
         for end in Axis.ends(seenFrom: eye) {
             let at = place(end)
             // The other end is darker.

@@ -316,6 +316,7 @@
   "scan.axes": "Achsen",
   "scan.axes.above": "Von oben ansehen (Z)",
   "scan.axes.back": "Von hinten ansehen (Y)",
+  "scan.axes.below": "Von unten ansehen",
   "scan.axes.front": "Von vorne ansehen",
   "scan.axes.left": "Von links ansehen",
   "scan.axes.right": "Von rechts ansehen (X)",

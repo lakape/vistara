@@ -15,7 +15,7 @@ struct RoomScene: UIViewRepresentable {
         view.defaultCameraController.minimumVerticalAngle = Axis.heights.lowerBound
         view.defaultCameraController.maximumVerticalAngle = Axis.heights.upperBound
 
-        let axes = AxesView { [weak view] in view?.look(from: $0) }
+        let axes = AxesView(look: { [weak view] in view?.look(from: Axis.camera(from: $0)) }, turn: { [weak view] in view?.turn(by: $0) })
         view.addSubview(axes)
         axes.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -181,12 +181,17 @@ struct RoomScene: UIViewRepresentable {
 }
 
 extension SCNView {
-    /// Shows the middle of the picture from one side, as far away as before. From below there is nothing to see.
+    func turn(by drag: CGPoint) {
+        guard let camera = pointOfView else { return }
+        look(from: Axis.turned(simd_normalize(camera.simdWorldPosition - simd_float3(defaultCameraController.target)), by: drag))
+    }
+
+    /// Shows the middle of the picture from the direction of the camera, as far away as before.
     func look(from way: simd_float3) {
-        guard way.y >= 0, let camera = pointOfView else { return }
+        guard let camera = pointOfView else { return }
         defaultCameraController.stopInertia()
         let target = simd_float3(defaultCameraController.target)
-        camera.simdWorldPosition = target + Axis.camera(from: way) * simd_distance(camera.simdWorldPosition, target)
+        camera.simdWorldPosition = target + way * simd_distance(camera.simdWorldPosition, target)
         camera.simdLook(at: target, up: [0, 1, 0], localFront: [0, 0, -1])
         // A view that rests does not notice that its camera has moved.
         setNeedsDisplay()

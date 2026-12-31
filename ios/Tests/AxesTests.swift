@@ -21,5 +21,17 @@ final class AxesTests: XCTestCase {
         XCTAssertEqual(picture(from: [0, 0, -1]), ["-X", "Z", "Y"], "back")
         XCTAssertEqual(picture(from: [1, 0, 0]), ["Y", "Z", "X"], "right")
         XCTAssertEqual(picture(from: [-1, 0, 0]), ["-Y", "Z", "-X"], "left")
+        XCTAssertEqual(picture(from: [0, -1, 0]), ["X", "-Y", "-Z"], "below")
+    }
+
+    /// The home follows the finger, and a drag ends straight above and straight below.
+    func testDrag() {
+        let front = Axis.camera(from: [0, 0, 1])
+        XCTAssertLessThan(Axis.turned(front, by: CGPoint(x: 50, y: 0)).x, -0.3)
+        XCTAssertGreaterThan(Axis.turned(front, by: CGPoint(x: 0, y: 50)).y, 0.3)
+        XCTAssertGreaterThan(Axis.turned(front, by: CGPoint(x: 0, y: 5000)).y, 0.999)
+        let below = Axis.turned(front, by: CGPoint(x: 0, y: -5000))
+        XCTAssertLessThan(below.y, -0.999)
+        XCTAssertEqual(simd_distance(Axis.turned(below, by: CGPoint(x: 0, y: 89 / 0.4)), front), 0, accuracy: 0.01)
     }
 }

@@ -19,7 +19,7 @@ Only document what no linter or test checks. Nothing here may be reversed withou
 - **After a scan without LiDAR the app shows a map from above** of where photos were taken and what seems to be missing, and all photos. The map draws no walls, because nobody knows them yet. While scanning it is there too, small, and turns with the user. It never keeps anybody from ending a room.
 - **Units can be switched in the app** between metric (m, cm) and imperial (miles, feet, inches).
 - **The user walks through the rooms,** from one to the next, in VR and in the Studio.
-- **Axes in every app** at the upper right of the rooms, like in Blender: x red, y green, z blue and up, with darker balls at the other ends. They are shown until somebody hides them in the settings. A click on a ball shows the home from that side. In VR they float at the panel, or over the left hand while there is none.
+- **Axes in every app** at the upper right of the rooms, like in Blender: x red, y green, z blue and up, with darker balls at the other ends. They are shown until somebody hides them in the settings. A click on a ball shows the home from that side, and dragging anywhere in their circle turns the view freely, also to below. The home never stands on its head. In VR they float at the panel, or over the left hand while there is none.
 - **Undo and redo** are Ctrl+Z and Ctrl+Y on every keyboard, by the letter on the key.
 - **Nobody gets stuck:** on foot every gap can be passed, also the narrowest. That a passage is too narrow is said by the warning.
 - **Checks are part of the app:** tape measure, door swing, warning for narrow passages, eye height standing, sitting and as a child, notes in the room.

@@ -36,24 +36,58 @@ namespace Vistara.App
         };
 
         const float Size = 88, Ball = 9.5f, Reach = Size / 2 - Ball - 1;
+        /// A press that moves less is a click.
+        const float Click = 4;
+        /// How far the view turns for a point of the drag, next to a drag in the rooms.
+        const float Speed = 1.3f;
 
         readonly Func<Quaternion> eye;
-        readonly Action<Vector3> look;
         Quaternion drawn;
+        Vector2 pressedAt, last;
+        bool isOver, isHeld, moved;
 
-        /// Look gets the side from which the home is to be seen.
-        public Axes(Func<Quaternion> eye, Action<Vector3> look)
+        /// Look gets the side from which the home is to be seen, turn how far the pointer went, y up.
+        public Axes(Func<Quaternion> eye, Action<Vector3> look, Action<Vector2> turn)
         {
-            (this.eye, this.look, name) = (eye, look, "axes");
+            (this.eye, name) = (eye, "axes");
             AddToClassList("axes");
             (style.width, style.height) = (Size, Size);
             generateVisualContent += Draw;
-            RegisterCallback<PointerDownEvent>(e => e.StopPropagation());
-            RegisterCallback<ClickEvent>(e =>
+            RegisterCallback<PointerDownEvent>(e =>
             {
-                if (Under(e.localPosition) is { } way)
-                    this.look(way);
+                e.StopPropagation();
+                if (e.button != 0 || isHeld)
+                    return;
+                (pressedAt, last, moved, isHeld) = (e.localPosition, e.localPosition, false, true);
+                // The drag goes on outside of the circle.
+                this.CapturePointer(e.pointerId);
+                MarkDirtyRepaint();
             });
+            RegisterCallback<PointerMoveEvent>(e =>
+            {
+                Vector2 at = e.localPosition;
+                if (!this.HasPointerCapture(e.pointerId) || !(moved |= Vector2.Distance(at, pressedAt) > Click))
+                    return;
+                turn(new Vector2(at.x - last.x, last.y - at.y) * Speed);
+                last = at;
+            });
+            RegisterCallback<PointerUpEvent>(e =>
+            {
+                if (!this.HasPointerCapture(e.pointerId))
+                    return;
+                this.ReleasePointer(e.pointerId);
+                if (!moved && Under(pressedAt) is { } way)
+                    look(way);
+            });
+            RegisterCallback<PointerCaptureOutEvent>(_ => Light(isOver, false));
+            RegisterCallback<PointerEnterEvent>(_ => Light(true, isHeld));
+            RegisterCallback<PointerLeaveEvent>(_ => Light(false, isHeld));
+        }
+
+        void Light(bool over, bool held)
+        {
+            (isOver, isHeld) = (over, held);
+            MarkDirtyRepaint();
         }
 
         public void Update()
@@ -80,13 +114,20 @@ namespace Vistara.App
             return ends.Length == 0 ? (Vector3?)null : ends[^1].IsFront ? ends[^1].Axis.Way : -ends[^1].Axis.Way;
         }
 
-        /// Between the balls the pointer reaches what is behind them.
-        public override bool ContainsPoint(Vector2 at) => Under(at) != null;
+        /// The corners beside the circle belong to the rooms.
+        public override bool ContainsPoint(Vector2 at) => Vector2.Distance(at, Vector2.one * (Size / 2)) <= Size / 2;
 
         void Draw(MeshGenerationContext context)
         {
             var pen = context.painter2D;
             (pen.lineCap, pen.lineJoin) = (LineCap.Round, LineJoin.Round);
+            if (isOver || isHeld)
+            {
+                pen.fillColor = new Color(1, 1, 1, 0.16f);
+                pen.BeginPath();
+                pen.Arc(Vector2.one * (Size / 2), Size / 2, 0, 360);
+                pen.Fill();
+            }
             foreach (var (axis, isFront, at, _) in Ends())
             {
                 if (isFront)

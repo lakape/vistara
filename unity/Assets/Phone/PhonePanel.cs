@@ -31,7 +31,7 @@ namespace Vistara.Phone
             root.AddToClassList("phone");
             root.pickingMode = PickingMode.Ignore;
             bar = Add(root, "bar");
-            root.Add(axes = new Axes(() => app.Rig.Camera.transform.rotation, app.Rig.LookFrom));
+            root.Add(axes = new Axes(() => app.Rig.Camera.transform.rotation, app.Rig.LookFrom, app.Rig.Turn));
             stick = Add(root, "stick");
             knob = Add(stick, "knob");
             knob.pickingMode = PickingMode.Ignore;
