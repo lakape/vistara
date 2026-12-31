@@ -113,10 +113,6 @@ jobs:
         with:
           name: photos
           path: photos/bin
-      - name: Make room
-        run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h /
       - name: Install Unity
         env:
           MODULES: ${{ matrix.build.modules }}
@@ -133,7 +129,6 @@ jobs:
             exit 1
           }
           echo "EDITOR_DIR=$(dirname "$editor")" >>"$GITHUB_ENV"
-          df -h /
       # What Unity writes can hold the name of the account, and everybody can read these logs. So only the result is shown.
       - name: Sign in to Unity
         env:

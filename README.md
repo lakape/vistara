@@ -33,7 +33,7 @@ nix develop
 ./check
 ```
 
-The Studio, the VR app and the Android app are the Unity project in `unity/`. To build them, run `nix develop .#release -c scripts/pack photos`, then the methods of `Vistara.Editor.Builds` in Unity, then `scripts/pack <version>` in the same shell. It puts everything into `dist-release/`.
+The Studio, the VR app and the Android app are the Unity project in `unity/`. To build them, run `nix develop .#release -c scripts/pack photos`, then the methods of `Vistara.Editor.Builds` in Unity, then `scripts/pack <version>` in the same shell. It puts everything into `dist-release/`. `gh workflow run release -f version=v0.1.0-dev.1` does all of that on GitHub and puts the packages into a draft.
 
 The iPhone app is in `ios/` and needs a Mac with Xcode: `ios/test` builds and tests it. *My home* in it is made with Unity and optional:
 
