@@ -14,9 +14,9 @@ using Vistara.Core.Sync;
 namespace Vistara.Studio
 {
     /// The bar, the panel on the right and what lies in front of them. It is built again when something has changed.
-    public sealed class Interface : Forms
+    public sealed partial class Interface : Forms
     {
-        enum Window { None, Project, Scan, Photos, Outside, Plan, Above, Below, Model, Piece, Picture, Colmap, DepthModel, Connect, Settings, Shape, Print }
+        enum Window { None, Project, Scan, Photos, Outside, Plan, Above, Below, Model, Piece, Picture, Colmap, DepthModel, Connect, Settings, Shape, Print, Mission, Flight }
 
         readonly StudioApp app;
         readonly VisualElement root, bar, front, message;
@@ -163,6 +163,12 @@ namespace Vistara.Studio
         protected override Action AddFurniture => () => Browse(Window.Model, Directory.Exists(models) ? models : Home);
 
         protected override Action AddOutside => () => Browse(Window.Outside, Directory.Exists(Pictures) ? Pictures : Home);
+
+        protected override Action PlanFlight => () =>
+        {
+            flight = null;
+            window = Window.Flight;
+        };
 
         protected override string OutsideHelp => "outside.help.studio";
 
@@ -359,6 +365,8 @@ namespace Vistara.Studio
                     }
                 }, () => window = Window.None);
             }
+            else if (window == Window.Flight && app.IsOpen)
+                DrawFlight(Card("flight.title"));
             else if (window == Window.Connect && app.IsOpen)
                 DrawConnect(pairing);
             else if (IsBrowsing)
@@ -632,7 +640,7 @@ namespace Vistara.Studio
 
         void Browse(Window what, string path) => (window, browsing) = (what, path);
 
-        bool IsBrowsing => window == Window.Project || window == Window.Scan || window == Window.Photos || window == Window.Plan || window == Window.Colmap || window == Window.DepthModel || ((window == Window.Model || window == Window.Picture || window == Window.Above || window == Window.Below || window == Window.Outside) && app.IsOpen);
+        bool IsBrowsing => window == Window.Project || window == Window.Scan || window == Window.Photos || window == Window.Plan || window == Window.Colmap || window == Window.DepthModel || ((window == Window.Model || window == Window.Picture || window == Window.Above || window == Window.Below || window == Window.Outside || window == Window.Mission) && app.IsOpen);
 
         void DrawFolders()
         {
@@ -645,6 +653,7 @@ namespace Vistara.Studio
                 Window.Above or Window.Below => PlanEndings,
                 Window.Picture => PictureEndings,
                 Window.DepthModel => new[] { ".onnx" },
+                Window.Mission => new[] { ".kmz" },
                 Window.Colmap => new[] { PhotoScan.ColmapName },
                 _ => null,
             };
@@ -660,6 +669,7 @@ namespace Vistara.Studio
                 Window.Picture => "cover.picture",
                 Window.Colmap => "photos.colmap",
                 Window.DepthModel => "photos.depth_model",
+                Window.Mission => "flight.open",
                 _ => "studio.open",
             });
             card.AddToClassList("folders");
@@ -725,7 +735,12 @@ namespace Vistara.Studio
 
             void Go(string folder)
             {
-                if (endings != null && File.Exists(folder))
+                if (what == Window.Mission && File.Exists(folder))
+                {
+                    window = Window.Flight;
+                    OpenFlight(folder);
+                }
+                else if (endings != null && File.Exists(folder))
                 {
                     window = what == Window.Model || IsPlan(what) || what == Window.Picture ? Window.None : Window.Settings;
                     if (what == Window.Colmap)

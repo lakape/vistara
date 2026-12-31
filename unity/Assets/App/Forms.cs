@@ -571,6 +571,7 @@ namespace Vistara.App
 
         /// Null where it cannot be made.
         protected virtual Action? AddOutside => null;
+        protected virtual Action? PlanFlight => null;
         /// A key of the texts.
         protected virtual string OutsideHelp => "outside.help";
 
@@ -583,6 +584,8 @@ namespace Vistara.App
             if (!isThere)
             {
                 Buttons(("outside.add", AddOutside!));
+                if (PlanFlight is { } plan)
+                    Buttons(("flight.title", plan));
                 return;
             }
             if (!work.IsInside)
